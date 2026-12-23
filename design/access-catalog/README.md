@@ -2,7 +2,7 @@
 
 Thirty-five concepts for the screen people see before they enter Nexus: a landing page with **Log in** and **Create account**, an animated transition, and the form (user and password; sign up adds confirm password).
 
-Design **26, Bento scatter**, is the one built into Studio. The others are kept here so the team can pick a different one.
+Design **13, Loss landscape**, is the one built into Studio (drawn there with plain WebGL, without three.js). The others are kept here so the team can pick a different one.
 
 ## How to look at them
 

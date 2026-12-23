@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { AccessForm } from './access-form';
 import { AccessLanding } from './access-landing';
+import { AccessTerrain } from './access-terrain';
 import { StyledAccessStage } from './styled-components';
 
 import type { AccessMode, AccountStore } from './types';
@@ -12,8 +13,8 @@ interface AccessScreenProps {
 }
 
 /**
- * What people see before they enter Studio: a landing page that introduces the platform,
- * and a log in or sign up form that the landing tiles fly apart to reveal.
+ * What people see before they enter Studio: a landing page over a moving landscape, which
+ * settles as the page lifts away to reveal the log in or sign up form.
  */
 export function AccessScreen({ accounts, onSignedIn }: AccessScreenProps) {
   const [mode, setMode] = useState<AccessMode>();
@@ -25,8 +26,9 @@ export function AccessScreen({ accounts, onSignedIn }: AccessScreenProps) {
 
   return (
     <StyledAccessStage>
+      <AccessTerrain calm={mode !== undefined} />
       <AccessLanding
-        scattered={mode !== undefined}
+        hidden={mode !== undefined}
         onLogIn={handleLogInOpen}
         onSignUp={handleSignUpOpen}
       />

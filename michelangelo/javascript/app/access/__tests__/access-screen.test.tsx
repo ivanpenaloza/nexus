@@ -24,12 +24,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('introduces the platform stages on the landing page', () => {
+it('introduces the platform and offers both ways in', () => {
   renderAccessScreen();
 
-  for (const stage of ['Projects', 'Pipelines', 'Training', 'Evaluation', 'Registry']) {
-    expect(screen.getByRole('heading', { name: stage })).toBeDefined();
-  }
+  expect(
+    screen.getByRole('heading', { name: 'From first experiment to production.' })
+  ).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Log in' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Create account' })).toBeDefined();
 });
 
 it('creates an account with a user, a password and its confirmation', async () => {

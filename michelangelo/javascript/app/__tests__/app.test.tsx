@@ -29,7 +29,7 @@ it('shows the landing page with both ways in when nobody is signed in', () => {
   render(<App />);
 
   expect(
-    screen.getByRole('heading', { name: 'Everything a model needs, in one place.' })
+    screen.getByRole('heading', { name: 'From first experiment to production.' })
   ).toBeDefined();
   expect(screen.getByRole('button', { name: 'Log in' })).toBeDefined();
   expect(screen.getByRole('button', { name: 'Create account' })).toBeDefined();

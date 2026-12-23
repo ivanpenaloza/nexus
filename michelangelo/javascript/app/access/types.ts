@@ -34,23 +34,8 @@ export type AccessSession = {
   signOut: () => void;
 };
 
-export type AccessGlyphKind = 'bars' | 'line' | 'ring';
-
-export type AccessTileTone = 'white' | 'teal' | 'mint' | 'red';
-
-export type AccessTile = {
-  title: string;
-  description: string;
-  glyph: AccessGlyphKind;
-  tone: AccessTileTone;
-  /** Where the tile flies to when the form opens: x, y and rotation. */
-  scatter: readonly [string, string, string];
-};
-
-export type AccessTileStyleProps = {
-  $scattered: boolean;
-  $scatter: readonly [string, string, string];
-  $tone: AccessTileTone | 'note';
-  $index: number;
-  $size?: 'hero' | 'wide';
+export type TerrainHandle = {
+  /** Draws again after the calm target changed; needed when motion is reduced. */
+  redraw: () => void;
+  stop: () => void;
 };
