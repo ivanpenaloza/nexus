@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from michelangelo.workflow.schema.evaluator import (
+    ChartBuilder,
     ColumnMapping,
     EmbeddingProjection,
     EvaluatorConfig,
@@ -32,6 +33,7 @@ _KNOWN_FIELDS = {
     "metrics",
     "sanity_checks",
     "embedding_projections",
+    "chart_builders",
     *_SCALAR_FIELDS,
 }
 
@@ -52,7 +54,8 @@ def load_config_from_dict(config_dict: dict[str, Any]) -> EvaluatorConfig:
             and ``metric``; ``params``, ``columns``, and ``filter_expr`` are
             optional. ``sanity_checks`` and ``embedding_projections`` are lists
             of mappings with the fields of :class:`SanityCheck` and
-            :class:`EmbeddingProjection`. ``segment_columns``,
+            :class:`EmbeddingProjection`; ``chart_builders`` is a list of
+            mappings with the fields of :class:`ChartBuilder`. ``segment_columns``,
             ``enable_global_segment_evaluation``, ``min_segment_row_count``,
             ``data_preprocessor`` and ``segment_shuffle_partitions`` are passed
             through as they are.
@@ -104,12 +107,17 @@ def load_config_from_dict(config_dict: dict[str, Any]) -> EvaluatorConfig:
         _build(EmbeddingProjection, entry, "embedding_projections", i)
         for i, entry in enumerate(config_dict.get("embedding_projections", []))
     ]
+    chart_builders = [
+        _build(ChartBuilder, entry, "chart_builders", i)
+        for i, entry in enumerate(config_dict.get("chart_builders", []))
+    ]
     scalars = {key: config_dict[key] for key in _SCALAR_FIELDS if key in config_dict}
 
     return EvaluatorConfig(
         metrics=metrics,
         sanity_checks=sanity_checks,
         embedding_projections=embedding_projections,
+        chart_builders=chart_builders,
         **scalars,
     )
 

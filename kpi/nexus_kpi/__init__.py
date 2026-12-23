@@ -1,18 +1,18 @@
-"""Modular KPIs and performance graphics for credit card models.
+"""Credit card model KPIs, charts and maps for Michelangelo's evaluator.
 
-Three registries, each filled by decorators:
+Michelangelo's evaluator loads metrics and chart builders by import path. This
+package supplies them and decides which ones apply to which model type:
 
-- model types (`nexus_kpi.model_types`): how to read a scored dataset.
-- KPIs (`nexus_kpi.kpis`): pure calculations; each names the model types it applies to.
-- graphics (`nexus_kpi.graphics`): renderers; each names the KPI it draws.
+- ``metrics/``: one file per KPI. A KPI is a ``torchmetrics.Metric`` class, so the
+  evaluator also computes it per segment and can gate a pipeline on it.
+- ``charts/``: one file per graphic. A graphic is a function that turns rows into
+  Michelangelo ``Chart`` messages. It never computes a KPI value shown elsewhere.
+- ``model_types/``: one file per model type, declaring its input roles.
 
-Adding a model type, a KPI or a graphic means adding one module. Nothing existing is edited.
+Each KPI and graphic names the model types it applies to, so adding a model type,
+a KPI or a graphic means adding one file. Nothing existing is edited.
 """
 
-from nexus_kpi.engine import evaluate
-from nexus_kpi.graphics import graphic
-from nexus_kpi.kpis import kpi
-from nexus_kpi.model_types import model_type
-from nexus_kpi.types import Dataset, KpiResult, Skip
+from nexus_kpi.registry import evaluator_config, graphic, kpi, model_type, model_types
 
-__all__ = ["Dataset", "KpiResult", "Skip", "evaluate", "graphic", "kpi", "model_type"]
+__all__ = ["evaluator_config", "graphic", "kpi", "model_type", "model_types"]

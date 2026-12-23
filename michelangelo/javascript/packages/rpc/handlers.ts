@@ -82,6 +82,8 @@ async function createHandlers() {
     },
     UpdatePipelineRun: (record: PipelineRunJson, headers?: Record<string, string>) =>
       services.PipelineRunService.updatePipelineRun({ pipelineRun: record }, headers),
+    ListEvaluationReport: unary(services.EvaluationReportService.listEvaluationReport),
+    GetEvaluationReport: unary(services.EvaluationReportService.getEvaluationReport),
     ListModel: unary(services.ModelService.listModel),
     GetModel: unary(services.ModelService.getModel),
     ListModelFamily: unary(services.ModelFamilyService.listModelFamily),

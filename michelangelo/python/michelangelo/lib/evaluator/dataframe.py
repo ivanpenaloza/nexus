@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from michelangelo.lib.evaluator.chart_builders import run_chart_builders
 from michelangelo.lib.evaluator.chart_data import (
     chart_columns,
     compute_chart_data_for_group,
@@ -56,6 +57,7 @@ from michelangelo.lib.evaluator.sanity import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from michelangelo.gen.api.v2.chart_pb2 import Chart
     from michelangelo.gen.api.v2.evaluation_report_pb2 import EvaluationReport
     from michelangelo.workflow.schema.evaluator import EvaluatorConfig
 
@@ -82,12 +84,15 @@ class EvaluationResult:
         sanity_results: One result per sanity check per scope, in scope order.
             Empty when the config has no sanity checks for this dataset.
         segment_columns: The segment columns the summary is split by.
+        extra_charts: Charts from the config's ``chart_builders``, drawn from the
+            whole DataFrame. Empty when none is configured.
     """
 
     summary_df: pd.DataFrame
     chart_df: pd.DataFrame = field(default_factory=pd.DataFrame)
     sanity_results: list[SanityCheckResult] = field(default_factory=list)
     segment_columns: list[str] = field(default_factory=list)
+    extra_charts: list[Chart] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
@@ -114,6 +119,7 @@ class EvaluationResult:
             segment_columns=self.segment_columns or None,
             title=title,
             chart_df=self.chart_df if not self.chart_df.empty else None,
+            extra_charts=self.extra_charts,
         )
 
 
@@ -277,4 +283,5 @@ def evaluate_dataframe(
         chart_df=chart_df,
         sanity_results=sanity_results,
         segment_columns=segment_columns,
+        extra_charts=run_chart_builders(df, cfg.chart_builders),
     )

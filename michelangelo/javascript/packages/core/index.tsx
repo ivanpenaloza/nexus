@@ -4,6 +4,7 @@ import { SnackbarProvider } from 'baseui/snackbar';
 import { NavigationBar } from '#core/components/navigation-bar/navigation-bar';
 import { ErrorProvider } from '#core/providers/error-provider/error-provider';
 import { IconProvider } from '#core/providers/icon-provider/icon-provider';
+import { MapConfigProvider } from '#core/providers/map-config-provider/map-config-provider';
 import { ServiceProvider } from '#core/providers/service-provider/service-provider';
 import { UserProvider } from '#core/providers/user-provider/user-provider';
 import { Router } from '#core/router/router';
@@ -13,6 +14,7 @@ import { TimeZone } from '#core/types/time-types';
 import type { NavigationLink } from '#core/components/navigation-bar/types';
 import type { ErrorContextValue } from '#core/providers/error-provider/types';
 import type { IconProviderContext } from '#core/providers/icon-provider/types';
+import type { MapConfig } from '#core/providers/map-config-provider/types';
 import type { ServiceContextType } from '#core/providers/service-provider/types';
 import type { UserContextType } from '#core/providers/user-provider/types';
 import type { ExtraRoute } from '#core/router/types';
@@ -32,6 +34,8 @@ type Props = {
     };
     user?: UserContextType;
     routes?: ExtraRoute[];
+    /** Tile server for maps; defaults to OpenStreetMap's public tiles. */
+    map?: Partial<MapConfig>;
   };
 };
 
@@ -48,7 +52,9 @@ export function CoreApp({ dependencies }: Props) {
                     links={dependencies.navigationBar?.links}
                     onSignOut={dependencies.navigationBar?.onSignOut}
                   />
-                  <Router extraRoutes={dependencies.routes} />
+                  <MapConfigProvider {...dependencies.map}>
+                    <Router extraRoutes={dependencies.routes} />
+                  </MapConfigProvider>
                 </UserProvider>
               </IconProvider>
             </ErrorProvider>

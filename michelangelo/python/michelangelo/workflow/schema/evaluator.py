@@ -14,6 +14,7 @@ from typing import Any
 from michelangelo.workflow.schema.exceptions import ConfigurationError
 
 __all__ = [
+    "ChartBuilder",
     "ColumnMapping",
     "CustomEvalConfig",
     "DataAnalyticsConfig",
@@ -476,12 +477,58 @@ class EmbeddingProjection:
 
 
 @dataclass
+class ChartBuilder:
+    """A plug-in that adds charts to the evaluation report.
+
+    The evaluator samples the named columns of each dataset into a pandas
+    DataFrame and hands it to the builder, which returns the charts to append.
+    A new chart is a new function; the evaluator itself does not change.
+
+    Attributes:
+        name: Name of this builder, used in logs.
+        builder: Fully-qualified import path of a callable
+            ``(df: pd.DataFrame, params: dict) -> list[Chart]``.
+        columns: Columns the builder reads. They are the only ones sampled.
+        params: Passed to the builder as its second argument.
+        max_samples: Most rows handed to the builder. Charts are stored inside
+            the report, so this bounds its size. Must be at least 1.
+        seed: Seed of the row sample.
+    """
+
+    name: str
+    builder: str
+    columns: list[str]
+    params: dict[str, Any] = field(default_factory=dict)
+    max_samples: int = 200_000
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        """Validate the import path, the columns and the sample size."""
+        if "." not in self.builder:
+            raise ConfigurationError(
+                f"chart builder {self.name!r}: 'builder' must be a dotted import "
+                f"path to a callable; got {self.builder!r}."
+            )
+        if not self.columns:
+            raise ConfigurationError(
+                f"chart builder {self.name!r}: 'columns' must name at least one column."
+            )
+        if self.max_samples < 1:
+            raise ConfigurationError(
+                f"chart builder {self.name!r}: max_samples must be at least 1; "
+                f"got {self.max_samples}."
+            )
+
+
+@dataclass
 class EvaluatorConfig:
     """Configuration for the evaluator framework.
 
     Attributes:
         metrics: Metric configurations for TorchMetrics-based evaluation.
         steps: Evaluation steps (legacy step-based evaluation).
+        chart_builders: Plug-ins that append their own charts to each report.
+            See :class:`ChartBuilder`.
         segment_columns: Column names to include for segmented evaluation, e.g.
             ``['region_id', 'city_id', 'datestr']``. These columns are included
             in the dataset load and available for computing segment-level
@@ -541,6 +588,7 @@ class EvaluatorConfig:
     sanity_checks: list[SanityCheck] = field(default_factory=list)
     embedding_projections: list[EmbeddingProjection] = field(default_factory=list)
     segment_shuffle_partitions: int | None = None
+    chart_builders: list[ChartBuilder] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         """Validate the shuffle partitions and the sanity checks."""

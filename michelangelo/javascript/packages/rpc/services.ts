@@ -11,6 +11,7 @@ import { TypedStructSchema } from './gen/michelangelo/api/typed_struct_pb';
 import { ClusterService } from './gen/michelangelo/api/v2/cluster_svc_pb';
 import { DeclarativeWorkflowSchema } from './gen/michelangelo/api/v2/declarative_pb';
 import { DeploymentService } from './gen/michelangelo/api/v2/deployment_svc_pb';
+import { EvaluationReportService } from './gen/michelangelo/api/v2/evaluation_report_svc_pb';
 import { InferenceServerService } from './gen/michelangelo/api/v2/inference_server_svc_pb';
 import { ModelFamilyService } from './gen/michelangelo/api/v2/model_family_svc_pb';
 import { ModelService } from './gen/michelangelo/api/v2/model_svc_pb';
@@ -91,6 +92,7 @@ async function createServices(): Promise<Services> {
   return {
     ClusterService: createServiceClient(ClusterService, transport),
     DeploymentService: createServiceClient(DeploymentService, transport),
+    EvaluationReportService: createServiceClient(EvaluationReportService, transport),
     InferenceServerService: createServiceClient(InferenceServerService, transport),
     ProjectService: createServiceClient(ProjectService, transport),
     PipelineService: createServiceClient(PipelineService, transport),

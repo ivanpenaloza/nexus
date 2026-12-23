@@ -58,12 +58,17 @@ helm upgrade --install kuberay-operator kuberay/kuberay-operator --version 1.7.1
   --namespace ray-system --create-namespace --wait --timeout 20m
 
 step "Michelangelo control plane"
-helm upgrade --install michelangelo "$CHART" --dependency-update \
+# Helm 4 applies server-side and stops if a field was last changed by another tool
+# (for example a manual `kubectl set image`). The release is the source of truth, so it wins.
+force_conflicts=()
+case "$(helm version --template '{{.Version}}')" in v4.*) force_conflicts=(--force-conflicts) ;; esac
+helm upgrade --install michelangelo "$CHART" --dependency-update "${force_conflicts[@]}" \
   -f "$CHART/values-k3d.yaml" -f "$DEPLOY/values/michelangelo.yaml" \
   --set workflow.engine=cadence \
   --set workflow.endpoint=michelangelo-cadence-frontend:7833 \
   --set cadence.enabled=true --set temporal.enabled=false \
-  --set images.apiserver.tag="$MA_IMAGE_TAG" \
+  --set images.apiserver.repository="$REGISTRY/apiserver" \
+  --set images.apiserver.tag="$IMAGE_TAG" \
   --set images.worker.tag="$MA_IMAGE_TAG" \
   --set images.controllermgr.tag="$MA_IMAGE_TAG" \
   --set images.ui.repository="$REGISTRY/ui" \
@@ -128,11 +133,6 @@ spec:
       caDataTag: cluster-$COMPUTE_CLUSTER-ca-data
     skus: []
 YAML
-
-step "KPI API"
-helm upgrade --install kpi-api "$DEPLOY/charts/kpi-api" \
-  --set image.repository="$REGISTRY/kpi-api" --set image.tag="$IMAGE_TAG" \
-  --wait --timeout 5m
 
 step "Done"
 kubectl get pods

@@ -4,21 +4,29 @@ import pytest
 
 
 @pytest.fixture
-def binary_table() -> pd.DataFrame:
+def scored() -> pd.DataFrame:
+    """Scored credit card records with a location, a region and a limit."""
     rng = np.random.default_rng(7)
-    y_true = rng.integers(0, 2, 2000)
-    y_score = np.clip(0.35 + 0.3 * y_true + rng.normal(0, 0.2, 2000), 0, 1)
-    return pd.DataFrame({"y_true": y_true, "y_score": y_score})
+    n = 3000
+    target = rng.integers(0, 2, n)
+    score = np.clip(0.35 + 0.3 * target + rng.normal(0, 0.2, n), 0, 1)
+    return pd.DataFrame(
+        {
+            "customer_id": [f"C{i:05d}" for i in range(n)],
+            "score": score,
+            "defaulted": target,
+            "lat": 19.4 + rng.normal(0, 0.05, n),
+            "lng": -99.1 + rng.normal(0, 0.05, n),
+            "region": rng.choice(["north", "south"], n),
+            "credit_limit": rng.choice([20000, 50000, 80000], n),
+        }
+    )
 
 
-@pytest.fixture
-def categorical_table() -> pd.DataFrame:
-    rng = np.random.default_rng(11)
-    classes = np.array(["current", "late", "default"])
-    y_true = rng.choice(classes, 1500, p=[0.7, 0.2, 0.1])
-    correct = rng.random(1500) < 0.8
-    y_pred = np.where(correct, y_true, rng.choice(classes, 1500))
-    table = pd.DataFrame({"y_true": y_true, "y_pred": y_pred})
-    for name in classes:
-        table[f"proba_{name}"] = np.where(y_pred == name, 0.8, 0.1)
-    return table
+COLUMNS = {"prediction": "score", "target": "defaulted"}
+GEO = {
+    "latitude": "lat",
+    "longitude": "lng",
+    "id": "customer_id",
+    "hover": ["region", "credit_limit"],
+}

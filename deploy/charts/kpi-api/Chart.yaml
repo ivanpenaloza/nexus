@@ -1,6 +1,0 @@
-apiVersion: v2
-name: kpi-api
-description: Nexus KPI API - KPIs and performance graphics for credit card models
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

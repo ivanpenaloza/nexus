@@ -19,7 +19,7 @@ variable "static_oac_id" { type = string }
 variable "deploy_role_arn" { type = string }
 
 variable "listener_priority_base" {
-  description = "First of three consecutive listener rule priorities; must differ per environment"
+  description = "First of two consecutive listener rule priorities; must differ per environment"
   type        = number
 }
 
@@ -64,6 +64,6 @@ variable "schedule_stop" {
 
 variable "node_ports" {
   description = "NodePorts the in-cluster services listen on (see deploy/)"
-  type        = object({ ui = number, api = number, kpi = number })
-  default     = { ui = 30011, api = 30010, kpi = 30012 }
+  type        = object({ ui = number, api = number })
+  default     = { ui = 30011, api = 30010 }
 }

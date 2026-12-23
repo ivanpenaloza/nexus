@@ -149,7 +149,7 @@ resource "aws_s3_bucket_policy" "static" {
 # --- Image registries -------------------------------------------------------
 
 resource "aws_ecr_repository" "this" {
-  for_each             = toset(["ui", "kpi-api"])
+  for_each             = toset(["ui", "apiserver"])
   name                 = "nexus/${each.key}"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = true

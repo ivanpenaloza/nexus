@@ -23,6 +23,11 @@ import pandas as pd
 import ray
 
 from michelangelo.api.v2.util import generate_random_name
+from michelangelo.lib.evaluator.chart_builders import (
+    build_charts,
+    builder_columns,
+    sample_builder_rows,
+)
 from michelangelo.lib.evaluator.chart_data import (
     chart_columns,
     chart_segment_labels,
@@ -589,6 +594,34 @@ def _projection_charts(ray_dataset: Any, config: EvaluatorConfig) -> list[Chart]
     return charts
 
 
+def _builder_charts(ray_dataset: Any, config: EvaluatorConfig) -> list[Chart]:
+    """Run each configured chart builder over a sample of a dataset.
+
+    Like projections, builders are a diagnostic: one that fails is logged and
+    left out, never costing the run its metrics.
+
+    Args:
+        ray_dataset: Dataset to sample, already preprocessed.
+        config: Evaluator configuration holding the chart builders.
+
+    Returns:
+        The charts of every builder that succeeded, in configuration order.
+    """
+    charts: list[Chart] = []
+    for builder in config.chart_builders:
+        try:
+            sample = sample_builder_rows(ray_dataset, builder)
+            _logger.info(
+                "Chart builder %s: %d sampled row(s)", builder.name, len(sample)
+            )
+            charts.extend(build_charts(sample, builder))
+        except Exception:
+            _logger.exception(
+                "Chart builder %s: failed, left out of the report", builder.name
+            )
+    return charts
+
+
 def _save_summary(summary_df: pd.DataFrame) -> EvaluationMetrics:
     """Persist a summary table and wrap it for a downstream task.
 
@@ -661,6 +694,7 @@ def _evaluate_with_torchmetrics(
     required_columns = required_columns | embedding_chart_columns(
         config.embedding_projections
     )
+    required_columns = required_columns | builder_columns(config.chart_builders)
 
     # With a preprocessor, the read is driven by its declared inputs instead --
     # the metric columns do not exist until the transform has run.
@@ -717,6 +751,7 @@ def _evaluate_with_torchmetrics(
         # Projections run after the metrics, so the segment shuffle starts on fresh
         # Ray workers and a failing projection cannot cost the run its metrics.
         extra_charts = _projection_charts(ray_dataset, config)
+        extra_charts.extend(_builder_charts(ray_dataset, config))
         del ray_dataset
 
         # Rows scored and dimension per embedding metric: a table of their own, not

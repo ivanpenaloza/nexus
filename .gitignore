@@ -232,3 +232,6 @@ __marimo__/
 *.tfstate.*
 terraform.tfvars
 backend.hcl
+
+# The imported Michelangelo tree keeps source code in folders named lib/
+!/michelangelo/**/lib/

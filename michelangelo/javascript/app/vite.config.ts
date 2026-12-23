@@ -38,9 +38,5 @@ export default defineConfig(() => {
     resolve: {
       conditions: ['workspace'],
     },
-    // Local dev: the KPI API (kpi/ at the repo root) runs on port 8080.
-    server: {
-      proxy: { '/kpi': 'http://localhost:8080' },
-    },
   });
 });

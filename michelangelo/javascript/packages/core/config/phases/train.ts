@@ -1,3 +1,4 @@
+import { EVALUATION_ENTITY_CONFIG } from '#core/config/entities/evaluation/evaluation';
 import { MODEL_ENTITY_CONFIG } from '#core/config/entities/model/model';
 import { PIPELINE_ENTITY_CONFIG } from '#core/config/entities/pipeline/pipeline';
 import { RUN_ENTITY_CONFIG } from '#core/config/entities/run/run';
@@ -19,13 +20,7 @@ export const TRAIN_PHASE: PhaseConfig = {
     TRIGGER_ENTITY_CONFIG,
     RUN_ENTITY_CONFIG,
     MODEL_ENTITY_CONFIG,
-    {
-      id: 'evaluations',
-      name: 'evaluations',
-      state: 'disabled',
-      service: 'evaluationReport',
-      views: [],
-    },
+    EVALUATION_ENTITY_CONFIG,
     {
       id: 'notebooks',
       name: 'notebooks',

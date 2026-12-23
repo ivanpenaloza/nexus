@@ -1,6 +1,7 @@
 [
   "michelangelo.api.v2.ClusterService",
   "michelangelo.api.v2.DeploymentService",
+  "michelangelo.api.v2.EvaluationReportService",
   "michelangelo.api.v2.InferenceServerService",
   "michelangelo.api.v2.ModelFamilyService",
   "michelangelo.api.v2.ModelService",

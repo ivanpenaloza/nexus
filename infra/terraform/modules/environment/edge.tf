@@ -1,14 +1,14 @@
 # Internet -> CloudFront -> internal load balancer -> NodePorts on the cluster node.
+# Two routes per environment: the API paths go to Envoy, everything else to the UI.
 # The shared load balancer tells the environments apart by a header CloudFront adds.
 
 locals {
   env_header = "X-Nexus-Env"
 
   routes = {
-    kpi = { port = var.node_ports.kpi, paths = ["/kpi", "/kpi/*"], health = "/kpi/healthz", ok = "200", offset = 0 }
     # Envoy turns the UI's JSON calls into gRPC. It has no health page, so any HTTP answer counts.
-    api = { port = var.node_ports.api, paths = ["/michelangelo.api.*"], health = "/", ok = "200-499", offset = 1 }
-    ui  = { port = var.node_ports.ui, paths = ["/*"], health = "/", ok = "200", offset = 2 }
+    api = { port = var.node_ports.api, paths = ["/michelangelo.api.*"], health = "/", ok = "200-499", offset = 0 }
+    ui  = { port = var.node_ports.ui, paths = ["/*"], health = "/", ok = "200", offset = 1 }
   }
 }
 
