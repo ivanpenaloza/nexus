@@ -13,6 +13,16 @@ variable "region" {
   default = "us-west-2"
 }
 
+variable "allowed_cidrs" {
+  description = "Public IPv4 addresses allowed to open the app, in CIDR form, e.g. [\"203.0.113.7/32\"]. Everyone else is refused."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.allowed_cidrs) > 0 && alltrue([for c in var.allowed_cidrs : can(cidrhost(c, 0)) && !startswith(c, "0.0.0.0/")])
+    error_message = "List at least one IPv4 CIDR, and not 0.0.0.0/0: that would open the app to the whole internet."
+  }
+}
+
 variable "service_hours_text" {
   description = "Text shown on the page served outside service hours"
   type        = string

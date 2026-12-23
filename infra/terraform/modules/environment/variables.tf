@@ -17,6 +17,10 @@ variable "vpc_origin_id" { type = string }
 variable "static_bucket_domain_name" { type = string }
 variable "static_oac_id" { type = string }
 variable "deploy_role_arn" { type = string }
+variable "web_acl_arn" {
+  description = "Firewall that decides which addresses may reach this environment"
+  type        = string
+}
 
 variable "listener_priority_base" {
   description = "First of two consecutive listener rule priorities; must differ per environment"

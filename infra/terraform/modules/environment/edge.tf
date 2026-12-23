@@ -68,7 +68,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_to_nodes" {
 
 # --- Sign-in gate ---------------------------------------------------------------
 # Michelangelo ships with authentication off ("dummy" mode), and anyone who can reach
-# it can run pipelines. Until OIDC is configured, CloudFront asks for a shared password.
+# it can run pipelines. The firewall (web_acl_arn) already limits who can connect; this
+# shared password is a second lock, because one office address can be many people.
 
 resource "random_password" "gate" {
   length  = 24
@@ -103,8 +104,10 @@ data "aws_cloudfront_cache_policy" "optimized" { name = "Managed-CachingOptimize
 data "aws_cloudfront_origin_request_policy" "all_viewer" { name = "Managed-AllViewerExceptHostHeader" }
 
 resource "aws_cloudfront_distribution" "this" {
-  enabled         = true
-  is_ipv6_enabled = true
+  enabled = true
+  # The firewall lists IPv4 addresses, so viewers must arrive over IPv4.
+  is_ipv6_enabled = false
+  web_acl_id      = var.web_acl_arn
   comment         = local.cluster_name
   price_class     = "PriceClass_100"
   http_version    = "http2and3"

@@ -20,6 +20,16 @@ provider "aws" {
   default_tags { tags = { Project = "nexus-poc", Environment = "shared", ManagedBy = "terraform" } }
 }
 
+# CloudFront is a global service: its firewall must be created in us-east-1,
+# whatever region the rest of the project lives in.
+provider "aws" {
+  alias               = "global"
+  profile             = var.aws_profile
+  region              = "us-east-1"
+  allowed_account_ids = [var.aws_account_id]
+  default_tags { tags = { Project = "nexus-poc", Environment = "shared", ManagedBy = "terraform" } }
+}
+
 locals {
   name         = "nexus-poc"
   environments = ["dev", "prod"]
@@ -144,6 +154,65 @@ data "aws_iam_policy_document" "static" {
 resource "aws_s3_bucket_policy" "static" {
   bucket = aws_s3_bucket.static.id
   policy = data.aws_iam_policy_document.static.json
+}
+
+# --- Who may reach the app ---------------------------------------------------
+# One firewall in front of both CloudFront distributions. Only the listed
+# addresses get through; everyone else is refused before reaching the cluster.
+
+resource "aws_wafv2_ip_set" "allowed" {
+  provider           = aws.global
+  name               = "${local.name}-allowed"
+  description        = "Addresses allowed to open the Nexus POC"
+  scope              = "CLOUDFRONT"
+  ip_address_version = "IPV4"
+  addresses          = var.allowed_cidrs
+}
+
+resource "aws_wafv2_web_acl" "this" {
+  provider    = aws.global
+  name        = local.name
+  description = "Allow only known addresses to reach the Nexus POC"
+  scope       = "CLOUDFRONT"
+
+  default_action {
+    block {
+      custom_response {
+        response_code            = 403
+        custom_response_body_key = "blocked"
+      }
+    }
+  }
+
+  custom_response_body {
+    key          = "blocked"
+    content_type = "TEXT_PLAIN"
+    content      = "This service is available only from authorised networks."
+  }
+
+  rule {
+    name     = "allow-known-addresses"
+    priority = 1
+    action {
+      allow {}
+    }
+    statement {
+      ip_set_reference_statement {
+        arn = aws_wafv2_ip_set.allowed.arn
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.name}-allowed"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = local.name
+    sampled_requests_enabled   = true
+  }
 }
 
 # --- Image registries -------------------------------------------------------

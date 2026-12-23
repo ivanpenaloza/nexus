@@ -49,11 +49,13 @@ module "environment" {
   static_bucket_domain_name = data.terraform_remote_state.shared.outputs.static_bucket_domain_name
   static_oac_id             = data.terraform_remote_state.shared.outputs.static_oac_id
   deploy_role_arn           = data.terraform_remote_state.shared.outputs.deploy_role_arn
+  web_acl_arn               = data.terraform_remote_state.shared.outputs.web_acl_arn
   listener_priority_base    = 200
 }
 
 output "cluster_name" { value = module.environment.cluster_name }
 output "url" { value = module.environment.url }
+output "kubeconfig_command" { value = module.environment.kubeconfig_command }
 output "gate_user" { value = module.environment.gate_user }
 output "gate_password" {
   value     = module.environment.gate_password

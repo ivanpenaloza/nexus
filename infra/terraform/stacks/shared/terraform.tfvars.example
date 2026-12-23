@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars in this folder (ignored by git) and fill in.
+# Find your address with: curl -4 https://checkip.amazonaws.com
+allowed_cidrs = ["<YOUR_PUBLIC_IPV4>/32"]
+
+# Optional: where cost alarms are sent.
+# budget_email = "you@example.com"

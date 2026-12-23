@@ -5,6 +5,8 @@ terraform {
   }
 }
 
+data "aws_region" "current" {}
+
 locals {
   cluster_name = "${var.name}-${var.environment}"
 }

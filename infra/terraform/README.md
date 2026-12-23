@@ -7,7 +7,7 @@ Everything in AWS is created by the Terraform in this folder. Nothing is created
 | Stack | Folder | Contents |
 |---|---|---|
 | Bootstrap | `bootstrap/` | The S3 bucket that holds Terraform state |
-| Shared | `stacks/shared/` | VPC, internal load balancer, outside-hours page, ECR, CodeCommit, CodeBuild, CodePipeline, cost alarm |
+| Shared | `stacks/shared/` | VPC, internal load balancer, firewall (allowed addresses), outside-hours page, ECR, CodeCommit, CodeBuild, CodePipeline, cost alarm |
 | Dev | `envs/dev/` | EKS cluster `nexus-poc-dev`, its node schedule, routing and CloudFront distribution |
 | Prod | `envs/prod/` | The same for `nexus-poc-prod` |
 
@@ -37,10 +37,11 @@ You need Terraform 1.11 or later, the AWS CLI, and a CLI profile for the dedicat
    terraform apply -var-file=../terraform.tfvars
    ```
 
-3. Create the shared stack. Add `-var budget_email=you@example.com` to receive cost alarms.
+3. Create the shared stack. First say which addresses may open the app: copy `terraform.tfvars.example` to `terraform.tfvars` in `stacks/shared/` and put your public IPv4 address in `allowed_cidrs`.
 
    ```bash
    cd ../stacks/shared
+   cp terraform.tfvars.example terraform.tfvars   # then edit it
    terraform init -backend-config=../../backend.hcl
    terraform apply -var-file=../../terraform.tfvars
    ```
@@ -75,7 +76,28 @@ terraform output gate_user
 terraform output -raw gate_password
 ```
 
-The browser asks for that user and password. Michelangelo ships with its own sign-in switched off, and anyone who reaches it can run pipelines, so this shared password is the only protection until OIDC sign-in is configured in the Helm values (`apiserver.auth`).
+There are two locks:
+
+- **Firewall.** A WAF in front of CloudFront lets through only the addresses in `allowed_cidrs` (`stacks/shared/terraform.tfvars`). Anyone else gets a 403 and never reaches the cluster. The load balancer itself has no public address, so CloudFront is the only way in.
+- **Password.** The browser then asks for the user and password above. Michelangelo ships with its own sign-in switched off, and one office address can be many people.
+
+If your address changes (most home and many office connections change it from time to time), you will get a 403. Update `allowed_cidrs` and run `terraform apply` in `stacks/shared`; it takes about a minute. The firewall reads IPv4 addresses, so the distributions have IPv6 switched off.
+
+## Connecting to the cluster
+
+`kubectl` talks to each cluster's API endpoint, signed in with your AWS profile. Run the command Terraform prints, once per cluster:
+
+```bash
+cd envs/dev
+$(terraform output -raw kubeconfig_command) --profile nexus-poc
+kubectl --context nexus-poc-dev get nodes
+```
+
+The identity that ran `terraform apply` is cluster administrator. The deploy pipeline has its own administrator entry. To give someone else access, add an `aws_eks_access_entry` for their IAM role in `modules/environment/eks.tf`.
+
+Outside service hours the cluster has no node: `kubectl` still connects, but `get nodes` is empty and pods stay pending.
+
+The API endpoint accepts connections from any address and rejects any request not signed by an allowed AWS identity. It is not limited to your address because the deploy pipeline connects from AWS addresses that are not fixed. To limit it anyway, set `api_public_access_cidrs` on the `environment` module; deploys then have to run from an allowed address.
 
 ## Day-to-day flow
 
