@@ -619,6 +619,11 @@
     "@eslint/core" "^0.17.0"
     levn "^0.4.1"
 
+"@fontsource-variable/figtree@^5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/figtree/-/figtree-5.3.1.tgz#3324f1bb10a408e0d716e48461732c5dc725cfbe"
+  integrity sha512-TIXA8zIYPrUg5Vk3dNvKxRcQdUxx8rXs4UWPg6/YCb1C5WhxQjsVc9KUMRAtyjiD1+Q7MZi13/34AbGTJWkiLw==
+
 "@humanfs/core@^0.19.1":
   version "0.19.1"
   resolved "https://registry.yarnpkg.com/@humanfs/core/-/core-0.19.1.tgz#17c55ca7d426733fe3c561906b8173c336b40a77"
@@ -1262,6 +1267,18 @@
   version "4.0.2"
   resolved "https://registry.yarnpkg.com/@types/parse-json/-/parse-json-4.0.2.tgz#5950e50960793055845e956c427fc2b0d70c5239"
   integrity sha512-dISoDXWWQwUquiKsyZ4Ng+HX2KsPL7LyHKHQwgGFEA3IaKac4Obd+h2a/a6waisAoepJlBcx9paWqjA8/HVjCw==
+
+"@types/plotly.js-dist-min@^2.3.4":
+  version "2.3.4"
+  resolved "https://registry.yarnpkg.com/@types/plotly.js-dist-min/-/plotly.js-dist-min-2.3.4.tgz#dcac506a1e5dc87aa84d0dc910830127f3cd4482"
+  integrity sha512-ISwLFV6Zs/v3DkaRFLyk2rvYAfVdnYP2VVVy7h+fBDWw52sn7sMUzytkWiN4M75uxr1uz1uiBioePTDpAfoFIg==
+  dependencies:
+    "@types/plotly.js" "*"
+
+"@types/plotly.js@*":
+  version "3.0.16"
+  resolved "https://registry.yarnpkg.com/@types/plotly.js/-/plotly.js-3.0.16.tgz#c642736cd2e0a99e785caaffe7ed213752f585af"
+  integrity sha512-j8O1bHUtA8or5CtWrO2dDWQBRLHG5QY7fDSVaTlIUmJstnBDsILgqr3M3nd6BIxWjoycidkvNCWZvLu487hnsw==
 
 "@types/pluralize@^0.0.33":
   version "0.0.33"
@@ -4309,6 +4326,11 @@ plimit-lit@^1.2.6:
   integrity sha512-B7+VDyb8Tl6oMJT9oSO2CW8XC/T4UcJGrwOVoNGwOQsQYhlpfajmrMj5xeejqaASq3V/EqThyOeATEOMuSEXiA==
   dependencies:
     queue-lit "^1.5.1"
+
+plotly.js-dist-min@^4.4.0:
+  version "4.4.0"
+  resolved "https://registry.yarnpkg.com/plotly.js-dist-min/-/plotly.js-dist-min-4.4.0.tgz#92e00b2a92ee0a4d257bdda423981ed84dd76893"
+  integrity sha512-fDNnss2sNruUso6CKHhwX8twyOCdAB4b1FbVls8A1L6tg7tIpdEdOGaIBx9NF/d1szCxJvWB7WPn1l14htOQ4w==
 
 pluralize@^8.0.0:
   version "8.0.0"

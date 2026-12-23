@@ -8,15 +8,19 @@ import { GRID_OVERRIDES } from './shared';
 
 import type { Theme } from 'baseui';
 import type { IconMap } from '#core/providers/icon-provider/types';
+import type { ThemeOverrides } from './types';
 
 export function ThemeProvider({
   children,
   icons,
   theme,
+  overrides,
 }: {
   children: React.ReactNode;
   icons?: IconMap;
   theme?: Theme;
+  /** Theme values (colors, borders, typography, ...) merged over the default theme. Ignored when `theme` is given. */
+  overrides?: ThemeOverrides;
 }) {
   const { host } = useContext(LayersContext);
   const hasParentProvider = host !== undefined;
@@ -28,7 +32,8 @@ export function ThemeProvider({
       )
     : {};
 
-  const resolvedTheme = theme ?? createTheme({ ...GRID_OVERRIDES, icons: iconEntries });
+  const resolvedTheme =
+    theme ?? createTheme({ ...GRID_OVERRIDES, ...overrides, icons: iconEntries });
 
   if (hasParentProvider) {
     return <BaseUIThemeProvider theme={resolvedTheme}>{children}</BaseUIThemeProvider>;

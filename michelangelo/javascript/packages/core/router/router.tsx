@@ -14,11 +14,24 @@ import { EntityDetailRoute } from './entity-detail-route';
 import { PhaseListRoute } from './phase-list-route';
 import { StudioBar } from './studio-bar';
 
+import type { ExtraRoute } from './types';
+
 const PROJECT_PHASES = [DATA_PHASE, TRAIN_PHASE, DEPLOY_PHASE, RETRAIN_PHASE, MONITOR_DEBUG_PHASE];
 
-export function Router() {
+/**
+ * @param props.extraRoutes - App-supplied pages that sit outside the project hierarchy.
+ *   A static path here takes precedence over the `:projectId` routes.
+ */
+export function Router({ extraRoutes = [] }: { extraRoutes?: ExtraRoute[] }) {
   return (
     <Routes>
+      {extraRoutes.map((route) => (
+        <Route
+          key={route.path}
+          path={route.path}
+          element={<MainViewContainer>{route.element}</MainViewContainer>}
+        />
+      ))}
       <Route
         index
         element={

@@ -3,6 +3,7 @@ import { Button, KIND, SIZE } from 'baseui/button';
 
 import { Link } from '#core/components/link/link';
 import { useUserProvider } from '#core/providers/user-provider/use-user-provider';
+import { isAbsoluteUrl } from '#core/utils/string-utils';
 import { StableUserMenuButton } from './stable-user-menu-button';
 
 import type { NavItem } from 'baseui/app-nav-bar';
@@ -37,11 +38,13 @@ export function NavigationBar({ links, onSignOut }: Props) {
         // cast: NavItem.info is typed as `any` in BaseUI; mainItems always carry LinkNavItem shape
         const info = (item as LinkNavItem).info;
         if (!info?.href) return <>{item.label}</>;
+        // Links within the app stay in this tab; only external ones open a new one.
+        const external = isAbsoluteUrl(info.href);
         return (
           <Button
             href={info.href}
-            target="_blank"
-            rel="noopener noreferrer"
+            target={external ? '_blank' : undefined}
+            rel={external ? 'noopener noreferrer' : undefined}
             kind={KIND.tertiary}
             size={SIZE.compact}
             overrides={{

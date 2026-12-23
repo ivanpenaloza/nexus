@@ -15,6 +15,8 @@ import type { ErrorContextValue } from '#core/providers/error-provider/types';
 import type { IconProviderContext } from '#core/providers/icon-provider/types';
 import type { ServiceContextType } from '#core/providers/service-provider/types';
 import type { UserContextType } from '#core/providers/user-provider/types';
+import type { ExtraRoute } from '#core/router/types';
+import type { ThemeOverrides } from '#core/themes/types';
 
 import '#core/styles/main.css';
 // TODO: Relocate the Props interface once the contents of the
@@ -23,18 +25,19 @@ type Props = {
   dependencies: {
     error: ErrorContextValue;
     service: ServiceContextType;
-    theme: IconProviderContext;
+    theme: IconProviderContext & { overrides?: ThemeOverrides };
     navigationBar?: {
       links?: NavigationLink[];
       onSignOut?: () => void;
     };
     user?: UserContextType;
+    routes?: ExtraRoute[];
   };
 };
 
 export function CoreApp({ dependencies }: Props) {
   return (
-    <ThemeProvider icons={dependencies.theme.icons}>
+    <ThemeProvider icons={dependencies.theme.icons} overrides={dependencies.theme.overrides}>
       <LayersManager zIndex={200}>
         <SnackbarProvider>
           <ServiceProvider {...dependencies.service}>
@@ -45,7 +48,7 @@ export function CoreApp({ dependencies }: Props) {
                     links={dependencies.navigationBar?.links}
                     onSignOut={dependencies.navigationBar?.onSignOut}
                   />
-                  <Router />
+                  <Router extraRoutes={dependencies.routes} />
                 </UserProvider>
               </IconProvider>
             </ErrorProvider>

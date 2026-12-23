@@ -4,9 +4,15 @@ import { normalizeTranscoderError, request } from '@michelangelo-ai/rpc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Client as Styletron } from 'styletron-engine-atomic';
 import { Provider as StyletronProvider } from 'styletron-react';
+import '@fontsource-variable/figtree';
 
 import { clearDevProfile, useDevProfile } from './dev-profile';
 import { ICONS } from './icons/icons';
+import {
+  MODEL_PERFORMANCE_PATH,
+  ModelPerformancePage,
+} from './model-performance/model-performance-page';
+import { BANAMEX_OVERRIDES } from './theme/banamex-theme';
 
 // Sandbox/demo app shell; a real deployment supplies its own identity via a different shell.
 const engine = new Styletron();
@@ -33,6 +39,7 @@ export function App() {
     },
     theme: {
       icons: ICONS,
+      overrides: BANAMEX_OVERRIDES,
     },
     service: {
       request,
@@ -41,9 +48,13 @@ export function App() {
       },
     },
     navigationBar: {
-      links: [{ label: 'Docs', href: 'https://michelangelo-ai.github.io/michelangelo/' }],
+      links: [
+        { label: 'Model performance', href: `/${MODEL_PERFORMANCE_PATH}` },
+        { label: 'Docs', href: 'https://michelangelo-ai.github.io/michelangelo/' },
+      ],
       onSignOut: clearDevProfile,
     },
+    routes: [{ path: MODEL_PERFORMANCE_PATH, element: <ModelPerformancePage /> }],
     user: {
       name: devProfile.name ?? (devProfile.loading ? undefined : 'Local Developer'),
       email: devProfile.email ?? (devProfile.loading ? undefined : 'dev@localhost'),
