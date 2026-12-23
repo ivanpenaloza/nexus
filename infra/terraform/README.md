@@ -72,14 +72,12 @@ You need Terraform 1.11 or later, the AWS CLI, and a CLI profile for the dedicat
 ```bash
 cd envs/dev
 terraform output url
-terraform output gate_user
-terraform output -raw gate_password
 ```
 
 There are two locks:
 
 - **Firewall.** A WAF in front of CloudFront lets through only the addresses in `allowed_cidrs` (`stacks/shared/terraform.tfvars`). Anyone else gets a 403 and never reaches the cluster. The load balancer itself has no public address, so CloudFront is the only way in.
-- **Password.** The browser then asks for the user and password above. Michelangelo ships with its own sign-in switched off, and one office address can be many people.
+- **Log in.** The app opens on its landing page, where people log in or create an account with a user and a password. Accounts are kept in the cluster's MySQL database (see `michelangelo/go/accounts`). The log in decides who enters the UI; it does not check calls made straight to the API.
 
 If your address changes (most home and many office connections change it from time to time), you will get a 403. Update `allowed_cidrs` and run `terraform apply` in `stacks/shared`; it takes about a minute. The firewall reads IPv4 addresses, so the distributions have IPv6 switched off.
 

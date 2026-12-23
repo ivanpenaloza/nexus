@@ -56,8 +56,3 @@ module "environment" {
 output "cluster_name" { value = module.environment.cluster_name }
 output "url" { value = module.environment.url }
 output "kubeconfig_command" { value = module.environment.kubeconfig_command }
-output "gate_user" { value = module.environment.gate_user }
-output "gate_password" {
-  value     = module.environment.gate_password
-  sensitive = true
-}

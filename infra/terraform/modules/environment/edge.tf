@@ -66,37 +66,6 @@ resource "aws_vpc_security_group_ingress_rule" "alb_to_nodes" {
   to_port                      = max(values(var.node_ports)...)
 }
 
-# --- Sign-in gate ---------------------------------------------------------------
-# Michelangelo ships with authentication off ("dummy" mode), and anyone who can reach
-# it can run pipelines. The firewall (web_acl_arn) already limits who can connect; this
-# shared password is a second lock, because one office address can be many people.
-
-resource "random_password" "gate" {
-  length  = 24
-  special = false
-}
-
-resource "aws_cloudfront_function" "gate" {
-  name    = "${local.cluster_name}-gate"
-  runtime = "cloudfront-js-2.0"
-  comment = "Shared-password gate for the ${var.environment} POC"
-  publish = true
-  code    = <<-JS
-    function handler(event) {
-      var expected = "Basic ${base64encode("nexus:${random_password.gate.result}")}";
-      var header = event.request.headers.authorization;
-      if (header && header.value === expected) {
-        return event.request;
-      }
-      return {
-        statusCode: 401,
-        statusDescription: "Unauthorized",
-        headers: { "www-authenticate": { value: 'Basic realm="Nexus POC"' } }
-      };
-    }
-  JS
-}
-
 # --- CloudFront -------------------------------------------------------------------
 
 data "aws_cloudfront_cache_policy" "disabled" { name = "Managed-CachingDisabled" }
@@ -140,14 +109,9 @@ resource "aws_cloudfront_distribution" "this" {
     compress                 = true
     cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
-
-    function_association {
-      event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.gate.arn
-    }
   }
 
-  # The outside-hours page lives in S3 and needs no password.
+  # The outside-hours page lives in S3.
   ordered_cache_behavior {
     path_pattern           = "/service-hours.html"
     target_origin_id       = "static"
