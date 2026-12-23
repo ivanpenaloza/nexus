@@ -44,16 +44,9 @@ module "network" {
 
 resource "aws_security_group" "alb" {
   name_prefix = "${local.name}-alb-"
+  # Changing this text would replace the security group, which the environments refer to.
   description = "Internal load balancer: reachable only from inside the VPC (CloudFront VPC origin)"
   vpc_id      = module.network.vpc_id
-
-  ingress {
-    description = "HTTP from the CloudFront VPC origin interfaces"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = [module.network.vpc_cidr]
-  }
   egress {
     description = "To cluster nodes"
     from_port   = 0
@@ -101,6 +94,24 @@ resource "aws_cloudfront_vpc_origin" "alb" {
       quantity = 1
     }
   }
+}
+
+# CloudFront creates this security group in the VPC for its private link. The load
+# balancer must name it: a rule that only allows the VPC's address range does not
+# match CloudFront's traffic, and every request times out.
+data "aws_security_group" "cloudfront_vpc_origin" {
+  vpc_id     = module.network.vpc_id
+  name       = "CloudFront-VPCOrigins-Service-SG"
+  depends_on = [aws_cloudfront_vpc_origin.alb]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cloudfront_to_alb" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origin.id
+  description                  = "HTTP from the CloudFront VPC origin"
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
 }
 
 # --- Page shown outside service hours --------------------------------------
