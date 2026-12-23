@@ -1,0 +1,279 @@
+name: Integration tests
+
+on:
+  workflow_run:
+    workflows: ["Nightly Build"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: >
+          GHCR examples image tag to use as the task image.
+          Use your branch name or a sha- tag to test a branch build.
+          Defaults to "main" (the dev-tip build).
+        required: false
+        default: "main"
+      integration_test_ref:
+        description: >
+          Branch or ref of michelangelo-ai/integration-test to check out.
+          Defaults to "main". Use a feature branch to test unreleased fixture changes.
+        required: false
+        default: "main"
+      michelangelo_examples_ref:
+        description: >
+          Branch or ref of michelangelo-ai/michelangelo-examples to check out.
+          Defaults to "main".
+        required: false
+        default: "main"
+      michelangelo_examples_image:
+        description: >
+          Full task image for the michelangelo-examples pipelines, e.g.
+          ghcr.io/michelangelo-ai/michelangelo-examples:california-housing-sha-abc1234.
+          Empty uses the moving california-housing tag.
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      image_tag:
+        description: "GHCR examples image tag"
+        required: false
+        type: string
+        default: "main"
+      integration_test_ref:
+        description: "Branch or ref of michelangelo-ai/integration-test to check out"
+        required: false
+        type: string
+        default: "main"
+      michelangelo_examples_ref:
+        description: "Branch or ref of michelangelo-ai/michelangelo-examples to check out"
+        required: false
+        type: string
+        default: "main"
+      michelangelo_examples_image:
+        description: "Full task image for the michelangelo-examples pipelines (empty = california-housing tag)"
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  sandbox-e2e:
+    # For workflow_run: only proceed if the triggering build succeeded.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, linux, gcp]
+    timeout-minutes: 90
+    # The runner's k3d cluster and the fixed ma-dev-test namespace are shared
+    # state, so two runs (nightly + manual dispatch) must never overlap. Queue
+    # instead of cancelling: a half-finished run leaves the cluster dirty.
+    concurrency:
+      group: integration-test-sandbox
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ./python
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # k3d, kubectl, helm, and AWS CLI v2 are pre-installed on the GCP self-hosted runner.
+      # The examples task image is pre-loaded into k3s containerd on the runner VM.
+      # Install Poetry + project dependencies using the system Python 3.11.
+      - name: Install Poetry and dependencies
+        run: |
+          curl -sSL https://install.python-poetry.org | python3 -
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          poetry env use python3
+          poetry install --no-interaction -E dev -E example
+
+      # Sync restarts only Michelangelo app services (apiserver, envoy, ui, worker,
+      # controllermgr). Infrastructure (MySQL, Cadence, the object store, Grafana,
+      # Prometheus) is kept running between runs — no re-init overhead. The object
+      # store is deliberately not pinned: sync keeps the backend the cluster already
+      # runs (SeaweedFS for a new cluster, MinIO for one created before #2367).
+      # Pinning it made every run fail on a MinIO runner cluster, because sync
+      # refuses to switch backends on a live cluster.
+      # The runner's cluster still runs MinIO, so the nightly does not test
+      # SeaweedFS, the default for new sandboxes. Recreating it restores that
+      # coverage: see #2527.
+      - name: Sync sandbox
+        run: |
+          $HOME/.local/bin/poetry run ma sandbox sync --workflow cadence \
+            --set apiserver.metadataStorage.enable=true \
+            --set controllermgr.metadataStorage.enable=true \
+            --set controllermgr.jobs.k8sengine.mapper.logPersistence.enabled=false \
+            --set objectStorage.existingSecret=object-storage-credentials
+
+      # The task image is named in the example pipeline files (examples:main). To test a branch
+      # build of the examples image, point the bert_cola pipeline at that tag and pull it onto
+      # the sandbox nodes up front, so the pull is not part of the pipeline run's own timing.
+      - name: Use the requested examples task image
+        if: ${{ inputs.image_tag && inputs.image_tag != 'main' }}
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/michelangelo-ai/examples:${IMAGE_TAG}"
+          sed -i "s#michelangelo/uniflow-image: ghcr.io/michelangelo-ai/examples:.*#michelangelo/uniflow-image: ${image}#" \
+            examples/bert_cola/pipeline.yaml
+          grep -n "uniflow-image" examples/bert_cola/pipeline.yaml
+          for node in $(docker ps --format '{{.Names}}' | grep -E '^k3d-michelangelo-sandbox-agent-[0-9]+$'); do
+            echo "pulling $image on $node"
+            docker exec "$node" crictl pull "$image"
+          done
+
+      - name: Check out integration-test repo
+        uses: actions/checkout@v7
+        with:
+          repository: michelangelo-ai/integration-test
+          ref: ${{ inputs.integration_test_ref || 'main' }}
+          token: ${{ secrets.CR_PAT }}
+          path: integration-test
+
+      - name: Check out michelangelo-examples repo
+        uses: actions/checkout@v7
+        with:
+          repository: michelangelo-ai/michelangelo-examples
+          ref: ${{ inputs.michelangelo_examples_ref || 'main' }}
+          path: michelangelo-examples
+
+      - name: Install integration test dependencies
+        run: .venv/bin/pip install retrying pyyaml pymysql -q
+
+      - name: Install michelangelo-examples dependencies
+        # only michelangelo_examples' own thin package needs installing here.
+        run: .venv/bin/pip install -q --no-deps "$GITHUB_WORKSPACE/michelangelo-examples"
+
+      - name: Run API CRUD tests
+        run: |
+          $GITHUB_WORKSPACE/python/.venv/bin/pytest \
+            functional/api/test_api_crud.py \
+            -v -m "api and crud"
+        working-directory: ${{ github.workspace }}/integration-test
+        env:
+          MA_API_SERVER: localhost:15566
+          PYTHONPATH: ${{ github.workspace }}/integration-test
+
+      - name: Run API MySQL backend tests
+        run: |
+          $GITHUB_WORKSPACE/python/.venv/bin/pytest \
+            functional/api/test_api_mysql.py \
+            -v -m "api and ci"
+        working-directory: ${{ github.workspace }}/integration-test
+        env:
+          MA_API_SERVER: localhost:15566
+          PYTHONPATH: ${{ github.workspace }}/integration-test
+
+      - name: Wait for worker to connect to Cadence
+        # --since=300s so a long-running earlier step can't age the startup
+        # log out of the window before this loop even starts checking.
+        run: |
+          echo "Waiting for worker to establish Cadence connection..."
+          for i in $(seq 1 30); do
+            if kubectl logs deployment/michelangelo-worker --since=300s 2>/dev/null \
+                | grep -q "Started Activity Worker"; then
+              echo "Worker connected to Cadence."
+              exit 0
+            fi
+            echo "  attempt $i/30, retrying in 10s..."
+            sleep 10
+          done
+          echo "WARNING: worker did not confirm Cadence connection after 300s, proceeding anyway"
+
+      - name: Run CLI e2e tests
+        run: |
+          $GITHUB_WORKSPACE/python/.venv/bin/pytest \
+            functional/cli/test_cli.py \
+            -v -m "cli"
+        working-directory: ${{ github.workspace }}/integration-test
+        env:
+          MA_API_SERVER: localhost:15566
+          MA_NAMESPACE: ma-dev-test
+          MICHELANGELO_PYTHON_DIR: ${{ github.workspace }}/python
+          PYTHONPATH: ${{ github.workspace }}/integration-test
+
+      - name: Run michelangelo-examples CLI e2e tests
+        run: |
+          $GITHUB_WORKSPACE/python/.venv/bin/pytest \
+            functional/cli/test_examples_repo_cli.py \
+            -v -m "cli"
+        working-directory: ${{ github.workspace }}/integration-test
+        env:
+          MA_API_SERVER: localhost:15566
+          MICHELANGELO_EXAMPLES_DIR: ${{ github.workspace }}/michelangelo-examples
+          # The test reads this with os.environ.get(), which treats an empty
+          # value as set, so spell out the default rather than passing "".
+          MICHELANGELO_EXAMPLES_IMAGE_TAG: ${{ inputs.michelangelo_examples_image || 'ghcr.io/michelangelo-ai/michelangelo-examples:california-housing' }}
+          PYTHONPATH: ${{ github.workspace }}/integration-test
+
+      - name: Seed browser test data
+        # Project + pipeline only (not models/deployments) - that's all the
+        # browser tests reference. Both calls are cheap no-ops if the data
+        # already exists from a prior run.
+        run: |
+          $GITHUB_WORKSPACE/python/.venv/bin/python -c "
+          from functional.api.check_prerequisites import check_project, check_pipeline
+          from fixtures.common_fixture import PIPELINE_RUN_CRUD_PIPELINE_NAME
+          check_project()
+          check_pipeline(PIPELINE_RUN_CRUD_PIPELINE_NAME)"
+        working-directory: ${{ github.workspace }}/integration-test
+        env:
+          MA_API_SERVER: localhost:15566
+          PYTHONPATH: ${{ github.workspace }}/integration-test
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+
+      - name: Install browser test dependencies
+        run: |
+          npm ci
+          # The self-hosted runner retains old, potentially vulnerable browser revisions.
+          rm -rf -- "${HOME:?}/.cache/ms-playwright"
+          npx playwright install --with-deps chromium
+        working-directory: ${{ github.workspace }}/integration-test/browser
+
+      - name: Run browser tests
+        run: npm test
+        working-directory: ${{ github.workspace }}/integration-test/browser
+        env:
+          MA_UI_URL: http://localhost:8090
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: integration-test/browser/playwright-report/
+          retention-days: 7
+
+      # Infrastructure is intentionally kept running between CI runs.
+
+  # ---------------------------------------------------------------------------
+  # Notify Slack when the nightly run fails. Manual runs don't alert: most are
+  # branch tests, and whoever started one is already watching it.
+  # ---------------------------------------------------------------------------
+  notify-on-failure:
+    needs: sandbox-e2e
+    if: failure() && github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Notify Slack on failure
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        with:
+          errors: true
+          method: chat.postMessage
+          token: ${{ secrets.SLACK_BOT_TOKEN }}
+          # Failure alerts go to the private maintainers' channel, not the public
+          # #michelangelo-releases, which is for release announcements.
+          payload: |
+            channel: 'C0CSFB8L3N3'
+            text: |
+              :x: *${{ github.workflow }}* failed
+              Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

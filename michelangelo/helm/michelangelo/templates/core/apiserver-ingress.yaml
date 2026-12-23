@@ -1,0 +1,56 @@
+{{- if and .Values.apiserver.enabled .Values.apiserver.ingress.enabled }}
+{{- $mode := .Values.apiserver.ingress.mode | default "grpc" }}
+{{- if eq $mode "passthrough" }}
+  {{- if not .Values.apiserver.tls.enabled }}
+    {{- fail "apiserver.tls.enabled must be true when apiserver.ingress.mode=passthrough" }}
+  {{- end }}
+{{- end }}
+{{- $modeAnnotations := dict }}
+{{- if eq $mode "passthrough" }}
+  {{- $_ := set $modeAnnotations "nginx.ingress.kubernetes.io/ssl-passthrough" "true" }}
+{{- else if eq $mode "grpc" }}
+  {{- $_ := set $modeAnnotations "nginx.ingress.kubernetes.io/backend-protocol" "GRPC" }}
+{{- end }}
+{{- $allAnnotations := merge $modeAnnotations (.Values.apiserver.ingress.annotations | default dict) .Values.commonAnnotations }}
+{{- $portName := ternary "grpcs" "grpc" .Values.apiserver.tls.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "michelangelo.componentFullname" (dict "context" . "component" "apiserver") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "michelangelo.componentLabels" (dict "context" . "component" "apiserver") | nindent 4 }}
+  {{- with $allAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.apiserver.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.apiserver.ingress.tls }}
+  tls:
+    {{- range .Values.apiserver.ingress.tls }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range .Values.apiserver.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ include "michelangelo.componentFullname" (dict "context" $ "component" "apiserver") }}
+                port:
+                  name: {{ $portName }}
+          {{- end }}
+    {{- end }}
+{{- end }}

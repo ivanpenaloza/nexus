@@ -1,0 +1,106 @@
+name: Publish npm packages
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Branch/tag/SHA to publish from (defaults to the calling workflow ref)'
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'javascript/packages/core/**'
+      - 'javascript/packages/rpc/**'
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [core, rpc]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 2
+
+      - name: Check if ${{ matrix.package }} package.json version changed
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" != "push" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff HEAD~1 HEAD --name-only | grep -q "javascript/packages/${{ matrix.package }}/package.json"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "📦 ${{ matrix.package }} version changed"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "📦 ${{ matrix.package }} version unchanged, skipping publish"
+          fi
+
+      - name: Setup Node.js
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.18.0
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'yarn'
+          cache-dependency-path: javascript/yarn.lock
+        env:
+          # setup-node@v7's yarn-cache step resolves the registry's
+          # .yarnrc-embedded ${NODE_AUTH_TOKEN} placeholder as soon as
+          # `cache: yarn` + `registry-url` are both set, before "Publish to
+          # npm"'s own env would otherwise supply it -- must be present here
+          # too.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Set up buf CLI
+        if: steps.check.outputs.changed == 'true'
+        uses: bufbuild/buf-setup-action@v1
+        with:
+          version: 1.54.0
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          cd javascript
+          yarn setup
+
+      - name: Build @michelangelo-ai/${{ matrix.package }}
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          cd javascript
+          # rpc imports core's built dist/ output at build time. Each matrix
+          # instance is an isolated runner, so core's own "publish (core)" job
+          # never populates it here -- build core first whenever it's needed.
+          if [ "${{ matrix.package }}" = "rpc" ]; then
+            yarn workspace @michelangelo-ai/core build
+          fi
+          yarn workspace @michelangelo-ai/${{ matrix.package }} build
+
+      - name: Publish to npm
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          cd javascript/packages/${{ matrix.package }}
+          VERSION=$(node -p "require('./package.json').version")
+          PKG=$(node -p "require('./package.json').name")
+          if npm view "$PKG@$VERSION" version > /dev/null 2>&1; then
+            echo "$PKG@$VERSION is already published, skipping."
+            exit 0
+          fi
+          if echo "$VERSION" | grep -q -- '-'; then
+            npm publish --provenance --access public --tag rc
+          else
+            npm publish --provenance --access public
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

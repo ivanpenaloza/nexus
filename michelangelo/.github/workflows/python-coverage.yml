@@ -1,0 +1,172 @@
+name: Python Coverage Check
+
+on:
+  pull_request:
+    paths:
+      - 'python/**/*.py'
+      - 'python/pyproject.toml'
+      - 'python/tests/**'
+      - '.github/workflows/python-coverage.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  coverage:
+    name: Check Coverage (Python 3.9)
+    # Python 3.9 has no actions/python-versions build for Ubuntu 26.04 (the
+    # new ubuntu-latest). Pinned until CI moves to Python 3.11.
+    runs-on: ubuntu-24.04
+
+    defaults:
+      run:
+        working-directory: ./python
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # Need full history for coverage comparison
+
+      - name: Free disk space
+        run: |
+          echo "Disk space before cleanup:"
+          df -h
+          # Remove large packages not needed for Go/Bazel builds
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/powershell
+          sudo rm -rf /usr/share/swift
+          echo "Disk space after cleanup:"
+          df -h
+
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.9'
+
+      - name: Install Poetry
+        uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1.4.2
+        with:
+          version: 1.8.0
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Load cached venv
+        id: cached-poetry-dependencies
+        uses: actions/cache@v6
+        with:
+          path: python/.venv
+          key: venv-${{ runner.os }}-3.9-${{ hashFiles('**/poetry.lock') }}
+
+      - name: Install dependencies
+        if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
+        run: poetry install --extras "dev" --no-interaction --no-root
+
+      - name: Install project
+        run: poetry install --extras "dev" --no-interaction
+
+      # Run tests with coverage
+      - name: Run tests with coverage
+        run: |
+          poetry run pytest \
+            --cov=michelangelo \
+            --cov-report=xml \
+            --cov-report=term-missing \
+            --cov-report=html \
+            --cov-report=json \
+            --cov-branch \
+            --junitxml=junit.xml \
+            -v
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: python/coverage.xml
+          flags: python
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+      # Generate coverage badge
+      - name: Generate coverage badge
+        run: |
+          poetry run coverage json
+          COVERAGE=$(python -c "import json; print(json.load(open('coverage.json'))['totals']['percent_covered_display'])")
+          echo "COVERAGE=$COVERAGE" >> $GITHUB_ENV
+          echo "Coverage: $COVERAGE%"
+
+      # Comment on PR with detailed coverage report
+      - name: Coverage comment
+        uses: py-cov-action/python-coverage-comment-action@50d15ff8768f6d897b04e5a0805bd1a98f7096c4 # v3
+        with:
+          GITHUB_TOKEN: ${{ github.token }}
+          MINIMUM_GREEN: 90
+          MINIMUM_ORANGE: 35
+          ANNOTATE_MISSING_LINES: true
+          ANNOTATION_TYPE: warning
+          VERBOSE: true
+          COVERAGE_PATH: python
+          COVERAGE_DATA_BRANCH: main
+        continue-on-error: true
+
+      # Check overall coverage threshold (baseline: 70%)
+      - name: "Check overall coverage threshold (baseline: 70%)"
+        run: |
+          # Fail if coverage drops below baseline
+          poetry run coverage report --fail-under=70
+          echo "✅ Coverage meets baseline threshold (70%)"
+          echo "📈 Goal: Maintain baseline and enforce 90% on new code"
+
+      # Check coverage for new/changed code (90% threshold)
+      - name: Check diff coverage (90% for new code)
+        run: |
+          # Get list of changed Python files
+          git fetch origin main:main
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD | grep '\.py$' | grep -v '/gen/' | grep -v 'test_' || true)
+
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "No Python files changed"
+            exit 0
+          fi
+
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          # Install diff-cover
+          pip install diff-cover
+
+          # Run diff-cover to check coverage on changed lines only
+          diff-cover coverage.xml \
+            --compare-branch=origin/main \
+            --fail-under=90 \
+            --html-report=diff-cover.html \
+            --json-report=diff-cover.json
+        continue-on-error: false
+
+      # Store coverage reports as artifacts
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-reports
+          path: |
+            python/htmlcov/
+            python/coverage.xml
+            python/coverage.json
+            python/diff-cover.html
+            python/diff-cover.json
+
+      # Add coverage summary to job summary
+      - name: Add coverage summary
+        if: always()
+        run: |
+          echo "## Coverage Report" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Overall coverage: **${{ env.COVERAGE }}%**" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Coverage Policy" >> $GITHUB_STEP_SUMMARY
+          echo "- **Baseline (existing code):** ≥70% (current coverage)" >> $GITHUB_STEP_SUMMARY
+          echo "- **New/changed code:** ≥90% ✅ **STRICTLY ENFORCED**" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "[View detailed HTML report in artifacts]" >> $GITHUB_STEP_SUMMARY

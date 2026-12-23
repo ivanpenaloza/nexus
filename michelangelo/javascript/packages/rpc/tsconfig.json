@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["."],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "moduleResolution": "bundler",
+    "noEmit": false,
+    "jsx": "react-jsx",
+    "outDir": "dist",
+    "rootDir": "."
+  }
+}

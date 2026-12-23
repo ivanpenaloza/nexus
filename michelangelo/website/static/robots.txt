@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://michelangelo-ai.org/sitemap.xml
+
+# Algolia-Crawler-Verif: F1A837F7F81FF130
+
