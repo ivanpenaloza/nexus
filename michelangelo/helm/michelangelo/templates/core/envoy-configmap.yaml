@@ -30,6 +30,15 @@ data:
                         - name: backend
                           domains: ["*"]
                           routes:
+                            {{- if .Values.apiserver.accounts.enabled }}
+                            # Plain JSON over HTTP, served by the apiserver's accounts
+                            # port. It is not a gRPC service, so the transcoder below
+                            # leaves it alone.
+                            - match:
+                                prefix: "/michelangelo.api.accounts/"
+                              route:
+                                cluster: michelangelo-accounts
+                            {{- end }}
                             - match:
                                 prefix: "/"
                               route:
@@ -135,4 +144,19 @@ data:
                         socket_address:
                           address: {{ include "michelangelo.componentFullname" (dict "context" . "component" "apiserver") }}
                           port_value: {{ .Values.apiserver.port }}
+        {{- if .Values.apiserver.accounts.enabled }}
+        - name: michelangelo-accounts
+          connect_timeout: 1s
+          type: LOGICAL_DNS
+          lb_policy: ROUND_ROBIN
+          load_assignment:
+            cluster_name: michelangelo-accounts
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: {{ include "michelangelo.componentFullname" (dict "context" . "component" "apiserver") }}
+                          port_value: {{ .Values.apiserver.accounts.port }}
+        {{- end }}
 {{- end }}

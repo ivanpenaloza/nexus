@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/michelangelo-ai/michelangelo/go/accounts"
 	"github.com/michelangelo-ai/michelangelo/go/api"
 	"github.com/michelangelo-ai/michelangelo/go/api/crd"
 	apihandler "github.com/michelangelo-ai/michelangelo/go/api/handler"
@@ -37,6 +38,7 @@ func opts() fx.Option {
 		zapfx.Module,
 		apihandler.APIServerModule,
 		auth.AuthModule,
+		accounts.Module,
 		logging.DummyAuditLogModule,
 		fx.Provide(getTallyScope),
 		fx.Provide(baseconfig.GetK8sConfig),

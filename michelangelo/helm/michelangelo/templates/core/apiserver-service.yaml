@@ -17,4 +17,9 @@ spec:
       {{- if eq .Values.apiserver.service.type "NodePort" }}
       nodePort: {{ required "apiserver.service.nodePort is required when apiserver.service.type=NodePort" .Values.apiserver.service.nodePort }}
       {{- end }}
+    {{- if .Values.apiserver.accounts.enabled }}
+    - name: accounts
+      port: {{ .Values.apiserver.accounts.port }}
+      targetPort: accounts
+    {{- end }}
 {{- end }}

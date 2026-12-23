@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Every check that must pass before a pull request can merge or a pipeline can deploy.
 # Runs the same way on a laptop and in CodeBuild.
-# Needs: python 3.11 or 3.12 with poetry, node 24.18.0 with yarn, buf 1.54.0, terraform, helm.
+# Needs: python 3.11 or 3.12 with poetry, node 24.18.0 with yarn, buf 1.54.0, terraform, helm,
+# and Go 1.21 or newer (or Docker, to run Go in a container).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -36,6 +37,16 @@ yarn --silent format
 # One upstream test (deployment page) times out now and then on a busy machine, so a failing
 # test gets one more attempt before it fails the build.
 yarn --silent vitest --run --retry=1
+
+step "API server accounts: vet and tests"
+# Uses Go if it is installed (it fetches the version go.mod asks for); otherwise a Go container.
+if command -v go >/dev/null; then
+  (cd "$ROOT/michelangelo/go" && GOTOOLCHAIN=auto go vet ./accounts/ && GOTOOLCHAIN=auto go test ./accounts/)
+else
+  docker run --rm -v "$ROOT/michelangelo":/src -v nexus-gomod:/go/pkg/mod \
+    -v nexus-gocache:/root/.cache/go-build -w /src/go golang:1.26 \
+    sh -c "go vet ./accounts/ && go test ./accounts/"
+fi
 
 step "Terraform: format and validate"
 cd "$ROOT/infra/terraform"

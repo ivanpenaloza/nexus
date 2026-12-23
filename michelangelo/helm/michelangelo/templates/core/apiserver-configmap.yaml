@@ -69,6 +69,13 @@ data:
           allowTTL: {{ $auth.sarCache.allowTTL }}
           denyTTL: {{ $auth.sarCache.denyTTL }}
       {{- end }}
+    {{- if .Values.apiserver.accounts.enabled }}
+    accounts:
+      enabled: true
+      host: 0.0.0.0
+      port: {{ .Values.apiserver.accounts.port }}
+      sessionTTL: {{ .Values.apiserver.accounts.sessionTTL }}
+    {{- end }}
     metadataStorage:
       enableMetadataStorage: {{ .Values.apiserver.metadataStorage.enable }}
     mysql:

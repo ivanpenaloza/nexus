@@ -8,7 +8,7 @@ import type { AccessMode, AccountStore } from './types';
 
 interface AccessScreenProps {
   accounts: AccountStore;
-  onSignedIn: (user: string) => void;
+  onSignedIn: (user: string, token: string) => void;
 }
 
 /**

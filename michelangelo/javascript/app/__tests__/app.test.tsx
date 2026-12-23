@@ -12,6 +12,7 @@ vi.mock('@michelangelo-ai/rpc', () => ({
       : Promise.reject(new Error(`Unexpected query: ${queryName}`))
   ),
   normalizeTranscoderError: vi.fn(() => null),
+  getRuntimeConfig: vi.fn(() => Promise.resolve({ apiBaseUrl: '' })),
 }));
 
 // AppNavBar renders both its desktop and mobile menu variants at once. The inactive variant
@@ -34,8 +35,27 @@ it('shows the landing page with both ways in when nobody is signed in', () => {
   expect(screen.getByRole('button', { name: 'Create account' })).toBeDefined();
 });
 
+it('returns to the landing page when the server says the session is over', async () => {
+  window.localStorage.setItem(
+    ACCESS_SESSION_STORAGE_KEY,
+    JSON.stringify({ user: 'ada', token: 'session-token' })
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve({ status: 401, json: () => Promise.resolve({}) }))
+  );
+
+  render(<App />);
+
+  expect(await screen.findByRole('button', { name: 'Create account' })).toBeDefined();
+  expect(window.localStorage.getItem(ACCESS_SESSION_STORAGE_KEY)).toBeNull();
+});
+
 it('shows the GitHub profile fetched via ?ghUser= in the nav bar', async () => {
-  window.localStorage.setItem(ACCESS_SESSION_STORAGE_KEY, JSON.stringify({ user: 'ada' }));
+  window.localStorage.setItem(
+    ACCESS_SESSION_STORAGE_KEY,
+    JSON.stringify({ user: 'ada', token: 'session-token' })
+  );
   window.history.replaceState(null, '', `/?${new URLSearchParams({ [GH_USER_PARAM]: 'ada' })}`);
   vi.stubGlobal(
     'fetch',
@@ -59,7 +79,10 @@ it('shows the GitHub profile fetched via ?ghUser= in the nav bar', async () => {
 });
 
 it('signs out to clear the session and the cached dev profile', async () => {
-  window.localStorage.setItem(ACCESS_SESSION_STORAGE_KEY, JSON.stringify({ user: 'ada' }));
+  window.localStorage.setItem(
+    ACCESS_SESSION_STORAGE_KEY,
+    JSON.stringify({ user: 'ada', token: 'session-token' })
+  );
   window.localStorage.setItem(
     DEV_PROFILE_STORAGE_KEY,
     JSON.stringify({

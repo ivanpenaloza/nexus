@@ -127,6 +127,11 @@ spec:
             - name: {{ if .Values.apiserver.tls.enabled }}grpcs{{ else }}grpc{{ end }}
               containerPort: {{ .Values.apiserver.port }}
               protocol: TCP
+            {{- if .Values.apiserver.accounts.enabled }}
+            - name: accounts
+              containerPort: {{ .Values.apiserver.accounts.port }}
+              protocol: TCP
+            {{- end }}
           volumeMounts:
             - name: config
               mountPath: /config

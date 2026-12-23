@@ -16,6 +16,9 @@ envoy:
 
 # Reached only from inside the cluster.
 apiserver:
+  # User-and-password sign in for the UI, kept in the metadata database.
+  accounts:
+    enabled: true
   service:
     type: ClusterIP
     nodePort: null

@@ -16,6 +16,7 @@ go_library(
         "//go/api:go_default_library",
         "//go/api/crd:go_default_library",
         "//go/api/handler:go_default_library",
+        "//go/accounts:go_default_library",
         "//go/auth:go_default_library",
         "//go/base/config:go_default_library",
         "//go/base/env:go_default_library",

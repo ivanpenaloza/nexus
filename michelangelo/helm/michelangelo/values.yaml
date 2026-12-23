@@ -185,6 +185,18 @@ apiserver:
     qps: 300
     burst: 600
 
+  # User-and-password sign in for the UI, for deployments with no identity
+  # provider yet (see go/accounts/doc.go). Accounts are kept in the metadata
+  # MySQL database, so metadataStorage.host and .database must be set. The
+  # endpoints are served on their own HTTP port and reached through Envoy at
+  # /michelangelo.api.accounts/. They sign people in to the UI only; they do
+  # not authenticate API calls (that is apiserver.auth).
+  accounts:
+    enabled: false
+    port: 15567
+    # How long a log in lasts.
+    sessionTTL: 12h
+
   # Apiserver-specific config knobs.
   metadataStorage:
     enable: false

@@ -26,7 +26,7 @@ interface AccessFormProps {
   accounts: AccountStore;
   onModeChange: (mode: AccessMode) => void;
   onBack: () => void;
-  onSignedIn: (user: string) => void;
+  onSignedIn: (user: string, token: string) => void;
 }
 
 export function AccessForm({ mode, accounts, onModeChange, onBack, onSignedIn }: AccessFormProps) {
@@ -58,10 +58,10 @@ export function AccessForm({ mode, accounts, onModeChange, onBack, onSignedIn }:
     setPending(true);
     (isSignUp ? accounts.signUp(user, password) : accounts.logIn(user, password))
       .then((result) => {
-        if (result.ok) onSignedIn(result.user);
+        if (result.ok) onSignedIn(result.user, result.token);
         else setError(ACCESS_FAILURE_MESSAGES[result.reason]);
       })
-      .catch(() => setError('Something went wrong. Try again.'))
+      .catch(() => setError(ACCESS_FAILURE_MESSAGES.unavailable))
       .finally(() => setPending(false));
   };
 
