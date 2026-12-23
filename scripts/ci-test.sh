@@ -13,7 +13,7 @@ step() { printf '\n== %s\n' "$*"; }
 step "Michelangelo evaluator and KPI plug-ins: lint and tests"
 # nexus_kpi runs inside Michelangelo's Python environment, so both are tested in it.
 cd "$ROOT/michelangelo/python"
-poetry install --quiet --extras evaluator
+poetry install --no-interaction --no-ansi --extras evaluator | tail -n 3
 PY="$ROOT/michelangelo/python/.venv/bin/python"
 "$PY" -m pip install --quiet "ruff>=0.9.1,<0.10" "pytest>=8.3.4,<9" -e "$ROOT/kpi"
 "$PY" -m ruff check michelangelo/lib/evaluator michelangelo/workflow/tasks/evaluator \
