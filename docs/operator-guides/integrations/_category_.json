@@ -1,0 +1,9 @@
+{
+  "label": "Third-Party Integrations",
+  "position": 6,
+  "collapsed": true,
+  "link": {
+    "type": "doc",
+    "id": "operator-guides/integrations/index"
+  }
+}

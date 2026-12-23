@@ -1,0 +1,87 @@
+{
+  "name": "@michelangelo-ai/core",
+  "license": "Apache-2.0",
+  "version": "0.13.0",
+  "type": "module",
+  "main": "./dist/michelangelo-core.js",
+  "module": "./dist/michelangelo-core.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build && tsc --emitDeclarationOnly && tsc-alias -p tsconfig.json",
+    "test": "cd ../../ && yarn test:core"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/view": "^6.38.1",
+    "@connectrpc/connect": "^2.0.2",
+    "@connectrpc/connect-web": "^2.0.2",
+    "@tanstack/react-table": "^8.21.3",
+    "@types/pluralize": "^0.0.33",
+    "@uiw/react-codemirror": "^4.21.23",
+    "final-form": "4.20.10",
+    "final-form-arrays": "^1.1.2",
+    "final-form-focus": "^1.1.2",
+    "lodash": "^4.17.21",
+    "yaml": "^1.10.2",
+    "markdown-to-jsx": "7.7.17",
+    "pluralize": "^8.0.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-final-form": "6.5.9",
+    "react-final-form-arrays": "^3.1.4",
+    "validator": "^13.15.15"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.7",
+    "@types/jest": "^29.5.14",
+    "@types/final-form-focus": "^1.1.7",
+    "@types/lodash": "^4.17.25",
+    "@types/react-router": "^5.1.20",
+    "@types/validator": "^13.15.10",
+    "@vitejs/plugin-react": "^4.4.1",
+    "happy-dom": "^20.14.5",
+    "tsc-alias": "^1.9.7",
+    "vitest": "^3.1.1"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.0.0",
+    "baseui": "^18.0.0",
+    "react-router-dom": "^5.3.4",
+    "react-router-dom-v5-compat": "^6.29.0",
+    "styletron-engine-atomic": "^1.0.0",
+    "styletron-react": "^6.1.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/michelangelo-ai/michelangelo"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workspace": "./index.tsx",
+      "import": "./dist/michelangelo-core.js",
+      "require": "./dist/michelangelo-core.cjs",
+      "default": "./dist/michelangelo-core.js"
+    },
+    "./primitives": {
+      "types": "./dist/primitives.d.ts",
+      "workspace": "./primitives.tsx",
+      "import": "./dist/primitives.js",
+      "require": "./dist/primitives.cjs",
+      "default": "./dist/primitives.js"
+    }
+  },
+  "imports": {
+    "#core/*": "./"
+  }
+}

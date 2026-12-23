@@ -1,0 +1,15 @@
+apiVersion: michelangelo.api/v2
+kind: PipelineRun
+metadata:
+ name: run-training-pipeline
+ namespace: ma-dev-test
+spec:
+ pipeline:
+   name: training-pipeline
+   namespace: ma-dev-test
+ input:
+   # kw_args is a Struct that overrides original workflow arguments
+   kw_args:
+     path: glue
+     name: sst2
+     tokenizer_max_length: 256
