@@ -62,5 +62,10 @@ export const RUN_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
     columns: PIPELINE_RUN_CELL_CONFIG,
+    emptyState: {
+      title: 'No runs yet',
+      content:
+        'A run is one execution of a pipeline, with its steps, logs and result. Start one from Pipelines with Run.',
+    },
   },
 };

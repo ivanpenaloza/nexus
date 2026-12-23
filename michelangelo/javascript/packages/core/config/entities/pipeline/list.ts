@@ -26,6 +26,11 @@ export const PIPELINE_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
     columns: PIPELINE_CELL_CONFIG,
+    emptyState: {
+      title: 'No pipelines yet',
+      content:
+        'A pipeline is the code that trains or evaluates a model. It is registered from its repository with "ma pipeline apply -f pipeline.yaml". Once registered it appears here with a Run button.',
+    },
   },
   variants: [
     { id: 'pipelines', label: 'Pipelines' },

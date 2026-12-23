@@ -9,6 +9,11 @@ import type { ManifestTrigger } from './types';
 export const TRIGGER_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
+    emptyState: {
+      title: 'No triggers yet',
+      content:
+        'A trigger runs a pipeline on a schedule. Start one from Pipelines with Run trigger, on a pipeline that defines a schedule.',
+    },
     columns: [
       {
         id: 'metadata.name',

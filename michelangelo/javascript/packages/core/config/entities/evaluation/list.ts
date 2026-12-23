@@ -45,5 +45,10 @@ export const EVALUATION_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
     columns: EVALUATION_CELL_CONFIG,
+    emptyState: {
+      title: 'No evaluations yet',
+      content:
+        "An evaluation is a report of a model's KPIs and charts. It appears here when an evaluation pipeline finishes. Open one to see the report.",
+    },
   },
 };

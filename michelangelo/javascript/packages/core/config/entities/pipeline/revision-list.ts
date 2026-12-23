@@ -67,5 +67,10 @@ const PIPELINE_REVISION_ACTIONS: ActionConfigSchema<object>[] = PIPELINE_ACTIONS
 
 export const PIPELINE_REVISION_TABLE_CONFIG: TableConfig<object> = {
   columns: PIPELINE_REVISION_CELL_CONFIG,
+  emptyState: {
+    title: 'No revisions yet',
+    content:
+      'Each time a pipeline is registered again, its earlier version is kept here. Revisions appear once the project has a pipeline.',
+  },
   actions: PIPELINE_REVISION_ACTIONS,
 };

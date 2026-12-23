@@ -3,6 +3,7 @@ import { getServices } from './services';
 import type { DeploymentJson } from './gen/michelangelo/api/v2/deployment_pb';
 import type { InferenceServerJson } from './gen/michelangelo/api/v2/inference_server_pb';
 import type { PipelineRunJson } from './gen/michelangelo/api/v2/pipeline_run_pb';
+import type { ProjectJson } from './gen/michelangelo/api/v2/project_pb';
 import type { TriggerRunJson } from './gen/michelangelo/api/v2/trigger_run_pb';
 import type { ExtractUnaryRpc } from './types';
 
@@ -57,6 +58,13 @@ async function createHandlers() {
       services.InferenceServerService.createInferenceServer({ inferenceServer: record }, headers),
     ListProject: unary(services.ProjectService.listProject),
     GetProject: unary(services.ProjectService.getProject),
+    CreateProject: (record: ProjectJson, headers?: Record<string, string>) => {
+      const actorName = headers?.['x-user-name'];
+      if (actorName && record.spec?.owner) {
+        record.spec.owner.owners = [actorName];
+      }
+      return services.ProjectService.createProject({ project: record }, headers);
+    },
     GetPipeline: unary(services.PipelineService.getPipeline),
     ListPipeline: unary(services.PipelineService.listPipeline),
     DeletePipeline: deleteCrd(services.PipelineService.deletePipeline),

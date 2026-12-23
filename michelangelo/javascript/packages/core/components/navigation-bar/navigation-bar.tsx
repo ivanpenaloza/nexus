@@ -11,13 +11,15 @@ import type { Theme } from 'baseui/theme';
 import type { LinkNavItem, NavigationLink } from './types';
 
 type Props = {
+  /** Product name shown at the left of the bar */
+  title?: string;
   links?: NavigationLink[];
   onSignOut?: () => void;
 };
 
 const USER_MENU_ITEMS: NavItem[] = [{ label: 'Sign out' }];
 
-export function NavigationBar({ links, onSignOut }: Props) {
+export function NavigationBar({ title = 'Michelangelo Studio', links, onSignOut }: Props) {
   const user = useUserProvider();
 
   const mainItems: LinkNavItem[] =
@@ -30,7 +32,7 @@ export function NavigationBar({ links, onSignOut }: Props) {
     <AppNavBar
       title={
         <Link href="/" overrides={{ Link: { style: { ':hover': { textDecoration: 'unset' } } } }}>
-          Michelangelo Studio
+          {title}
         </Link>
       }
       mainItems={mainItems}

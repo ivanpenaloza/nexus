@@ -29,6 +29,8 @@ type Props = {
     service: ServiceContextType;
     theme: IconProviderContext & { overrides?: ThemeOverrides };
     navigationBar?: {
+      /** Product name shown at the left of the bar */
+      title?: string;
       links?: NavigationLink[];
       onSignOut?: () => void;
     };
@@ -49,6 +51,7 @@ export function CoreApp({ dependencies }: Props) {
               <IconProvider icons={dependencies.theme.icons}>
                 <UserProvider {...(dependencies.user ?? { timeZone: TimeZone.Local })}>
                   <NavigationBar
+                    title={dependencies.navigationBar?.title}
                     links={dependencies.navigationBar?.links}
                     onSignOut={dependencies.navigationBar?.onSignOut}
                   />

@@ -35,5 +35,9 @@ export const TARGET_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
     columns: TARGET_COLUMNS,
+    emptyState: {
+      title: 'No targets yet',
+      content: 'A target is a server that models are deployed to. Choose Create target to add one.',
+    },
   },
 };

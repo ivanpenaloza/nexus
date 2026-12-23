@@ -36,5 +36,10 @@ export const DEPLOYMENT_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
     columns: DEPLOYMENT_COLUMNS,
+    emptyState: {
+      title: 'No deployments yet',
+      content:
+        'A deployment serves a trained model on a target. Create a target first, then choose Create deployment.',
+    },
   },
 };

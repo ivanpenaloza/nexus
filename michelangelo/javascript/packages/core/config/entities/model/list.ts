@@ -64,5 +64,10 @@ export const MODEL_LIST_CONFIG: ListViewConfig<object> = {
   type: 'list',
   tableConfig: {
     columns: MODEL_CELL_CONFIG,
+    emptyState: {
+      title: 'No trained models yet',
+      content:
+        'A model appears here when a training run finishes and registers it. Start a training pipeline from Pipelines with Run.',
+    },
   },
 };
