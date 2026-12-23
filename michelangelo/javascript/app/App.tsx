@@ -6,6 +6,9 @@ import { Client as Styletron } from 'styletron-engine-atomic';
 import { Provider as StyletronProvider } from 'styletron-react';
 import '@fontsource-variable/figtree';
 
+import { AccessScreen } from './access/access-screen';
+import { createBrowserAccountStore } from './access/browser-account-store';
+import { useAccessSession } from './access/use-access-session';
 import { clearDevProfile, useDevProfile } from './dev-profile';
 import { ICONS } from './icons/icons';
 import { BANAMEX_OVERRIDES } from './theme/banamex-theme';
@@ -13,6 +16,8 @@ import { BANAMEX_OVERRIDES } from './theme/banamex-theme';
 // Sandbox/demo app shell; a real deployment supplies its own identity via a different shell.
 const engine = new Styletron();
 const queryClient = new QueryClient();
+// Proof of concept: accounts are kept in the browser. See access/browser-account-store.ts.
+const accounts = createBrowserAccountStore();
 
 // Sandbox/demo-only: fakes Tier-2 ownership resolution (see packages/core's Owner column
 // config) by returning a fixed team for any UUID, rather than wiring a real resolver backend.
@@ -28,6 +33,20 @@ function resolveTeams(uuids: string[]) {
 
 export function App() {
   const devProfile = useDevProfile();
+  const session = useAccessSession();
+
+  if (!session.user) {
+    return (
+      <StyletronProvider value={engine}>
+        <AccessScreen accounts={accounts} onSignedIn={session.signIn} />
+      </StyletronProvider>
+    );
+  }
+
+  const handleSignOut = () => {
+    session.signOut();
+    clearDevProfile();
+  };
 
   const dependencies = {
     error: {
@@ -45,10 +64,10 @@ export function App() {
     },
     navigationBar: {
       links: [{ label: 'Docs', href: 'https://michelangelo-ai.github.io/michelangelo/' }],
-      onSignOut: clearDevProfile,
+      onSignOut: handleSignOut,
     },
     user: {
-      name: devProfile.name ?? (devProfile.loading ? undefined : 'Local Developer'),
+      name: devProfile.name ?? (devProfile.loading ? undefined : session.user),
       email: devProfile.email ?? (devProfile.loading ? undefined : 'dev@localhost'),
       role: UserRole.Admin,
       timeZone: TimeZone.Local,
