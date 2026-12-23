@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 
 import type { PlotlyFigureSpec } from './types';
 
-const CONFIG = { displaylogo: false, responsive: true };
+// The toolbar is hidden because it sits on top of the chart title; hover and zoom still work.
+const CONFIG = { displayModeBar: false, responsive: true };
 
 /** Draws one Plotly figure. Plotly is large, so it is loaded only when a figure is shown. */
 export function PlotlyFigure({ figure, title }: { figure: PlotlyFigureSpec; title: string }) {

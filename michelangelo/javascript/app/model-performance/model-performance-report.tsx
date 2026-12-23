@@ -39,9 +39,12 @@ export function ModelPerformanceReport({ report }: { report: EvaluationReport })
   );
 }
 
+const ACRONYMS = new Set(['auc', 'ks', 'f1']);
+
 function metricLabel(metric: string): string {
-  const words = metric.replace(/_/g, ' ');
-  return words.length <= 3 ? words.toUpperCase() : words.charAt(0).toUpperCase() + words.slice(1);
+  const words = metric.split('_').map((word) => (ACRONYMS.has(word) ? word.toUpperCase() : word));
+  const label = words.join(' ');
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function formatValue(value: number): string {

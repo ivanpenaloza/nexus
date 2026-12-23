@@ -21,10 +21,10 @@ def layout(title: str, x: str, y: str, **extra: Any) -> dict[str, Any]:
         "paper_bgcolor": "#FFFFFF",
         "plot_bgcolor": "#FFFFFF",
         "colorway": SERIES,
-        "margin": {"l": 56, "r": 24, "t": 56, "b": 48},
+        "margin": {"l": 56, "r": 24, "t": 56, "b": 96},
         "xaxis": {**axis, "title": {"text": x}},
         "yaxis": {**axis, "title": {"text": y}},
-        "legend": {"orientation": "h", "y": -0.2},
+        "legend": {"orientation": "h", "yanchor": "top", "y": -0.22},
     }
     base.update(extra)
     return base

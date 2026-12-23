@@ -13,8 +13,8 @@ def _heatmap(result, title):
             "hovertemplate": "actual %{y}<br>predicted %{x}<br>n=%{z}<extra></extra>",
         }],
         "layout": layout(title, "Predicted", "Actual",
-                         yaxis={"autorange": "reversed", "type": "category",
-                                "title": {"text": "Actual"}},
+                         yaxis={"autorange": "reversed", "type": "category", "automargin": True,
+                                "title": {"text": "Actual", "standoff": 12}},
                          xaxis={"type": "category", "title": {"text": "Predicted"}}),
     }
 

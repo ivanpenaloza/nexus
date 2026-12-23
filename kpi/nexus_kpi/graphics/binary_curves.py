@@ -21,7 +21,7 @@ def roc_curve(result):
 
 @graphic("binary.ks_curve", title="KS curve", kpi="binary.ks")
 def ks_curve(result):
-    ks, at = result.summary["ks"], result.summary["ks_score"]
+    ks, at = result.summary["ks"], result.summary["score_at_ks"]
     return {
         "data": [
             _line(result.data["score"], result.data["cum_events"], "Events (1)", ACCENT),

@@ -20,6 +20,6 @@ def compute(dataset, options):
         scores[last_of_tie], cum_events[last_of_tie], cum_non_events[last_of_tie]
     )
     return KpiResult(
-        summary={"ks": float(gap[at]), "ks_score": float(scores[at])},
+        summary={"ks": float(gap[at]), "score_at_ks": float(scores[at])},
         data={"score": score, "cum_events": events_curve, "cum_non_events": non_events_curve},
     )
