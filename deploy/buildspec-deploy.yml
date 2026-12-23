@@ -1,0 +1,18 @@
+# Installs or upgrades everything inside one environment's cluster.
+# Runs only after the test and build stages of the same pipeline have succeeded.
+version: 0.2
+
+phases:
+  install:
+    commands:
+      - scripts/ci-install-tools.sh helm kubectl
+  build:
+    commands:
+      - aws eks update-kubeconfig --name "$CLUSTER_PREFIX-$TARGET_ENV"
+      - |
+        if [ "$(kubectl get nodes --no-headers 2>/dev/null | grep -c ' Ready')" = "0" ]; then
+          echo "The $TARGET_ENV cluster has no running node (outside service hours?)."
+          echo "Retry this stage during service hours."
+          exit 1
+        fi
+      - deploy/install.sh "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/nexus" "$IMAGE_TAG"

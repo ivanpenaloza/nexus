@@ -1,0 +1,38 @@
+# Runs for every pull request into develop or main, and as the first stage of each pipeline.
+# On a pull request, success is what approves it: the approval rule accepts only this build.
+version: 0.2
+
+env:
+  variables:
+    NODE_VERSION: "24.18.0"
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - n "$NODE_VERSION" && npm install --global yarn@1.22.22
+      - scripts/ci-install-tools.sh terraform helm buf
+  build:
+    commands:
+      - scripts/ci-test.sh
+  post_build:
+    commands:
+      - |
+        if [ -n "${PULL_REQUEST_ID:-}" ]; then
+          if [ "$CODEBUILD_BUILD_SUCCEEDING" = "1" ]; then
+            aws codecommit update-pull-request-approval-state \
+              --pull-request-id "$PULL_REQUEST_ID" \
+              --revision-id "$PULL_REQUEST_REVISION_ID" \
+              --approval-state APPROVE
+            RESULT="All tests passed. This pull request can be merged."
+          else
+            RESULT="Tests failed. This pull request cannot be merged until they pass."
+          fi
+          aws codecommit post-comment-for-pull-request \
+            --pull-request-id "$PULL_REQUEST_ID" \
+            --repository-name nexus \
+            --before-commit-id "$(aws codecommit get-pull-request --pull-request-id "$PULL_REQUEST_ID" --query 'pullRequest.pullRequestTargets[0].destinationCommit' --output text)" \
+            --after-commit-id "$CODEBUILD_RESOLVED_SOURCE_VERSION" \
+            --content "$RESULT Build: $CODEBUILD_BUILD_URL"
+        fi

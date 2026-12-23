@@ -1,0 +1,4 @@
+# Copy to backend.hcl and fill in. Used by: terraform init -backend-config=../../backend.hcl
+bucket  = "nexus-poc-tfstate-<ACCOUNT_ID>"
+region  = "us-west-2"
+profile = "nexus-poc"

@@ -225,3 +225,10 @@ __marimo__/
 # Personal prompt history: keep the folder, ignore its contents
 /prompts/*
 !/prompts/.gitkeep
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+backend.hcl

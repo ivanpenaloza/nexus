@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (same folder) and fill in. Shared by every stack through -var-file.
+aws_profile    = "nexus-poc"
+aws_account_id = "<ACCOUNT_ID>"
+region         = "us-west-2"
