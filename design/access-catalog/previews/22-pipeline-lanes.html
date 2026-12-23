@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexus access 22: Pipeline lanes</title>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap">
+<style>
+body{margin:0}
+sc-if,sc-for{display:contents}
+.st{display:grid;min-height:100vh;position:relative;overflow:hidden;font-family:Figtree,system-ui,sans-serif}
+.st>.land,.st>.auth{grid-area:1/1;min-width:0;box-sizing:border-box;position:relative}
+.is-land>.auth,.is-auth>.land{visibility:hidden;pointer-events:none}
+.keep.is-auth>.land{visibility:visible}
+.keep .land .cta{transition:opacity .3s .45s}
+.keep.is-auth .land .cta{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.btn{cursor:pointer;transition:transform .2s,box-shadow .2s}.btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.18)}.btn:active{transform:none}
+.btn:focus-visible,.lk:focus-visible{outline:3px solid var(--focus,#A0D6E2);outline-offset:3px}
+.lk{cursor:pointer}.lk:hover{text-decoration:underline}
+.f input{transition:border-color .2s,box-shadow .2s}.f input:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 4px color-mix(in srgb,var(--focus) 30%,transparent)}
+.rise{animation:rise .35s cubic-bezier(.16,1,.3,1)}@keyframes rise{from{opacity:0;transform:translateY(-10px)}}
+@keyframes draw{from{stroke-dashoffset:1400}}
+@media (prefers-reduced-motion:reduce){.st,.st *{transition-duration:.01ms!important;transition-delay:0s!important;animation:none!important}}
+.e22>.land{transition:transform 0.7s cubic-bezier(.77,0,.18,1),opacity 0.42s,filter 0.7s,visibility 0s}
+.e22.is-auth>.land{transform:translateY(-50px);opacity:0;transition:transform 0.7s cubic-bezier(.77,0,.18,1),opacity 0.42s,filter 0.7s,visibility 0s 0.7s}
+.e22>.auth{transition:transform .9s cubic-bezier(.16,1,.3,1) 0.45s,opacity .5s 0.45s,filter .7s 0.45s,visibility 0s}
+.e22.is-land>.auth{transform:scale(.85);opacity:0;transition:transform .35s,opacity .25s,filter .3s,visibility 0s .35s}
+</style>
+<style>[hidden]{display:none!important}</style>
+
+</head>
+<body>
+<div class="st e22 is-land" style="background:#001E27">
+<canvas class="fx" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+<section class="land" style="padding:clamp(24px,5vw,64px);display:flex;flex-direction:column;gap:36px;"><div style="display:flex;align-items:center;gap:10px;color:#FFFFFF;font-weight:700;font-size:20px;letter-spacing:-.01em"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M6 21 L14 7 L22 21" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"></path><circle cx="6" cy="21" r="3.4" fill="#FF1B44"></circle><circle cx="14" cy="7" r="3.4" fill="#FFFFFF"></circle><circle cx="22" cy="21" r="3.4" fill="#FFFFFF"></circle></svg><span>Nexus</span></div><div class="tx" style="display:flex;flex-direction:column;gap:22px;max-width:760px"><p style="margin:0;display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#C4E4EB"><span aria-hidden="true" style="width:28px;height:2px;background:#FF1B44"></span>Machine learning platform</p><h1 style="margin:0;font-size:clamp(40px,5.4vw,76px);line-height:1.03;letter-spacing:-.035em;font-weight:800;color:#FFFFFF;">Four stages. One path to production.</h1><p style="margin:0;font-size:clamp(17px,1.5vw,20px);line-height:1.5;color:#C4E4EB;max-width:540px;">Build, train, evaluate and deploy on one shared platform, for every team in the bank.</p><div class="cta" style="display:flex;flex-wrap:wrap;gap:14px;margin-top:6px"><button type="button" class="btn" data-click="login" style="min-height:54px;padding:0 30px;border-radius:999px;border:0;background:#FFFFFF;color:#003746;font:600 17px Figtree,system-ui,sans-serif">Log in</button><button type="button" class="btn" data-click="signup" style="min-height:54px;padding:0 30px;border-radius:999px;border:1.5px solid #FFFFFF;background:transparent;color:#FFFFFF;font:600 17px Figtree,system-ui,sans-serif">Create account</button></div><p style="margin:0;font-size:14px;line-height:1.5;color:#C4E4EB;">Internal tool for bank staff. Available on authorised networks only.</p></div></section>
+<section class="auth" style="display:grid;place-items:center;padding:32px clamp(24px,5vw,64px);"><div class="card" style="width:100%;max-width:480px;box-sizing:border-box;border-radius:32px;padding:clamp(24px,4vw,40px);background:rgba(0,24,31,.74);backdrop-filter:blur(22px) saturate(1.25);-webkit-backdrop-filter:blur(22px) saturate(1.25);border:1px solid rgba(160,214,226,.28);box-shadow:0 30px 80px rgba(0,0,0,.4);display:grid;place-items:center"><form class="f" data-submit="submit" novalidate style="--ink:#FFFFFF;--muted:#A0D6E2;--field:rgba(255,255,255,.08);--line:#6FA9B7;--btn:#FFFFFF;--on-btn:#003746;--link:#A0D6E2;--err:#FFB3C0;--focus:#A0D6E2;width:100%;max-width:400px;display:flex;flex-direction:column;gap:16px;color:var(--ink)">
+<button type="button" class="lk" data-click="back" style="align-self:flex-start;display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;color:var(--link);font:600 15px Figtree,system-ui,sans-serif"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M11 3 L5 9 L11 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Back</button>
+<span data-if="showForm" style="display:contents">
+<span data-if="isLogin" style="display:contents"><div style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:700">Welcome back</h2><p style="margin:0;font-size:16px;line-height:1.5;color:var(--muted)">Log in with your Nexus user.</p></div></span>
+<span data-if="isSignup" style="display:contents"><div class="rise" style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:700">Create your account</h2><p style="margin:0;font-size:16px;line-height:1.5;color:var(--muted)">Choose a user and a password. No email needed.</p></div></span>
+<div style="display:flex;flex-direction:column;gap:7px"><label for="u" style="font-size:14px;font-weight:600;color:var(--ink)">User</label><input id="u" name="user" type="text" autocomplete="username" style="height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:500 16px Figtree,system-ui,sans-serif;width:100%"></div>
+<div style="display:flex;flex-direction:column;gap:7px"><label for="p" style="font-size:14px;font-weight:600;color:var(--ink)">Password</label><input id="p" name="password" type="password" autocomplete="current-password" style="height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:500 16px Figtree,system-ui,sans-serif;width:100%"></div>
+<span data-if="isSignup" style="display:contents"><div class="rise"><div style="display:flex;flex-direction:column;gap:7px"><label for="c" style="font-size:14px;font-weight:600;color:var(--ink)">Confirm password</label><input id="c" name="confirm" type="password" autocomplete="new-password" style="height:50px;box-sizing:border-box;padding:0 16px;border-radius:14px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:500 16px Figtree,system-ui,sans-serif;width:100%"><span style="font-size:13px;color:var(--muted)">At least 8 characters.</span></div></div></span>
+<span data-if="hasError" style="display:contents"><p role="alert" class="rise" style="margin:0;font-size:15px;font-weight:600;color:var(--err)"><span data-text="error"></span></p></span>
+<button type="submit" class="btn" style="min-height:56px;border-radius:999px;border:0;background:var(--btn);color:var(--on-btn);font:700 17px Figtree,system-ui,sans-serif;margin-top:4px"><span data-if="isLogin" style="display:contents">Log in</span><span data-if="isSignup" style="display:contents">Create account</span></button>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px;color:var(--muted)"><span data-if="isLogin" style="display:contents"><span>New to Nexus?</span></span><span data-if="isSignup" style="display:contents"><span>Already have an account?</span></span><button type="button" class="lk" data-click="toggle" style="min-height:44px;padding:0 4px;border:0;background:none;color:var(--link);font:700 15px Figtree,system-ui,sans-serif"><span data-if="isLogin" style="display:contents">Create account</span><span data-if="isSignup" style="display:contents">Log in</span></button></div>
+</span>
+<span data-if="done" style="display:contents"><div class="rise" style="display:flex;flex-direction:column;gap:14px;padding:12px 0"><svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><circle cx="28" cy="28" r="26" stroke="var(--link)" stroke-width="2.5"></circle><path d="M17 29 L25 37 L40 20" stroke="var(--link)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg><h2 style="margin:0;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:700">You're in</h2><p style="margin:0;font-size:16px;line-height:1.5;color:var(--muted)">Signed in as <strong style="color:var(--ink)"><span data-text="user"></span></strong>. Your models are next.</p></div></span>
+</form></div></section>
+</div>
+
+<script>
+class DCLogic{constructor(){this.state={};this.props={}}setState(s){this.state=Object.assign({},this.state,s);render()}}
+
+class Component extends DCLogic {
+glsl(cv, frag) {
+const gl = cv.getContext('webgl', { antialias: false, alpha: false }); if (!gl) return null;
+const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(o)); return null; } return o; };
+const vs = mk(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');
+const fs = mk(gl.FRAGMENT_SHADER, 'precision highp float;uniform vec2 uR;uniform float uT;uniform float uP;uniform vec2 uM;\n' + frag);
+if (!vs || !fs) return null;
+const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr); gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+const U = (n) => gl.getUniformLocation(pr, n), uR = U('uR'), uT = U('uT'), uP = U('uP'), uM = U('uM'), m = this._m;
+return {
+resize: (w, h, d) => { const k = Math.min(d, 1); cv.width = Math.round(w * k); cv.height = Math.round(h * k); gl.viewport(0, 0, cv.width, cv.height); },
+frame: (t, p) => { gl.uniform2f(uR, cv.width, cv.height); gl.uniform1f(uT, t); gl.uniform1f(uP, p); gl.uniform2f(uM, m.x, 1 - m.y); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+};
+}
+three(cv, z) {
+if (typeof THREE === 'undefined') return null;
+let R; try { R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch (e) { return null; }
+const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .1, 200); cam.position.z = z;
+return { R: R, sc: sc, cam: cam, resize: (w, h, d) => { R.setPixelRatio(d); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }, dispose: () => R.dispose() };
+}
+fx(cv) {
+const c = cv.getContext('2d'); let W = 0, H = 0; const LN = 7, PU = [];
+for (let i = 0; i < LN; i++) for (let j = 0; j < 3; j++) PU.push({ i: i, o: Math.random(), sp: .05 + Math.random() * .06, r: (i * 3 + j) % 5 === 0 });
+return { resize: (w, h, d) => { cv.width = w * d; cv.height = h * d; c.setTransform(d, 0, 0, d, 0, 0); W = w; H = h; },
+frame: (t, p) => { c.clearRect(0, 0, W, H); const e = p * p * (3 - 2 * p), cy = H * (.84 - .34 * e);
+const Y = (i, x) => cy + ((i - (LN - 1) / 2) * H * .038 + Math.sin(x * .006 + i * 1.3 + t * .45) * 16) * (1 - e) * (.35 + .65 * Math.sin(Math.PI * Math.min(1, Math.max(0, x / W))) );
+c.lineCap = 'round'; c.lineWidth = 1.5; c.strokeStyle = 'rgba(63,163,179,.5)';
+for (let i = 0; i < LN; i++) { c.beginPath(); for (let x = 0; x <= W + 16; x += 16) { const y = Y(i, x); if (x) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); }
+const G = [.2, .4, .6, .8]; c.setLineDash([4, 8]); c.strokeStyle = 'rgba(160,214,226,.28)';
+for (const gx of G) { c.beginPath(); c.moveTo(gx * W, cy - H * .15 * (1 - e) - 14); c.lineTo(gx * W, cy + H * .15 * (1 - e) + 14); c.stroke(); } c.setLineDash([]);
+for (const gx of G) for (let i = 0; i < LN; i++) { c.fillStyle = '#001E27'; c.strokeStyle = 'rgba(160,214,226,.8)'; c.beginPath(); c.arc(gx * W, Y(i, gx * W), 4, 0, 6.2832); c.fill(); c.stroke(); }
+c.lineWidth = 3.5; for (const q of PU) { const x = ((t * q.sp + q.o) % 1) * (W + 120) - 60; c.strokeStyle = q.r ? '#FF1B44' : '#EDF6F7'; c.shadowColor = c.strokeStyle; c.shadowBlur = 14; c.beginPath(); for (let s = 0; s <= 48; s += 12) { const xx = x - s, y = Y(q.i, xx); if (s) c.lineTo(xx, y); else c.moveTo(xx, y); } c.stroke(); } c.shadowBlur = 0; } };
+}
+attach(el) {
+if (el === this._el) return;
+if (this._off) { this._off(); this._off = null; }
+this._el = el; if (!el) return;
+this._m = this._m || { x: .5, y: .5 };
+let fx = null; try { fx = this.fx(el); } catch (e) { console.warn(e); }
+if (!fx) return;
+const mq = matchMedia('(prefers-reduced-motion: reduce)'), m = this._m;
+let raf = 0, vis = true, p = this._target || 0, last = 0, t = 0, w = 2, h = 2, dead = false;
+const size = () => { const r = el.getBoundingClientRect(); w = Math.max(2, Math.round(r.width)); h = Math.max(2, Math.round(r.height)); fx.resize(w, h, Math.min(window.devicePixelRatio || 1, 1.5)); };
+const tick = (now) => {
+raf = 0; if (dead) return;
+const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; const tg = this._target || 0;
+if (mq.matches) { p = tg; } else { p += (tg - p) * Math.min(1, dt * 3.4); if (Math.abs(tg - p) < .001) p = tg; t += dt; }
+try { fx.frame(t, p, w, h, dt); } catch (e) { console.warn(e); dead = true; return; }
+if (!mq.matches && vis) raf = requestAnimationFrame(tick);
+};
+const kick = () => { if (!raf && !dead) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+const move = (e) => { const r = el.getBoundingClientRect(); m.x = (e.clientX - r.left) / Math.max(1, r.width); m.y = (e.clientY - r.top) / Math.max(1, r.height); };
+this._kick = kick;
+const ro = new ResizeObserver(() => { size(); kick(); }); ro.observe(el);
+const io = new IntersectionObserver((es) => { vis = es[0].isIntersecting; if (vis) kick(); }); io.observe(el);
+mq.addEventListener('change', kick); window.addEventListener('pointermove', move);
+size(); kick();
+this._off = () => { dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); mq.removeEventListener('change', kick); window.removeEventListener('pointermove', move); this._kick = null; if (fx.dispose) fx.dispose(); };
+}
+componentDidMount() { this.attach(document.querySelector('canvas.fx')); }
+componentDidUpdate() { const c = document.querySelector('canvas.fx'); if (c) this.attach(c); }
+componentWillUnmount() { this.attach(null); }
+renderVals() {
+const s = this.state || {};
+const view = s.view || 'land', mode = s.mode || 'login', done = !!s.done, error = s.error || '';
+this._target = view === 'auth' ? 1 : 0; if (this._kick) this._kick();
+if (!this._ref) this._ref = (el) => { if (el) this.attach(el); };
+const go = (m) => (e) => {
+const root = e.currentTarget.closest('.st');
+this.setState({ view: 'auth', mode: m, error: '', done: false });
+setTimeout(() => { const i = root && root.querySelector('input'); if (i) i.focus({ preventScroll: true }); }, 900);
+};
+const submit = (e) => {
+e.preventDefault();
+const f = e.target.elements, user = f.user.value.trim(), pw = f.password.value;
+if (!user || !pw) return this.setState({ error: 'Enter your user and your password.' });
+if (mode === 'signup') {
+if (pw.length < 8) return this.setState({ error: 'Use at least 8 characters for the password.' });
+if (pw !== f.confirm.value) return this.setState({ error: 'The two passwords do not match.' });
+}
+this.setState({ error: '', done: true, user: user });
+};
+return {
+cls: (view === 'auth' ? 'is-auth' : 'is-land'), fxRef: this._ref,
+isLogin: mode === 'login', isSignup: mode === 'signup',
+showForm: !done, done: done, hasError: !!error && !done, error: error, user: s.user || '',
+login: go('login'), signup: go('signup'), submit: submit,
+back: () => this.setState({ view: 'land', error: '', done: false }),
+toggle: () => this.setState({ mode: mode === 'login' ? 'signup' : 'login', error: '' })
+};
+}
+}
+
+const c=new Component();const root=document.querySelector('.st');
+function render(){const v=c.renderVals();window.__v=v;root.classList.toggle('is-auth',v.cls==='is-auth');root.classList.toggle('is-land',v.cls!=='is-auth');
+document.querySelectorAll('[data-if]').forEach(e=>{e.hidden=!v[e.dataset.if]});
+document.querySelectorAll('[data-text]').forEach(e=>{e.textContent=v[e.dataset.text]||''});
+document.querySelectorAll('[data-cls]').forEach(e=>{e.classList.remove('on','done');if(v[e.dataset.cls])e.classList.add(v[e.dataset.cls])});
+document.querySelectorAll('[data-w]').forEach(e=>{e.style.width=v[e.dataset.w]});}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-click]');if(t&&window.__v[t.dataset.click])window.__v[t.dataset.click]({currentTarget:t,target:t,preventDefault(){}})});
+document.addEventListener('submit',e=>{const t=e.target.closest('[data-submit]');if(t)window.__v[t.dataset.submit](e)});
+render();if(c.componentDidMount)c.componentDidMount();window.go=v=>c.setState({view:v});
+</script>
+</body>
+</html>
