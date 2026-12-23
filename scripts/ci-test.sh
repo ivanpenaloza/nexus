@@ -28,6 +28,8 @@ cd "$ROOT/kpi"
 step "Studio UI: lint, types, format and tests"
 cd "$ROOT/michelangelo/javascript"
 yarn --silent setup
+# Lint and typecheck read the core package's built type declarations.
+yarn --silent workspace @michelangelo-ai/core build
 yarn --silent lint --quiet
 yarn --silent typecheck
 yarn --silent format
