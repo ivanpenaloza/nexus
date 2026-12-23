@@ -994,8 +994,11 @@ describe('Deployment update action', () => {
 
     const dialog = await openUpdateDialog(user);
 
-    // The prefilled Model select's accessible name is its selected value.
-    await user.click(within(dialog).getByRole('combobox', { name: /Selected bert-cola-37/ }));
+    // The prefilled Model select's accessible name is its selected value. It is found
+    // asynchronously: the name appears only once the model list has loaded.
+    await user.click(
+      await within(dialog).findByRole('combobox', { name: /Selected bert-cola-37/ })
+    );
     await user.click(await screen.findByRole('option', { name: 'bert-cola-38' }));
     await user.click(within(dialog).getByRole('button', { name: 'Update' }));
 
