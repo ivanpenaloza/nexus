@@ -1,0 +1,161 @@
+"""What the API accepts and returns."""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+KEY_PATTERN = r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+Role = Literal["viewer", "editor", "owner"]
+Stage = Literal["development", "candidate", "production", "retired"]
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Credentials(BaseModel):
+    user: str
+    password: str
+
+
+class SessionOut(BaseModel):
+    user: str
+    token: str
+    expires_at: datetime
+
+
+class WhoAmI(BaseModel):
+    user: str
+
+
+class ProjectIn(BaseModel):
+    key: str = Field(pattern=KEY_PATTERN, max_length=63)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = ""
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = None
+
+
+class ProjectOut(Out):
+    key: str
+    name: str
+    description: str
+    created_by: str
+    created_at: datetime
+    role: Role | None = None
+    models: int = 0
+    evaluations: int = 0
+
+
+class MemberIn(BaseModel):
+    user: str
+    role: Role
+
+
+class MemberOut(BaseModel):
+    user: str
+    role: Role
+
+
+class ModelIn(BaseModel):
+    key: str = Field(pattern=KEY_PATTERN, max_length=63)
+    name: str = Field(min_length=1, max_length=120)
+    model_type: str
+    description: str = ""
+
+
+class VersionIn(BaseModel):
+    notes: str = ""
+
+
+class StageIn(BaseModel):
+    stage: Stage
+
+
+class VersionOut(Out):
+    version: int
+    stage: Stage
+    notes: str
+    created_by: str
+    created_at: datetime
+
+
+class ModelOut(Out):
+    key: str
+    name: str
+    model_type: str
+    description: str
+    created_by: str
+    created_at: datetime
+    versions: list[VersionOut] = []
+
+
+class ColumnOut(BaseModel):
+    name: str
+    kind: Literal["number", "text", "other"]
+    distinct: int
+    examples: list[str]
+
+
+class UploadOut(Out):
+    id: int
+    filename: str
+    size_bytes: int
+    rows: int
+    columns: list[ColumnOut]
+    created_at: datetime
+
+
+class CheckIn(BaseModel):
+    kpi: str
+    operator: Literal[">=", ">", "<=", "<"] = ">="
+    threshold: float
+
+
+class EvaluationIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    model: str
+    version: int | None = None
+    upload_id: int
+    columns: dict[str, Any]
+    options: dict[str, Any] = {}
+    segments: list[str] = []
+    checks: list[CheckIn] = []
+
+
+class EvaluationOut(Out):
+    id: int
+    name: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    model: str
+    model_name: str
+    model_type: str
+    version: int | None
+    filename: str
+    rows: int | None
+    headline: dict[str, float | None]
+    checks_passed: bool | None
+    error: str | None
+    created_by: str
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class EvaluationDetail(EvaluationOut):
+    columns: dict[str, Any]
+    options: dict[str, Any]
+    segments: list[str]
+    report: dict[str, Any] | None
+
+
+class ActivityOut(Out):
+    id: int
+    at: datetime
+    user_name: str
+    action: str
+    target: str
+    detail: dict[str, Any]

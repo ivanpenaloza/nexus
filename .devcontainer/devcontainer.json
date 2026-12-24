@@ -1,0 +1,24 @@
+{
+  "name": "Nexus",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/terraform:1": { "version": "1.11" },
+    "ghcr.io/devcontainers/features/aws-cli:1": {},
+    // Uses the computer's own Docker, so scripts/dev.sh works from inside the container.
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "postCreateCommand": "pip install uv && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e 'kpi[dev]' -e 'api[dev]'",
+  "forwardPorts": [5180, 8180],
+  "customizations": {
+    "vscode": {
+      "settings": { "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python" },
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "dbaeumer.vscode-eslint",
+        "hashicorp.terraform"
+      ]
+    }
+  }
+}

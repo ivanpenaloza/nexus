@@ -1,26 +1,25 @@
-"""Records drawn on a map.
+"""Records on a map.
 
-The chart is a Michelangelo point chart whose axes are named ``longitude`` and
-``latitude``. Studio draws a point chart with those axes on a map instead of a
-plain scatter plot, so no new chart type is needed.
+Two layers, so the map works for any amount of data: every record is counted in a
+grid cell (with the cell's average of the colour column), and a sample of records
+is kept as individual points that can be opened.
 """
 
 import numpy as np
 import pandas as pd
 
-from nexus_kpi.charts._proto import point_chart
-from nexus_kpi.registry import graphic
+from nexus_kpi.registry import Scored, graphic
 
-LONGITUDE_AXIS = "longitude"
-LATITUDE_AXIS = "latitude"
 MAX_GROUPS = 8
 NUMERIC_BANDS = 5
+MAX_POINTS = 2000
+MAX_CELLS = 2500
+GRID = 60  # cells along the longer side of the area covered
 
 
 def _groups(values: pd.Series) -> pd.Series:
     """Turn the colour column into a small number of named groups."""
     if pd.api.types.is_numeric_dtype(values) and values.nunique() > MAX_GROUPS:
-        # A continuous value (a score, an amount): equal-sized bands, lowest first.
         bands = pd.qcut(values, NUMERIC_BANDS, duplicates="drop")
         return bands.map(lambda band: f"{band.left:.3g} to {band.right:.3g}").astype(str)
     labels = values.astype(str)
@@ -28,47 +27,80 @@ def _groups(values: pd.Series) -> pd.Series:
     return labels.where(labels.isin(top), "Other")
 
 
-@graphic(
-    "geo_map",
-    model_types=("binary", "categorical"),
-    roles=("latitude", "longitude", "color", "hover", "id", "prediction", "target"),
-    needs=("latitude", "longitude"),
-    # The points are stored inside the report, so the map shows a sample.
-    max_samples=3000,
-)
-def build(df, params):
-    """One point per record, coloured by a column, with its details on click."""
-    lat_col, lng_col = params["latitude_col"], params["longitude_col"]
-    color_col = params.get("color_col") or params["target_col"]
-    details = [params["target_col"], params["prediction_col"], *params.get("hover_col", [])]
-    details = list(dict.fromkeys(details))  # keep order, drop repeats
-    id_col = params.get("id_col")
+def _cells(rows: pd.DataFrame, lat: str, lng: str, color: str) -> tuple[list[dict], float]:
+    span = max(np.ptp(rows[lat]), np.ptp(rows[lng]), 1e-6)
+    size = float(span / GRID)
+    keys = pd.DataFrame(
+        {
+            "row": np.floor((rows[lat] - rows[lat].min()) / size).astype(int),
+            "col": np.floor((rows[lng] - rows[lng].min()) / size).astype(int),
+            "lat": rows[lat].to_numpy(),
+            "lng": rows[lng].to_numpy(),
+        }
+    )
+    numeric = pd.api.types.is_numeric_dtype(rows[color])
+    keys["value"] = rows[color].to_numpy(dtype=float) if numeric else np.nan
+    grouped = keys.groupby(["row", "col"]).agg(
+        lat=("lat", "mean"), lng=("lng", "mean"), count=("lat", "size"), value=("value", "mean")
+    )
+    grouped = grouped.sort_values("count", ascending=False).head(MAX_CELLS)
+    cells = [
+        {
+            "lat": round(float(c.lat), 6),
+            "lng": round(float(c.lng), 6),
+            "count": int(c.count),
+            "value": None if np.isnan(c.value) else round(float(c.value), 6),
+        }
+        for c in grouped.itertuples(index=False)
+    ]
+    return cells, size
 
-    rows = df.dropna(subset=[lat_col, lng_col])
-    rows = rows[rows[lat_col].between(-90, 90) & rows[lng_col].between(-180, 180)]
+
+@graphic(
+    "geo_map", model_types=("binary", "multiclass", "regression"), needs=("latitude", "longitude")
+)
+def geo_map(data: Scored):
+    """Where the records are, coloured by a column, with each record's details on click."""
+    lat, lng = data.name("latitude"), data.name("longitude")
+    color = data.name("color") if data.has("color") else data.name("target")
+    extra = data.columns.get("hover") or []
+    extra = [extra] if isinstance(extra, str) else list(extra)
+    details = list(dict.fromkeys([data.name("target"), data.name("prediction"), *extra]))
+    id_col = data.name("id") if data.has("id") else None
+
+    rows = data.frame.dropna(subset=[lat, lng])
+    rows = rows[rows[lat].between(-90, 90) & rows[lng].between(-180, 180)]
     if rows.empty:
         return []
-    rows = rows.assign(_group=_groups(rows[color_col]))
+    cells, cell_size = _cells(rows, lat, lng, color)
 
-    def points(group: pd.DataFrame):
-        for row in group.itertuples(index=False):
-            record = row._asdict()
-            yield (
-                record[lng_col],
-                record[lat_col],
-                str(record[id_col]) if id_col else "",
-                {name: _text(record[name]) for name in details},
-            )
+    sample = rows if len(rows) <= MAX_POINTS else rows.sample(MAX_POINTS, random_state=0)
+    sample = sample.assign(_group=_groups(sample[color]))
+    groups = []
+    for name, group in sorted(sample.groupby("_group", sort=False), key=lambda g: _sort_key(g[0])):
+        points = [
+            {
+                "lat": round(float(record[lat]), 6),
+                "lng": round(float(record[lng]), 6),
+                "id": str(record[id_col]) if id_col else "",
+                "details": {column: _text(record[column]) for column in details},
+            }
+            for record in group.to_dict("records")
+        ]
+        groups.append({"name": str(name), "points": points})
 
-    ordered = sorted(rows.groupby("_group", sort=False), key=lambda item: _sort_key(item[0]))
+    shown = "" if len(sample) == len(rows) else f" Points are a sample of {len(sample):,}."
     return [
-        point_chart(
-            f"Map by {color_col}",
-            LONGITUDE_AXIS,
-            LATITUDE_AXIS,
-            [(str(name), points(group)) for name, group in ordered],
-            description=f"{len(rows):,} records, coloured by {color_col}.",
-        )
+        {
+            "type": "map",
+            "title": f"Map by {color}",
+            "description": f"{len(rows):,} records, coloured by {color}.{shown}",
+            "color_by": color,
+            "records": int(len(rows)),
+            "cell_size": cell_size,
+            "cells": cells,
+            "groups": groups,
+        }
     ]
 
 

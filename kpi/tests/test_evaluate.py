@@ -1,0 +1,107 @@
+import pytest
+
+from nexus_kpi import evaluate
+from tests.conftest import BINARY, GEO
+
+
+def test_segments_split_every_kpi(scored):
+    report = evaluate(scored, "binary", BINARY, segments=["region"])
+    assert {(s["column"], s["value"]) for s in report["segments"]} == {
+        ("region", "north"),
+        ("region", "south"),
+    }
+    north = next(s for s in report["segments"] if s["value"] == "north")
+    alone = evaluate(scored[scored["region"] == "north"], "binary", BINARY)
+    assert north["rows"] == alone["rows"]
+    assert north["kpis"]["ks"] == pytest.approx(
+        next(k["value"] for k in alone["kpis"] if k["name"] == "ks")
+    )
+
+
+def test_small_segments_are_left_out(scored):
+    scored.loc[:4, "region"] = "tiny"
+    report = evaluate(scored, "binary", BINARY, segments=["region"])
+    assert "tiny" not in {s["value"] for s in report["segments"]}
+
+
+def test_checks_pass_and_fail(scored):
+    report = evaluate(
+        scored,
+        "binary",
+        BINARY,
+        checks=[
+            {"kpi": "ks", "operator": ">=", "threshold": 0.3},
+            {"kpi": "calibration_error", "operator": "<=", "threshold": 0.0001},
+        ],
+    )
+    assert [c["passed"] for c in report["checks"]] == [True, False]
+
+
+def test_rows_without_prediction_or_target_are_dropped_and_counted(scored):
+    scored.loc[:9, "score"] = None
+    report = evaluate(scored, "binary", BINARY)
+    assert report["rows"] == 2990
+    assert report["rows_dropped"] == 10
+
+
+@pytest.mark.parametrize(
+    ("columns", "message"),
+    [
+        ({"prediction": "score"}, "needs a column for: target"),
+        ({**BINARY, "weight": "credit_limit"}, "no role named: weight"),
+        ({"prediction": "score", "target": "missing"}, "no column named: missing"),
+    ],
+)
+def test_wrong_column_mappings_are_explained(scored, columns, message):
+    with pytest.raises(ValueError, match=message):
+        evaluate(scored, "binary", columns)
+
+
+def test_unknown_model_type_is_explained(scored):
+    with pytest.raises(ValueError, match="unknown model type 'ranking'"):
+        evaluate(scored, "ranking", BINARY)
+
+
+def test_map_counts_every_record_and_samples_points(scored):
+    report = evaluate(scored, "binary", {**BINARY, **GEO})
+    chart = next(c for c in report["charts"] if c["type"] == "map")
+
+    assert chart["records"] == 3000
+    assert sum(cell["count"] for cell in chart["cells"]) == 3000
+    assert sum(len(g["points"]) for g in chart["groups"]) == 2000
+    point = chart["groups"][0]["points"][0]
+    assert point["id"].startswith("C")
+    assert set(point["details"]) == {"defaulted", "score", "region"}
+    assert all(0 <= cell["value"] <= 1 for cell in chart["cells"])
+
+
+def test_map_ignores_impossible_coordinates(scored):
+    scored.loc[0, "lat"] = 123.0
+    scored.loc[1, "lng"] = None
+    chart = next(
+        c for c in evaluate(scored, "binary", {**BINARY, **GEO})["charts"] if c["type"] == "map"
+    )
+    assert chart["records"] == 2998
+
+
+def test_no_map_without_coordinates(scored):
+    report = evaluate(scored, "binary", BINARY)
+    assert all(c["type"] != "map" for c in report["charts"])
+
+
+@pytest.mark.parametrize(
+    ("columns", "message"),
+    [
+        (
+            {"prediction": "score", "target": "credit_limit"},
+            "target column 'credit_limit' must contain only 0 and 1",
+        ),
+        (
+            {"prediction": "region", "target": "defaulted"},
+            "prediction column 'region' must contain numbers",
+        ),
+    ],
+)
+def test_data_that_cannot_belong_to_the_model_type_is_refused(scored, columns, message):
+    with pytest.raises(ValueError, match=message):
+        evaluate(scored, "binary", columns)

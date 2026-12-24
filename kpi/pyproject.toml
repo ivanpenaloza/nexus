@@ -4,15 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexus-kpi"
-version = "0.2.0"
-description = "Credit card model KPIs, charts and maps as plug-ins for Michelangelo's evaluator"
+version = "1.0.0"
+description = "KPIs, charts and maps for model evaluations, one file per KPI, chart or model type"
 requires-python = ">=3.11"
-# Runs inside Michelangelo's Python environment, which provides michelangelo itself,
-# torch, torchmetrics, numpy and pandas (its `evaluator` extra).
-dependencies = []
+dependencies = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=15"]
 
-[project.scripts]
-nexus-eval = "nexus_kpi.cli:main"
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "scikit-learn>=1.4"]
 
 [tool.setuptools.packages.find]
 include = ["nexus_kpi*"]

@@ -5,7 +5,7 @@ import pytest
 
 @pytest.fixture
 def scored() -> pd.DataFrame:
-    """Scored credit card records with a location, a region and a limit."""
+    """Scored records of a binary model, with a location, a region and an amount."""
     rng = np.random.default_rng(7)
     n = 3000
     target = rng.integers(0, 2, n)
@@ -23,10 +23,26 @@ def scored() -> pd.DataFrame:
     )
 
 
-COLUMNS = {"prediction": "score", "target": "defaulted"}
-GEO = {
-    "latitude": "lat",
-    "longitude": "lng",
-    "id": "customer_id",
-    "hover": ["region", "credit_limit"],
-}
+@pytest.fixture
+def classified() -> pd.DataFrame:
+    """Scored records of a model that sorts records into three named classes."""
+    rng = np.random.default_rng(11)
+    n = 1500
+    observed = rng.choice(["low", "medium", "high"], n, p=[0.5, 0.3, 0.2])
+    wrong = rng.random(n) < 0.25
+    predicted = np.where(wrong, rng.choice(["low", "medium", "high"], n), observed)
+    return pd.DataFrame({"segment": observed, "predicted_segment": predicted})
+
+
+@pytest.fixture
+def valued() -> pd.DataFrame:
+    """Scored records of a model that predicts an amount."""
+    rng = np.random.default_rng(13)
+    observed = rng.gamma(2.0, 500.0, 800)
+    return pd.DataFrame({"spend": observed, "predicted_spend": observed + rng.normal(0, 120, 800)})
+
+
+BINARY = {"prediction": "score", "target": "defaulted"}
+GEO = {"latitude": "lat", "longitude": "lng", "id": "customer_id", "hover": ["region"]}
+CLASSES = {"prediction": "predicted_segment", "target": "segment"}
+AMOUNTS = {"prediction": "predicted_spend", "target": "spend"}

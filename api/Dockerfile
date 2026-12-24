@@ -1,0 +1,24 @@
+# The Nexus API. Build from the repository root: docker build -f api/Dockerfile .
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+
+# Installed first and from the metadata only, so code changes do not reinstall dependencies.
+COPY kpi/pyproject.toml kpi/pyproject.toml
+COPY api/pyproject.toml api/pyproject.toml
+RUN mkdir -p kpi/nexus_kpi api/nexus_api \
+    && touch kpi/nexus_kpi/__init__.py api/nexus_api/__init__.py \
+    && pip install -e ./kpi -e ./api
+
+COPY kpi kpi
+COPY api api
+
+RUN useradd --create-home nexus && mkdir -p /data && chown nexus /data
+USER nexus
+WORKDIR /app/api
+ENV NEXUS_STORAGE_PATH=/data
+EXPOSE 8000
+
+# Bring the database up to date, then serve.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn nexus_api.main:app --host 0.0.0.0 --port 8000"]

@@ -1,19 +1,21 @@
-from nexus_kpi.registry import model_type
+from nexus_kpi.model_types._checks import numeric
+from nexus_kpi.model_types._geo import GEO_ROLES
+from nexus_kpi.registry import Scored, model_type
 
-GEO_ROLES = {
-    "latitude": "latitude of the record, in decimal degrees",
-    "longitude": "longitude of the record, in decimal degrees",
-    "color": "column that colours the points on the map (defaults to the target)",
-    "hover": "columns shown when a point on the map is opened",
-    "id": "identifier shown as the title of a point on the map",
-}
+
+def _check(data: Scored) -> None:
+    numeric(data, "prediction")
+    if not data.series("target").isin([0, 1]).all():
+        raise ValueError(f"the target column '{data.name('target')}' must contain only 0 and 1")
+
 
 model_type(
     "binary",
-    label="Binary target (0/1)",
+    label="Binary (yes or no)",
     roles={
-        "prediction": "predicted probability of 1",
+        "prediction": "predicted probability of 1, between 0 and 1",
         "target": "observed outcome, 0 or 1",
     },
     optional_roles=GEO_ROLES,
+    check=_check,
 )

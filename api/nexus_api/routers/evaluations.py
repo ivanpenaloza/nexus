@@ -1,0 +1,170 @@
+"""Uploaded files and the evaluations run on them."""
+
+from fastapi import APIRouter, BackgroundTasks, UploadFile, status
+from nexus_kpi import registry as kpi_registry
+from sqlalchemy import select
+
+from nexus_api import audit, runner, storage
+from nexus_api.config import get_settings
+from nexus_api.deps import Caller, Db, Editable, Viewable, fail
+from nexus_api.models import Evaluation, Project, Upload
+from nexus_api.routers.registry import find_model
+from nexus_api.schemas import EvaluationDetail, EvaluationIn, EvaluationOut, UploadOut
+
+router = APIRouter(prefix="/projects/{project_key}", tags=["evaluations"])
+
+HEADLINE_KPIS = 4
+
+
+@router.post("/uploads", response_model=UploadOut, status_code=status.HTTP_201_CREATED)
+def upload_file(file: UploadFile, project: Editable, db: Db, caller: Caller):
+    """Upload scored records (.csv or .parquet) and get back the columns found."""
+    content = file.file.read()
+    limit = get_settings().max_upload_mb
+    if len(content) > limit * 1024 * 1024:
+        raise fail(413, "too-large", f"The file is larger than {limit} MB.")
+    filename = file.filename or "upload"
+    try:
+        stored_as = storage.save(project.key, filename, content)
+    except ValueError as problem:
+        raise fail(422, "unsupported-file", str(problem)) from problem
+    try:
+        frame = storage.read(stored_as)
+    except Exception as problem:  # noqa: BLE001 - any unreadable file gets the same answer
+        storage.remove(stored_as)
+        raise fail(422, "unreadable-file", "The file could not be read as a table.") from problem
+    if frame.empty:
+        storage.remove(stored_as)
+        raise fail(422, "empty-file", "The file has no rows.")
+    upload = Upload(
+        project_id=project.id,
+        filename=filename,
+        stored_as=stored_as,
+        size_bytes=len(content),
+        rows=len(frame),
+        columns=storage.describe(frame),
+        created_by=caller.user_name,
+    )
+    db.add(upload)
+    audit.record(
+        db, caller.user_name, "file.uploaded", project=project, target=filename, rows=len(frame)
+    )
+    db.commit()
+    return upload
+
+
+def _out(evaluation: Evaluation, schema=EvaluationOut):
+    report = evaluation.report or {}
+    kpis = report.get("kpis", [])
+    checks = report.get("checks", [])
+    base = {
+        "id": evaluation.id,
+        "name": evaluation.name,
+        "status": evaluation.status,
+        "model": evaluation.model.key,
+        "model_name": evaluation.model.name,
+        "model_type": evaluation.model.model_type,
+        "version": evaluation.model_version.version if evaluation.model_version else None,
+        "filename": evaluation.upload.filename,
+        "rows": report.get("rows"),
+        "headline": {k["label"]: k["value"] for k in kpis[:HEADLINE_KPIS]},
+        "checks_passed": all(c["passed"] for c in checks) if checks else None,
+        "error": evaluation.error,
+        "created_by": evaluation.created_by,
+        "created_at": evaluation.created_at,
+        "finished_at": evaluation.finished_at,
+    }
+    if schema is EvaluationDetail:
+        base |= {
+            "columns": evaluation.columns,
+            "options": evaluation.options,
+            "segments": evaluation.segments,
+            "report": evaluation.report,
+        }
+    return schema(**base)
+
+
+@router.get("/evaluations", response_model=list[EvaluationOut])
+def list_evaluations(project: Viewable, db: Db, model: str | None = None):
+    query = select(Evaluation).where(Evaluation.project_id == project.id)
+    if model:
+        query = query.where(Evaluation.model_id == find_model(db, project, model).id)
+    return [_out(e) for e in db.scalars(query.order_by(Evaluation.id.desc()))]
+
+
+@router.post("/evaluations", response_model=EvaluationOut, status_code=status.HTTP_201_CREATED)
+def start_evaluation(
+    body: EvaluationIn, project: Editable, db: Db, caller: Caller, tasks: BackgroundTasks
+):
+    """Start an evaluation of a model on an uploaded file."""
+    model = find_model(db, project, body.model)
+    upload = db.get(Upload, body.upload_id)
+    if upload is None or upload.project_id != project.id:
+        raise fail(404, "not-found", "There is no such uploaded file in this project.")
+    version = None
+    if body.version is not None:
+        version = next((v for v in model.versions if v.version == body.version), None)
+        if version is None:
+            raise fail(404, "not-found", "This model has no such version.")
+    _check_columns(model.model_type, body, upload)
+
+    evaluation = Evaluation(
+        project_id=project.id,
+        model=model,
+        model_version=version,
+        upload=upload,
+        name=body.name.strip(),
+        columns=body.columns,
+        options=body.options,
+        segments=body.segments,
+        checks=[check.model_dump() for check in body.checks],
+        created_by=caller.user_name,
+    )
+    db.add(evaluation)
+    db.flush()
+    audit.record(
+        db,
+        caller.user_name,
+        "evaluation.started",
+        project=project,
+        target=evaluation.name,
+        evaluation_id=evaluation.id,
+        model=model.key,
+    )
+    db.commit()
+    if get_settings().run_evaluations_inline:
+        runner.run(evaluation.id, db)
+        db.refresh(evaluation)
+    else:
+        tasks.add_task(runner.run, evaluation.id)
+    return _out(evaluation)
+
+
+def _check_columns(model_type: str, body: EvaluationIn, upload: Upload) -> None:
+    """Refuse a mapping that cannot work before anything is queued."""
+    kpi_registry.discover()
+    spec = kpi_registry.MODEL_TYPES[model_type]
+    mapped = {role: name for role, name in body.columns.items() if name}
+    missing = sorted(set(spec.roles) - set(mapped))
+    if missing:
+        raise fail(422, "missing-columns", f"Choose a column for: {', '.join(missing)}.")
+    unknown = sorted(set(mapped) - set(kpi_registry.known_roles(model_type)))
+    if unknown:
+        raise fail(422, "unknown-roles", f"This model type has no: {', '.join(unknown)}.")
+    available = {column["name"] for column in upload.columns}
+    wanted = {c for v in mapped.values() for c in (v if isinstance(v, list) else [v])}
+    absent = sorted((wanted | set(body.segments)) - available)
+    if absent:
+        raise fail(422, "no-such-column", f"The file has no column named: {', '.join(absent)}.")
+
+
+def _find(db, project: Project, evaluation_id: int) -> Evaluation:
+    evaluation = db.get(Evaluation, evaluation_id)
+    if evaluation is None or evaluation.project_id != project.id:
+        raise fail(404, "not-found", "There is no such evaluation in this project.")
+    return evaluation
+
+
+@router.get("/evaluations/{evaluation_id}", response_model=EvaluationDetail)
+def get_evaluation(evaluation_id: int, project: Viewable, db: Db):
+    return _out(_find(db, project, evaluation_id), EvaluationDetail)

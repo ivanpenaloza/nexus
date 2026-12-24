@@ -1,4 +1,4 @@
-"""Adding a model type, a KPI or a graphic must not need a change to any existing module."""
+"""Adding a model type, a KPI or a graphic needs one new file and no edits elsewhere."""
 
 import importlib
 import sys
@@ -7,126 +7,83 @@ import textwrap
 import pandas as pd
 import pytest
 
-from nexus_kpi import evaluator_config, model_types
-from nexus_kpi.registry import unregister
-from nexus_kpi.report import evaluate
-from tests.conftest import COLUMNS, GEO
+from nexus_kpi import catalog, evaluate, registry
 
-PLUGIN = textwrap.dedent(
-    """
-    import torch
-    from michelangelo.gen.api.v2.chart_pb2 import Chart
-    from torchmetrics import Metric
+PLUGIN = '''
+from nexus_kpi.charts._spec import bar_chart
+from nexus_kpi.registry import Scored, graphic, kpi, model_type
 
-    from nexus_kpi import graphic, kpi, model_type
-
-    model_type("fraud", label="Fraud flag", roles={"prediction": "score", "target": "flag"})
-
-    @kpi("event_count", model_types=("binary", "fraud"))
-    class EventCount(Metric):
-        _metric_type = "classification"
-
-        def __init__(self, **kwargs):
-            super().__init__(**kwargs)
-            self.add_state("events", default=torch.tensor(0), dist_reduce_fx="sum")
-
-        def update(self, preds, target):
-            self.events += target.sum()
-
-        def compute(self):
-            return self.events.float()
-
-    @graphic("row_count", model_types=("binary", "fraud"), roles=("target",))
-    def row_count(df, params):
-        return [Chart(title=f"{len(df)} rows")]
-    """
+model_type(
+    "collections",
+    label="Collections (amount recovered)",
+    roles={"prediction": "predicted recovery", "target": "amount recovered"},
 )
+
+
+@kpi("recovery_ratio", label="Recovery ratio", model_types=("collections",))
+def recovery_ratio(data: Scored) -> float:
+    """Amount recovered as a share of what was predicted."""
+    return data.numbers("target").sum() / data.numbers("prediction").sum()
+
+
+@kpi(
+    "expected_loss",
+    label="Expected loss",
+    model_types=("binary",),
+    needs=("prediction", "exposure"),
+    higher_is_better=False,
+    unit="number",
+)
+def expected_loss(data: Scored) -> float:
+    """Sum of probability of default times the amount exposed."""
+    return float((data.numbers("prediction") * data.numbers("exposure")).sum())
+
+
+@graphic("recovered_total", model_types=("collections",))
+def recovered_total(data: Scored):
+    return [bar_chart("Recovered", "", "Amount", [("Total", ["all"], [data.numbers("target").sum()])])]
+'''
 
 
 @pytest.fixture
 def plugin(tmp_path, monkeypatch):
-    (tmp_path / "nexus_plugin_example.py").write_text(PLUGIN)
+    (tmp_path / "bank_plugin.py").write_text(textwrap.dedent(PLUGIN))
     monkeypatch.syspath_prepend(str(tmp_path))
-    model_types()  # built-ins are loaded first
-    importlib.import_module("nexus_plugin_example")
+    importlib.import_module("bank_plugin")
     yield
-    sys.modules.pop("nexus_plugin_example", None)
-    unregister("fraud", "event_count", "row_count")
+    registry.unregister("collections", "recovery_ratio", "expected_loss", "recovered_total")
+    sys.modules.pop("bank_plugin", None)
 
 
-def test_builtin_model_types():
-    offered = {m["name"]: m for m in model_types()}
-    assert {"ks", "gini", "auc", "top_decile_lift"} <= set(offered["binary"]["kpis"])
-    assert {"ks_curve", "lift_by_decile", "cumulative_gain", "calibration", "geo_map"} == set(
-        offered["binary"]["graphics"]
-    )
-    assert set(offered["categorical"]["graphics"]) == {"class_distribution", "geo_map"}
+def test_built_in_model_types_are_discovered():
+    names = {item["name"] for item in catalog()}
+    assert {"binary", "multiclass", "regression"} <= names
+    binary = next(item for item in catalog() if item["name"] == "binary")
+    assert {"auc", "gini", "ks"} <= {k["name"] for k in binary["kpis"]}
+    assert "latitude" in binary["optional_roles"]
 
 
-def test_config_is_what_the_michelangelo_evaluator_reads():
-    from michelangelo.lib.evaluator.config import load_config_from_dict
+def test_a_new_model_type_with_its_own_kpi_and_graphic(plugin):
+    frame = pd.DataFrame({"predicted": [100.0, 200.0], "recovered": [90.0, 150.0]})
+    report = evaluate(frame, "collections", {"prediction": "predicted", "target": "recovered"})
 
-    config = load_config_from_dict(evaluator_config("binary", {**COLUMNS, **GEO}))
-    ks = next(m for m in config.metrics if m.name == "ks")
-    geo = next(b for b in config.chart_builders if b.name == "geo_map")
-
-    assert ks.metric == "nexus_kpi.metrics.ks.BinaryKS"
-    assert (ks.columns.prediction_col, ks.columns.target_col) == ("score", "defaulted")
-    assert geo.builder == "nexus_kpi.charts.geo_map.build"
-    assert set(geo.columns) == {
-        "lat",
-        "lng",
-        "customer_id",
-        "region",
-        "credit_limit",
-        "score",
-        "defaulted",
-    }
-    assert geo.max_samples == 3000
+    assert report["kpis"][0]["name"] == "recovery_ratio"
+    assert report["kpis"][0]["value"] == pytest.approx(0.8)
+    assert report["kpis"][0]["description"] == "Amount recovered as a share of what was predicted."
+    assert report["charts"][0]["title"] == "Recovered"
 
 
-def test_map_is_left_out_without_coordinates():
-    names = [b["name"] for b in evaluator_config("binary", COLUMNS)["chart_builders"]]
-    assert "geo_map" not in names and "ks_curve" in names
+def test_a_kpi_with_its_own_column_appears_only_when_that_column_is_mapped(plugin, scored):
+    columns = {"prediction": "score", "target": "defaulted"}
+    without = evaluate(scored, "binary", columns)
+    assert "expected_loss" not in {k["name"] for k in without["kpis"]}
+
+    with_exposure = evaluate(scored, "binary", {**columns, "exposure": "credit_limit"})
+    value = next(k["value"] for k in with_exposure["kpis"] if k["name"] == "expected_loss")
+    assert value == pytest.approx((scored["score"] * scored["credit_limit"]).sum())
 
 
-def test_bad_requests_are_rejected():
-    with pytest.raises(KeyError, match="unknown model type"):
-        evaluator_config("regression", COLUMNS)
-    with pytest.raises(ValueError, match="needs a column for: target"):
-        evaluator_config("binary", {"prediction": "score"})
-    with pytest.raises(ValueError, match="no role named: weight"):
-        evaluator_config("binary", {**COLUMNS, "weight": "w"})
-    with pytest.raises(ValueError, match="num_classes"):
-        evaluator_config("categorical", COLUMNS)
-
-
-def test_plugin_adds_a_model_type_a_kpi_and_a_graphic(plugin, scored):
-    fraud = evaluate(scored, "fraud", COLUMNS)
-    assert fraud.summary_df.columns.tolist() == ["event_count"]
-    assert fraud.summary_df["event_count"].iloc[0] == scored["defaulted"].sum()
-    assert [chart.title for chart in fraud.extra_charts] == ["3000 rows"]
-
-    binary = evaluate(scored, "binary", COLUMNS)
-    assert "event_count" in binary.summary_df.columns
-    assert "3000 rows" in [chart.title for chart in binary.extra_charts]
-
-
-def test_plugin_leaves_nothing_behind(scored):
-    assert "event_count" not in evaluate(scored, "binary", COLUMNS).summary_df.columns
-
-
-def test_kpi_modules_do_not_import_chart_code():
-    model_types()
-    for name, module in list(sys.modules.items()):
-        if name.startswith("nexus_kpi.metrics."):
-            imported = {getattr(v, "__module__", "") or "" for v in vars(module).values()}
-            assert not any(m.startswith("nexus_kpi.charts") for m in imported), name
-
-
-def test_registering_a_name_twice_is_an_error(plugin):
-    from nexus_kpi import model_type
-
-    with pytest.raises(ValueError, match="already registered"):
-        model_type("fraud", label="again", roles={})
-    assert isinstance(pd.DataFrame(model_types()), pd.DataFrame)
+def test_the_same_name_cannot_be_registered_twice():
+    registry.discover()
+    with pytest.raises(ValueError, match="KPI 'auc' is already registered"):
+        registry.kpi("auc", label="AUC", model_types=("binary",))(lambda data: 0.0)

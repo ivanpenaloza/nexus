@@ -1,0 +1,49 @@
+# Nexus on one computer. Start it with scripts/dev.sh.
+#
+#   Portal   http://localhost:5180
+#   API      http://localhost:8180/api/docs
+#   Database localhost:5480 (user nexus, password nexus, database nexus)
+#
+# The ports are unusual on purpose, so Nexus can run beside other projects.
+name: nexus
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus # local development only
+      POSTGRES_DB: nexus
+    ports: ["127.0.0.1:5480:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
+    # --reload restarts the API when a file under api/ or kpi/ changes.
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn nexus_api.main:app --host 0.0.0.0 --port 8000
+             --reload --reload-dir /app/api/nexus_api --reload-dir /app/kpi/nexus_kpi"
+    ports: ["127.0.0.1:8180:8000"]
+    volumes:
+      - ./api:/app/api
+      - ./kpi:/app/kpi
+      - files:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 1g
+
+volumes:
+  db:
+  files:
