@@ -195,17 +195,80 @@ export type EvaluationDetail = Evaluation & {
   report: Report | null;
 };
 
+/** Kinds of map a project can add. Each has its component in src/tools/maps/map-kinds.ts. */
+export type MapKind = 'country_map' | 'street_map' | 'area_map' | 'column_map';
+
+/** Longitude and latitude. */
+export type Position = [number, number];
+
+/** States together, or a polygon drawn on the map. */
+export type AreaShape =
+  { states: string[]; polygon?: undefined } | { polygon: Position[]; states?: undefined };
+export type Area = { id: string; name: string } & AreaShape;
+
+export type MapSettings = {
+  /** The state where the map opens; the whole country when empty. */
+  state?: string | null;
+  areas: Area[];
+};
+
+/** A map that someone added to the project. */
+export type Tool = {
+  id: number;
+  kind: MapKind;
+  name: string;
+  settings: MapSettings;
+  created_by: string;
+  created_at: string;
+};
+export type ToolChange = Partial<Pick<Tool, 'kind' | 'name' | 'settings'>>;
+
 /** KPIs of a state or of the whole country. */
 export type PlaceValues = {
   rows: number;
   /** Cases of the rarer outcome; only a binary model has them. */
   events: number | null;
   average_score: number | null;
+  /** What really happened: the share of events, or the average number. */
+  average_outcome?: number | null;
   kpis: Record<string, number | null>;
 };
 
+/** The numbers of any place; `few` means too few cases for KPIs. */
+export type PlaceNumbers = PlaceValues & { few: boolean };
+export type Municipality = PlaceNumbers & { code: string };
+export type SavedAreaNumbers = { id: string; numbers: PlaceNumbers | null };
+
+export type Hexagon = {
+  lng: number;
+  lat: number;
+  municipality: string | null;
+  rows: number;
+  average_score: number | null;
+  average_outcome: number | null;
+};
+export type Hexagons = { metres: number; hexagons: Hexagon[] };
+
+export type RecordOnMap = {
+  lng: number;
+  lat: number;
+  id: string;
+  prediction: number | string;
+  outcome: number | string;
+  details: Record<string, string>;
+};
+export type Records = { total: number; records: RecordOnMap[] };
+
+type Border = GeoJSON.Feature<
+  GeoJSON.Polygon | GeoJSON.MultiPolygon,
+  { code: string; name?: string }
+>;
+export type Borders = { type: 'FeatureCollection'; features: Border[] };
+/** The municipalities of a state, and the exact border of the state. */
+export type StateBorders = Borders & { outline: Border };
+
 /** `code` is the two-digit INEGI code of the state; `few` means too few cases for KPIs. */
-export type Region = PlaceValues & { code: string; few: boolean };
+export type Region = PlaceNumbers & { code: string };
 
 export type PlacesEvaluation = PlaceValues & {
   id: number;
@@ -214,6 +277,8 @@ export type PlacesEvaluation = PlaceValues & {
   data_from: string | null;
   data_to: string | null;
   checks: ReportCheck[];
+  /** Whether the records have coordinates. */
+  has_positions: boolean;
   regions: Region[];
 };
 

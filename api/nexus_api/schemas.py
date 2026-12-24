@@ -1,7 +1,7 @@
 """What the API accepts and returns."""
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -188,14 +188,127 @@ class PlacesEvaluation(BaseModel):
     rows: int
     events: int | None
     average_score: float | None
+    average_outcome: float | None  # not in reports made before the street maps
     kpis: dict[str, float | None]
     checks: list[dict[str, Any]]
+    has_positions: bool
     regions: list[dict[str, Any]]
 
 
 class PlacesOut(BaseModel):
     kpis: list[PlaceKpi]
     evaluations: list[PlacesEvaluation]
+
+
+# The kinds of map that a project can add. Each has its own component in the portal.
+ToolKind = Literal["country_map", "street_map", "area_map", "column_map"]
+StateCode = Annotated[str, Field(pattern=r"^(0[1-9]|[12][0-9]|3[0-2])$")]
+Position = tuple[
+    Annotated[float, Field(ge=-180, le=180)],  # longitude
+    Annotated[float, Field(ge=-85, le=85)],
+]
+
+
+class Shape(BaseModel):
+    """Either some states together or a polygon drawn on the map."""
+
+    states: list[StateCode] | None = Field(default=None, min_length=1, max_length=32)
+    polygon: list[Position] | None = Field(default=None, min_length=3, max_length=400)
+
+    @model_validator(mode="after")
+    def _one_of_them(self):
+        if (self.states is None) == (self.polygon is None):
+            raise ValueError("An area is either a list of states or a polygon.")
+        return self
+
+
+class Area(Shape):
+    id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
+    name: str = Field(min_length=1, max_length=60)
+
+
+class MapSettings(BaseModel):
+    """The same for every kind of map, so that changing the kind loses nothing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: StateCode | None = None  # where the map opens; the whole country when empty
+    areas: list[Area] = Field(default=[], max_length=20)
+
+    @model_validator(mode="after")
+    def _areas_apart(self):
+        if len({area.id for area in self.areas}) < len(self.areas):
+            raise ValueError("Two areas have the same identifier.")
+        return self
+
+
+class ToolIn(BaseModel):
+    kind: ToolKind
+    name: str = Field(min_length=1, max_length=80)
+    settings: MapSettings = MapSettings()
+
+
+class ToolPatch(BaseModel):
+    kind: ToolKind | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    settings: MapSettings | None = None
+
+
+class ToolOut(Out):
+    id: int
+    kind: ToolKind
+    name: str
+    settings: MapSettings
+    created_by: str
+    created_at: datetime
+
+
+class PlaceNumbers(BaseModel):
+    """What is known of the records of one place."""
+
+    rows: int
+    events: int | None
+    few: bool
+    average_score: float | None
+    average_outcome: float | None
+    kpis: dict[str, float | None]
+
+
+class Municipality(PlaceNumbers):
+    code: str
+
+
+class SavedArea(BaseModel):
+    id: str
+    numbers: PlaceNumbers | None
+
+
+class Hexagon(BaseModel):
+    lng: float
+    lat: float
+    municipality: str | None  # the one at its centre
+    rows: int
+    average_score: float | None
+    average_outcome: float | None
+
+
+class HexagonsOut(BaseModel):
+    metres: int  # from the centre of a hexagon to a corner, on the flat map
+    hexagons: list[Hexagon]
+
+
+class RecordOnMap(BaseModel):
+    lng: float
+    lat: float
+    id: str
+    prediction: float | str
+    outcome: float | str
+    details: dict[str, str]
+
+
+class RecordsOut(BaseModel):
+    total: int
+    records: list[RecordOnMap]
 
 
 class ActivityOut(Out):

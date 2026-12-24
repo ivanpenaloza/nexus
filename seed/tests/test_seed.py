@@ -122,6 +122,34 @@ def test_the_saved_model_gives_the_same_scores(tmp_path):
     assert again == pytest.approx(trained.score(people).to_numpy(), abs=1e-5)
 
 
+def test_the_project_has_a_map_of_each_kind_that_a_viewer_can_open(nexus):
+    raul = person(seed.VIEWER, PASSWORD)
+    tools = raul.call("GET", f"/projects/{PROJECT}/tools")
+    assert [t["kind"] for t in tools] == ["country_map", "street_map", "area_map", "column_map"]
+    places = raul.call("GET", f"/projects/{PROJECT}/models/card-default/places")
+    last = places["evaluations"][-1]
+    assert last["has_positions"]
+
+    areas = raul.call(
+        "GET", f"/projects/{PROJECT}/tools/{tools[2]['id']}/areas?evaluation={last['id']}"
+    )
+    regions = [a["numbers"] for a in areas]
+    assert all(n and not n["few"] for n in regions)
+    assert sum(n["rows"] for n in regions[:4]) == last["rows"]  # the four regions are the country
+    towns = f"/projects/{PROJECT}/evaluations/{last['id']}/municipalities?state=27"
+    assert raul.call("GET", towns)[0]["code"] == "27004"  # Centro, where Villahermosa is
+
+
+def test_looking_at_records_does_not_count_as_working_in_the_project(nexus):
+    project, seeded = seed.find(nexus)
+    ada = person("ada", "correct horse")
+    last = ada.call("GET", f"/projects/{PROJECT}/evaluations")[0]["id"]
+    view = "west=-93.1&south=17.8&east=-92.8&north=18.1"
+    found = ada.call("GET", f"/projects/{PROJECT}/evaluations/{last}/records?{view}")
+    assert found["records"]
+    assert not seed.used_by_people(nexus, project, seeded)
+
+
 def test_a_project_where_someone_worked_is_kept_and_an_untouched_one_can_go(nexus):
     """Last, because it takes the project away."""
     changed = {"description": "Changed by Ada"}

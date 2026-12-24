@@ -1,23 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStyletron } from 'baseui';
-import { ButtonGroup } from 'baseui/button-group';
 import { Button } from 'baseui/button';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { ButtonGroup } from 'baseui/button-group';
 
 import { formatCount, formatKpi } from '../components/format';
 import { scale, SERIES } from '../theme/chart-colors';
+import { polygonOf } from '../tools/maps/geometry';
+import { LegendItem } from '../tools/maps/legend';
+import { fit, MapFrame, MapPointer } from '../tools/maps/map-frame';
+import { useBaseMap, useLayers } from '../tools/maps/use-base-map';
 
-import type { MapChart as MapSpec } from '../api/types';
+import type { MapChart as MapSpec, Position } from '../api/types';
 
 type Layer = 'areas' | 'records';
-
-const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
 
 function groupColor(chart: MapSpec, index: number): string {
   if (chart.ordered) return scale(chart.groups.length > 1 ? index / (chart.groups.length - 1) : 1);
@@ -25,12 +20,13 @@ function groupColor(chart: MapSpec, index: number): string {
 }
 
 /**
- * Records on OpenStreetMap. "Areas" counts every record in a grid and shades each cell
+ * Records on the street map. "Areas" counts every record in a grid and shades each cell
  * by the average of the colour column; "Records" shows individual records to open.
  */
-export function MapChart({ chart }: { chart: MapSpec }) {
+export default function MapChart({ chart }: { chart: MapSpec }) {
   const [css, theme] = useStyletron();
-  const host = useRef<HTMLDivElement>(null);
+  const base = useBaseMap('light');
+  const { map } = base;
   const [layer, setLayer] = useState<Layer>('areas');
   const values = chart.cells.map((c) => c.value).filter((v): v is number => v !== null);
   const low = values.length ? Math.min(...values) : 0;
@@ -38,68 +34,77 @@ export function MapChart({ chart }: { chart: MapSpec }) {
   const maxCount = Math.max(...chart.cells.map((c) => c.count), 1);
   const byValue = values.length > 0 && high > low;
 
-  useEffect(() => {
-    if (!host.current) return;
-    const map = L.map(host.current, { scrollWheelZoom: false });
-    L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
-    const drawn = L.featureGroup().addTo(map);
+  const cells = useMemo(() => {
     const half = chart.cell_size / 2;
-
-    if (layer === 'areas') {
-      for (const cell of chart.cells) {
+    return {
+      type: 'FeatureCollection' as const,
+      features: (layer === 'areas' ? chart.cells : []).map((cell, index) => {
+        const [west, east] = [cell.lng - half, cell.lng + half];
+        const [south, north] = [cell.lat - half, cell.lat + half];
+        const corners: Position[] = [
+          [west, south],
+          [east, south],
+          [east, north],
+          [west, north],
+        ];
         const share = byValue ? ((cell.value ?? low) - low) / (high - low) : cell.count / maxCount;
-        const average =
-          cell.value === null
-            ? ''
-            : `<br>Average ${escapeHtml(chart.color_by)}: ${formatKpi(cell.value)}`;
-        L.rectangle(
-          [
-            [cell.lat - half, cell.lng - half],
-            [cell.lat + half, cell.lng + half],
-          ],
-          { stroke: false, fillColor: scale(share), fillOpacity: 0.75 }
-        )
-          .bindTooltip(`${formatCount(cell.count)} records${average}`)
-          .addTo(drawn);
-      }
-    } else {
-      chart.groups.forEach((group, index) => {
-        for (const point of group.points) {
-          const rows = Object.entries(point.details)
-            .map(
-              ([key, value]) =>
-                `<tr><th align="left">${escapeHtml(key)}</th><td>${escapeHtml(value)}</td></tr>`
-            )
-            .join('');
-          L.circleMarker([point.lat, point.lng], {
-            radius: 5,
-            color: '#FFFFFF',
-            weight: 1,
-            fillColor: groupColor(chart, index),
-            fillOpacity: 0.9,
-          })
-            .bindPopup(
-              `<strong>${escapeHtml(point.id || group.name)}</strong><table>${rows}</table>`
-            )
-            .addTo(drawn);
-        }
-      });
-    }
-    if (drawn.getLayers().length) map.fitBounds(drawn.getBounds().pad(0.05));
-    return () => {
-      map.remove();
+        return {
+          type: 'Feature' as const,
+          geometry: polygonOf(corners),
+          properties: { index, color: scale(share) },
+        };
+      }),
     };
   }, [chart, layer, byValue, low, high, maxCount]);
+  const points = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: (layer === 'records' ? chart.groups : []).flatMap((group, g) =>
+        group.points.map((point, index) => ({
+          type: 'Feature' as const,
+          geometry: { type: 'Point' as const, coordinates: [point.lng, point.lat] },
+          properties: { group: g, index, color: groupColor(chart, g) },
+        }))
+      ),
+    }),
+    [chart, layer]
+  );
+  useLayers(map, 'cells', cells, [
+    {
+      id: 'cells-fill',
+      type: 'fill',
+      paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.75 },
+    },
+  ]);
+  useLayers(
+    map,
+    'points',
+    points,
+    [
+      {
+        id: 'points-dot',
+        type: 'circle',
+        paint: {
+          'circle-color': ['get', 'color'],
+          'circle-radius': 5.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1,
+        },
+      },
+    ],
+    true
+  );
 
-  const swatch = (color: string) =>
-    css({
-      display: 'inline-block',
-      width: '12px',
-      height: '12px',
-      borderRadius: layer === 'records' ? '50%' : '2px',
-      backgroundColor: color,
-      marginRight: theme.sizing.scale200,
+  useEffect(() => {
+    if (!map || !chart.cells.length) return;
+    const half = chart.cell_size / 2;
+    const [lngs, lats] = [chart.cells.map((c) => c.lng), chart.cells.map((c) => c.lat)];
+    const west = Math.min(...lngs) - half;
+    const south = Math.min(...lats) - half;
+    fit(map, [west, south, Math.max(...lngs) + half, Math.max(...lats) + half], undefined, {
+      animate: false,
     });
+  }, [map, chart]);
 
   return (
     <div>
@@ -137,37 +142,61 @@ export function MapChart({ chart }: { chart: MapSpec }) {
         >
           {layer === 'areas' ? (
             <>
-              <span>
-                <span className={swatch(scale(0))} />
-                {byValue ? `Average ${chart.color_by} ${formatKpi(low)}` : 'Few records'}
-              </span>
-              <span>
-                <span className={swatch(scale(1))} />
-                {byValue ? formatKpi(high) : `${formatCount(maxCount)} records`}
-              </span>
+              <LegendItem
+                background={scale(0)}
+                label={byValue ? `Average ${chart.color_by} ${formatKpi(low)}` : 'Few records'}
+              />
+              <LegendItem
+                background={scale(1)}
+                label={byValue ? formatKpi(high) : `${formatCount(maxCount)} records`}
+              />
             </>
           ) : (
             chart.groups.map((group, index) => (
-              <span key={group.name}>
-                <span className={swatch(groupColor(chart, index))} />
-                {chart.color_by} {group.name}
-              </span>
+              <LegendItem
+                key={group.name}
+                isRound
+                background={groupColor(chart, index)}
+                label={`${chart.color_by} ${group.name}`}
+              />
             ))
           )}
         </div>
       </div>
-      <div
-        ref={host}
-        role="application"
-        aria-label={chart.title}
-        className={css({
-          height: '460px',
-          borderRadius: theme.borders.radius300,
-          overflow: 'hidden',
-          // Leaflet's own stacking stays below dialogs.
-          isolation: 'isolate',
-        })}
-      />
+      <MapFrame base={base} label={chart.title} height="460px">
+        <MapPointer
+          map={map}
+          layers={['points-dot', 'cells-fill']}
+          tip={(id, properties) => {
+            if (id === 'cells-fill') {
+              const cell = chart.cells[Number(properties.index)];
+              return (
+                <>
+                  <strong>{formatCount(cell.count)} records</strong>
+                  {cell.value !== null && (
+                    <>
+                      <br />
+                      Average {chart.color_by}: {formatKpi(cell.value)}
+                    </>
+                  )}
+                </>
+              );
+            }
+            const group = chart.groups[Number(properties.group)];
+            const point = group.points[Number(properties.index)];
+            return (
+              <>
+                <strong>{point.id || group.name}</strong>
+                {Object.entries(point.details).map(([name, value]) => (
+                  <div key={name}>
+                    {name}: {value}
+                  </div>
+                ))}
+              </>
+            );
+          }}
+        />
+      </MapFrame>
     </div>
   );
 }

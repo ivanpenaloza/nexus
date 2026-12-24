@@ -1,19 +1,23 @@
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from nexus_kpi import catalog
 
 from nexus_api import installation
 from nexus_api.config import get_settings
 from nexus_api.db import new_session
 from nexus_api.deps import Caller
-from nexus_api.routers import accounts, evaluations, projects, registry
+from nexus_api.routers import accounts, evaluations, maps, projects, registry, tools
 
 api = APIRouter(prefix="/api")
 api.include_router(accounts.router)
 api.include_router(projects.router)
 api.include_router(registry.router)
 api.include_router(evaluations.router)
+api.include_router(tools.router)
+api.include_router(maps.router)
+api.include_router(maps.borders)
 
 
 @api.get("/health", tags=["service"])
@@ -41,4 +45,5 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
+app.add_middleware(GZipMiddleware, minimum_size=2000)
 app.include_router(api)

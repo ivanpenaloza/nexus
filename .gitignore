@@ -240,3 +240,7 @@ node_modules/
 # Vite cache
 /portal/.vite/
 *.tsbuildinfo
+
+# The street map file, made by scripts/maps.sh
+/portal/public/maps/*.pmtiles
+/portal/public/maps/*.part

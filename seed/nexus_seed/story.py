@@ -18,6 +18,51 @@ OUTCOME_DAYS = 90
 MONTHS = 8
 CUSTOMERS_A_MONTH = 24_000
 CUT = 0.2  # from this probability on, the bank would review the customer
+# What the people of the project added to its maps: one of each kind.
+MAPS = [
+    {"kind": "street_map", "name": "Country to street"},
+    {
+        "kind": "area_map",
+        "name": "Sales regions",
+        "settings": {
+            "areas": [
+                {
+                    "id": "north",
+                    "name": "North",
+                    "states": ["02", "03", "05", "08", "10", "19", "25", "26", "28", "32"],
+                },
+                {
+                    "id": "west",
+                    "name": "West and Bajío",
+                    "states": ["01", "06", "11", "14", "16", "18", "22", "24"],
+                },
+                {
+                    "id": "centre",
+                    "name": "Centre",
+                    "states": ["09", "13", "15", "17", "21", "29"],
+                },
+                {
+                    "id": "south-east",
+                    "name": "South-east",
+                    "states": ["04", "07", "12", "20", "23", "27", "30", "31"],
+                },
+                {
+                    "id": "capital-south",
+                    "name": "Mexico City, south",
+                    "polygon": [
+                        [-99.26, 19.39],
+                        [-99.15, 19.41],
+                        [-99.04, 19.38],
+                        [-99.06, 19.27],
+                        [-99.16, 19.24],
+                        [-99.25, 19.29],
+                    ],
+                },
+            ]
+        },
+    },
+    {"kind": "column_map", "name": "3D columns"},
+]
 CHECKS = [
     {"kpi": "ks", "operator": ">=", "threshold": 0.35},
     {"kpi": "auc", "operator": ">=", "threshold": 0.75},

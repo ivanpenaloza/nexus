@@ -35,6 +35,15 @@ const MODEL = {
   versions: [version(3, 'production'), version(4, 'candidate')],
 };
 
+const TOOL = {
+  id: 1,
+  kind: 'country_map',
+  name: 'Country map',
+  settings: { state: null, areas: [] },
+  created_by: 'ana',
+  created_at: '2026-12-23T18:00:00Z',
+};
+
 /** KS by state code; null is a state with too few events. */
 function evaluation(
   id: number,
@@ -52,6 +61,7 @@ function evaluation(
     events: 1920,
     average_score: 0.081,
     kpis: { ks: 0.41 },
+    has_positions: true,
     checks: [{ kpi: 'ks', operator: '>=', threshold: 0.337, value: 0.41, passed: true }],
     regions: Object.entries(states).map(([code, ks]) => ({
       code,
@@ -86,6 +96,7 @@ function open(places: Places, address = '/p/cards?tab=map') {
     '/api/accounts/session': { user: 'ana' },
     '/api/health': { status: 'ok', environment: 'local' },
     '/api/projects/cards': PROJECT,
+    '/api/projects/cards/tools': [TOOL],
     '/api/projects/cards/models': [MODEL],
     '/api/projects/cards/models/default-90/places': places,
   };
@@ -127,7 +138,7 @@ it('starts at the newest month and version, with the weakest state chosen', asyn
       'Tabasco is under the limit of 33.7%: 30.8%, against 41.0% in the whole country.'
     )
   ).toBeDefined();
-  expect(screen.getByText('Under the limit')).toBeDefined();
+  expect(await screen.findByText('Under the limit')).toBeDefined();
   const chosen = await screen.findByRole('radio', { name: /^Tabasco, 30.8%, under the limit/ });
   expect(chosen.getAttribute('aria-checked')).toBe('true');
   expect(within(tableRow('Campeche')).getByText('Too few')).toBeDefined();

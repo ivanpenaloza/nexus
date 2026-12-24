@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStyletron } from 'baseui';
 
-import { formatCount } from '../../components/format';
+import { formatCount } from '../../../components/format';
 import {
   CHOSEN_COLOR,
   CHOSEN_FILL,
@@ -10,11 +10,11 @@ import {
   HOVER_FILL,
   LIMIT_COLOR,
   Status,
-} from './marks';
-import { share } from './scale';
+} from '../marks';
+import { share } from '../scale';
 
-import type { StateRow } from './places';
-import type { Axis } from './scale';
+import type { StateRow } from '../places';
+import type { Axis } from '../scale';
 
 type SortKey = 'name' | 'value' | 'events' | 'rows';
 type Sort = { key: SortKey; isAscending: boolean };

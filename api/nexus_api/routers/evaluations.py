@@ -165,7 +165,7 @@ def _check_columns(model_type: str, body: EvaluationIn, upload: Upload) -> None:
         raise fail(422, "no-such-column", f"The file has no column named: {', '.join(absent)}.")
 
 
-def _find(db, project: Project, evaluation_id: int) -> Evaluation:
+def find_evaluation(db, project: Project, evaluation_id: int) -> Evaluation:
     evaluation = db.get(Evaluation, evaluation_id)
     if evaluation is None or evaluation.project_id != project.id:
         raise fail(404, "not-found", "There is no such evaluation in this project.")
@@ -180,7 +180,7 @@ def _without_records(report: dict) -> dict:
 
 @router.get("/evaluations/{evaluation_id}", response_model=EvaluationDetail)
 def get_evaluation(evaluation_id: int, project: Viewable, db: Db, caller: Caller):
-    detail = _out(_find(db, project, evaluation_id), EvaluationDetail)
+    detail = _out(find_evaluation(db, project, evaluation_id), EvaluationDetail)
     role = db.get(ProjectMember, (project.id, caller.id)).role
     if role == "viewer" and detail.report:
         detail.report = _without_records(detail.report)
@@ -220,6 +220,8 @@ def model_by_place(model_key: str, project: Viewable, db: Db):
                 "version": e.model_version.version if e.model_version else None,
                 "data_from": e.data_from,
                 "data_to": e.data_to,
+                "has_positions": bool(e.columns.get("latitude") and e.columns.get("longitude")),
+                "average_outcome": e.report.get("average_outcome"),
                 "kpis": {k["name"]: k["value"] for k in e.report["kpis"]},
                 **{
                     key: e.report[key]

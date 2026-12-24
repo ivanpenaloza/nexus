@@ -1,9 +1,9 @@
 import { useStyletron } from 'baseui';
 
-import { share } from './scale';
+import { share } from '../scale';
 
-import type { Step } from './places';
-import type { Axis } from './scale';
+import type { Step } from '../places';
+import type { Axis } from '../scale';
 
 const HEIGHT = 138;
 const TOP = 14;

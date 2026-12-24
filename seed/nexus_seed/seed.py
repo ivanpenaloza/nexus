@@ -15,6 +15,7 @@ from nexus_api.models import (
     ModelVersion,
     Project,
     ProjectMember,
+    ProjectTool,
     SeedProject,
     Upload,
 )
@@ -23,7 +24,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from nexus_seed.customers import TARGET
-from nexus_seed.story import CHECKS, CUT, MODEL, PLANS, PROJECT, Story, at
+from nexus_seed.story import CHECKS, CUT, MAPS, MODEL, PLANS, PROJECT, Story, at
 
 OWNER, TRAINER, EVALUATOR, VIEWER = (
     name + SAMPLE_SUFFIX for name in ("lucia", "diego", "marta", "raul")
@@ -86,7 +87,10 @@ def find(db: Session) -> tuple[Project | None, SeedProject | None]:
 
 
 def last_line(db: Session, project: Project) -> int:
-    lines = select(func.max(AuditRecord.id)).where(AuditRecord.project_id == project.id)
+    """The last change; looking at records is written down too, but changes nothing."""
+    lines = select(func.max(AuditRecord.id)).where(
+        AuditRecord.project_id == project.id, AuditRecord.action != "records.opened"
+    )
     return db.scalar(lines) or 0
 
 
@@ -110,6 +114,7 @@ def remove(db: Session) -> bool:
         (ModelVersion, ModelVersion.model_id.in_(models)),
         (Model, Model.project_id == project.id),
         (ProjectMember, ProjectMember.project_id == project.id),
+        (ProjectTool, ProjectTool.project_id == project.id),
         (SeedProject, SeedProject.project_id == project.id),
         (Project, Project.id == project.id),
     ):
@@ -157,6 +162,8 @@ def create(db: Session, password: str, as_of: date, say=print) -> None:
         for plan in PLANS:
             if plan.production_after == back:
                 steps.append((at(month.known_on, 20), _to_production, plan))
+    last = max(when for when, _, _ in steps)
+    steps += [(last + timedelta(minutes=n), _add_map, m) for n, m in enumerate(MAPS, 1)]
     now = datetime.now(UTC)
     for when, step, what in sorted(steps, key=lambda s: s[0]):
         with clock.pretend(min(when, now)):
@@ -188,6 +195,11 @@ def _to_production(_db, _story, owner, _trainer, _evaluator, plan) -> str:
     path = f"/projects/{PROJECT}/models/{MODEL}/versions/{plan.version}/stage"
     owner.call("PUT", path, json={"stage": "production"})
     return f"version {plan.version} goes to production"
+
+
+def _add_map(_db, _story, _owner, _trainer, evaluator, what) -> str:
+    evaluator.call("POST", f"/projects/{PROJECT}/tools", json=what)
+    return f"the map '{what['name']}' is added"
 
 
 def _evaluate(_db, story, _owner, _trainer, evaluator, what) -> str:

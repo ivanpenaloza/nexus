@@ -1,224 +1,46 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useStyletron } from 'baseui';
-import { HeadingXSmall, ParagraphMedium } from 'baseui/typography';
-import { useSearchParams } from 'react-router-dom';
 
-import { useModels, usePlaces } from '../../api/hooks';
-import { formatCount } from '../../components/format';
-import { EmptyState, Loaded, Loading, Problem } from '../../components/layout';
-import { TextLink } from '../../components/text-link';
-import { PickOne, StepSlider, Switch } from './map-filters';
-import { ABSENT_COLOR, COUNTRY_COLOR, HATCH_CSS, LINE_COLORS, Status } from './marks';
+import { formatCount } from '../../../components/format';
+import { Loading } from '../../../components/layout';
+import { TextLink } from '../../../components/text-link';
+import { ABSENT_COLOR, COUNTRY_COLOR, HATCH_CSS, LINE_COLORS, Status } from '../marks';
+import { LegendItem } from '../legend';
 import {
-  allValues,
-  differenceOf,
-  evaluationOf,
   finding,
-  limitOf,
   mainVersion,
-  measuresOf,
   missWord,
   shownName,
-  stateRows,
   stateSentence,
-  stepsOf,
   stepWord,
   valueAt,
   versionName,
-  versionsOf,
-  worstFirst,
-} from './places';
-import { axisOf, changeScale, colorOf, formatChange, formatValue, levelScale } from './scale';
-import { STATE_CODES } from './states';
+} from '../places';
+import { formatValue } from '../scale';
 import { StateTable } from './state-table';
 import { StateTrend } from './state-trend';
 
-import type { Model, Places } from '../../api/types';
-import type { Choice } from './map-filters';
-import type { Shown, StateRow, Version } from './places';
+import type { MapProps } from '../map-kinds';
+import type { StateRow, Version } from '../places';
 import type { TrendLine } from './state-trend';
 
 // The shapes of the states weigh about 50 kB, so they load only with the map.
 const StateMap = lazy(() => import('./state-map'));
 
-const PLAY_MS = 1200;
-const DIFFERENCE = 'difference';
 const STACKED = '@media (max-width: 1180px)';
 const SMALL = '@media (max-width: 760px)';
-const versionId = (version: Version) => (version === null ? 'none' : String(version));
 
-type Entry = { model: Model; places: Places };
-
-/** The map tab of a project: how good its models are in each state, month by month. */
-export function CountryMap({ project }: { project: string }) {
-  const models = useModels(project);
-  return (
-    <Loaded query={models}>{(loaded) => <LoadPlaces project={project} models={loaded} />}</Loaded>
-  );
-}
-
-function LoadPlaces({ project, models }: { project: string; models: Model[] }) {
-  const [params, setParams] = useSearchParams();
-  const results = usePlaces(
-    project,
-    models.map((m) => m.key)
-  );
-  if (results.some((r) => r.isPending)) return <Loading />;
-
-  const entries: Entry[] = results.flatMap(({ data }, i) => {
-    const evaluations = data?.evaluations.filter((e) => e.regions.length) ?? [];
-    return data && evaluations.length
-      ? [{ model: models[i], places: { ...data, evaluations } }]
-      : [];
-  });
-  const failed = results.find((r) => r.error);
-  if (!entries.length && failed) return <Problem error={failed.error} />;
-  if (!entries.length) {
-    return (
-      <EmptyState title="No places to show yet">
-        The map shows the KPIs of a model in each state of Mexico. When you start an evaluation,
-        choose the column with the two-digit state code (01 to 32) as “State code”. The states then
-        appear here.
-      </EmptyState>
-    );
-  }
-  const entry = entries.find((e) => e.model.key === params.get('model')) ?? entries[0];
-  return (
-    <MapOfModel
-      key={entry.model.key}
-      project={project}
-      entry={entry}
-      models={entries.map((e) => ({ id: e.model.key, label: e.model.name }))}
-      onModel={(model) => setParams({ tab: 'map', model }, { replace: true })}
-    />
-  );
-}
-
-function MapOfModel(props: {
-  project: string;
-  entry: Entry;
-  models: Choice[];
-  onModel: (key: string) => void;
-}) {
+/** How good a model is in each of the 32 states, as clean shapes beside a table. */
+export default function CountryMap(props: MapProps) {
   const [css, theme] = useStyletron();
-  const [params, setParams] = useSearchParams();
-  const [isPlaying, setIsPlaying] = useState(false);
   const [hovered, setHovered] = useState<string>();
-  const { model, places } = props.entry;
-
-  // --- What is chosen: the address says it, else a sensible start -----------------------
-  const steps = useMemo(() => stepsOf(places.evaluations), [places]);
-  const versions = useMemo(() => versionsOf(places.evaluations), [places]);
-  const difference = useMemo(() => differenceOf(steps, model), [steps, model]);
-  const measures = useMemo(() => measuresOf(places, model.model_type), [places, model]);
-
-  const newest = places.evaluations[places.evaluations.length - 1];
-  const measure =
-    measures.find((m) => m.name === params.get('kpi')) ??
-    measures.find((m) => newest.checks.some((c) => c.kpi === m.name)) ??
-    measures[0];
-  const versionParam = params.get('version');
-  const shown: Shown = useMemo(() => {
-    if (versionParam === DIFFERENCE && difference) return difference;
-    const version = versions.find((v) => versionId(v) === versionParam);
-    return { kind: 'version', version: version === undefined ? versions[0] : version };
-  }, [versionParam, difference, versions]);
-
-  const lastIndex = steps.length - 1;
-  const lastWithVersion = steps.reduce(
-    (found, step, i) => (evaluationOf(step, mainVersion(shown)) ? i : found),
-    lastIndex
-  );
-  const fromAddress = steps.findIndex((s) => s.key === params.get('month'));
-  const index = fromAddress >= 0 ? fromAddress : lastWithVersion;
-  const step = steps[index];
-
-  const rows = stateRows(step, shown, measure);
-  // The first choice rests on the newest month, so that it stays put while the months play.
-  const worst =
-    worstFirst(stateRows(steps[lastWithVersion], shown, measure), measure)[0]?.code ??
-    rows.find((r) => r.status !== 'absent')?.code ??
-    STATE_CODES[0];
-  const stateParam = params.get('state') ?? '';
-  const chosen = STATE_CODES.includes(stateParam) ? stateParam : worst;
-  const row = rows.find((r) => r.code === chosen)!;
-
-  const change = useCallback(
-    (values: Record<string, string>) =>
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          Object.entries(values).forEach(([key, value]) => next.set(key, value));
-          return next;
-        },
-        { replace: true }
-      ),
-    [setParams]
-  );
-  const choose = (state: string) => change({ state });
-
-  useEffect(() => {
-    if (!isPlaying) return undefined;
-    const timer = setTimeout(() => {
-      const next = Math.min(index + 1, lastIndex);
-      if (next === lastIndex) setIsPlaying(false);
-      change({ month: steps[next].key });
-    }, PLAY_MS);
-    return () => clearTimeout(timer);
-  }, [isPlaying, index, lastIndex, steps, change]);
-
-  const handlePlay = () => {
-    if (!isPlaying && index === lastIndex) change({ month: steps[0].key });
-    setIsPlaying(!isPlaying);
-  };
-
-  // --- Colours and axes: from all months and versions, so that they never move ------------
-  const isDifference = shown.kind === 'difference';
-  const levels = useMemo(
-    () => versions.map((version): Shown => ({ kind: 'version', version })),
-    [versions]
-  );
-  const limit = limitOf(step, shown, measure);
-  const country = valueAt(step, shown, measure);
-  const { scale, axis, levelAxis } = useMemo(() => {
-    const level = allValues(steps, levels, measure);
-    const limits = steps.flatMap((s) =>
-      levels.flatMap((l) => limitOf(s, l, measure)?.threshold ?? [])
-    );
-    const levelAxis = level.length ? axisOf([...level, ...limits], measure.unit, false) : undefined;
-    if (!isDifference) {
-      const scale = level.length ? levelScale(level, measure.unit) : undefined;
-      return { scale, axis: levelAxis, levelAxis };
-    }
-    const changes = allValues(steps, [shown], measure);
-    if (!changes.length) return { scale: undefined, axis: undefined, levelAxis };
-    const reach = Math.max(...changes.map(Math.abs));
-    return {
-      scale: changeScale(changes, measure.unit, measure.better !== 'lower'),
-      axis: axisOf([-reach, reach], measure.unit, true),
-      levelAxis,
-    };
-  }, [steps, levels, measure, shown, isDifference]);
+  const { view } = props;
+  const { model, steps, index, step, shown, measure, difference, isDifference } = view;
+  const { rows, row, chosen, choose, evaluation, limit, country, hasEvents } = view;
+  const { scale, axis, levelAxis, format, valueFor, detailFor } = view;
 
   // --- Words ----------------------------------------------------------------------------
   const word = stepWord(steps);
-  const inProduction = model.versions.find((v) => v.stage === 'production')?.version;
-  const format = (value: number) =>
-    isDifference ? formatChange(value, measure.unit) : formatValue(value, measure.unit);
-  const valueFor = (r: StateRow) => {
-    if (r.value !== null) return format(r.value);
-    if (r.status === 'few') return 'Too few';
-    return evaluationOf(step, mainVersion(shown)) ? 'Under 5' : 'No data';
-  };
-  const detailFor = (r: StateRow) =>
-    [
-      r.missesLimit && limit ? missWord(limit).toLowerCase() : undefined,
-      r.events === null ? undefined : `${formatCount(r.events)} events`,
-      r.rows === null ? 'no records to show' : `${formatCount(r.rows)} records`,
-    ]
-      .filter(Boolean)
-      .join(', ');
-
   const tableNote = [
     measure.description,
     isDifference
@@ -248,14 +70,13 @@ function MapOfModel(props: {
         ]),
     { name: 'Whole country', color: COUNTRY_COLOR, isDashed: true, values: trendOf(main) },
   ];
-  const evaluation = evaluationOf(step, main);
   const title = main === null ? measure.label : `${measure.label} of ${shownName(shown)}`;
-  const otherVersions = isDifference
-    ? [shown.newer, shown.older]
-    : compared === undefined
-      ? []
-      : [compared];
-  const hasEvents = places.evaluations.some((e) => e.events !== null);
+  const otherVersions =
+    shown.kind === 'difference'
+      ? [shown.newer, shown.older]
+      : compared === undefined
+        ? []
+        : [compared];
 
   const card = {
     position: 'relative',
@@ -268,66 +89,6 @@ function MapOfModel(props: {
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: '18px' })}>
-      <div>
-        <HeadingXSmall as="h2" margin={0}>
-          {model.name}, by state
-        </HeadingXSmall>
-        <ParagraphMedium
-          marginTop="scale100"
-          marginBottom={0}
-          aria-live={isPlaying ? 'off' : 'polite'}
-        >
-          {finding(step, shown, measure)}
-        </ParagraphMedium>
-      </div>
-
-      <div
-        className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: '14px 24px' })}
-      >
-        {props.models.length > 1 && (
-          <PickOne
-            id="map-model"
-            label="Model"
-            options={props.models}
-            value={model.key}
-            onPick={props.onModel}
-          />
-        )}
-        <StepSlider
-          word={word}
-          steps={steps}
-          index={index}
-          isPlaying={isPlaying}
-          onPlay={handlePlay}
-          onMove={(next) => {
-            setIsPlaying(false);
-            change({ month: steps[next].key });
-          }}
-        />
-        <PickOne
-          id="map-kpi"
-          label="Show"
-          options={measures.map((m) => ({ id: m.name, label: m.label }))}
-          value={measure.name}
-          onPick={(kpi) => change({ kpi })}
-        />
-        {versions.length > 1 && (
-          <Switch
-            id="map-version"
-            label="Version"
-            options={[
-              ...versions.map((v) => ({
-                id: versionId(v),
-                label: `${versionName(v)}${v !== null && v === inProduction ? ', in production' : ''}`,
-              })),
-              ...(difference ? [{ id: DIFFERENCE, label: 'Difference' }] : []),
-            ]}
-            value={isDifference ? DIFFERENCE : versionId(shown.version)}
-            onPick={(version) => change({ version })}
-          />
-        )}
-      </div>
-
       <div
         className={css({
           display: 'grid',
@@ -357,9 +118,7 @@ function MapOfModel(props: {
                 rows={rows}
                 chosen={chosen}
                 hovered={hovered}
-                colorFor={(r) =>
-                  scale && r.value !== null ? colorOf(scale, r.value) : ABSENT_COLOR
-                }
+                colorFor={(r) => view.colorFor(r.value) ?? ABSENT_COLOR}
                 valueFor={valueFor}
                 detailFor={detailFor}
                 onChoose={choose}
@@ -482,7 +241,7 @@ function MapOfModel(props: {
                   : finding(step, shown, measure)}
               </p>
               {evaluation && (
-                <TextLink to={`/p/${props.project}/evaluations/${evaluation.id}`}>
+                <TextLink to={`/p/${props.project.key}/evaluations/${evaluation.id}`}>
                   Open the evaluation
                 </TextLink>
               )}
@@ -542,24 +301,6 @@ function MapOfModel(props: {
         customers.
       </p>
     </div>
-  );
-}
-
-function LegendItem({ background, label }: { background: string; label: string }) {
-  const [css] = useStyletron();
-  return (
-    <span className={css({ display: 'inline-flex', alignItems: 'center', gap: '6px' })}>
-      <span
-        className={css({
-          width: '22px',
-          height: '14px',
-          borderRadius: '3px',
-          background,
-          boxShadow: 'inset 0 0 0 1px rgba(0, 55, 70, .25)',
-        })}
-      />
-      {label}
-    </span>
   );
 }
 

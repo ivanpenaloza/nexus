@@ -16,6 +16,11 @@ for choice in "$@"; do
   esac
 done
 
+if [ ! -f portal/public/maps/streets.pmtiles ]; then
+  echo "Downloading the street map, once (about 165 MB)..."
+  scripts/maps.sh || echo "The maps will have no streets until scripts/maps.sh works."
+fi
+
 echo "Portal   http://localhost:5180"
 echo "API      http://localhost:8180/api/docs"
 echo "MLflow   http://localhost:8281 (user nexus-service, password in .env)"

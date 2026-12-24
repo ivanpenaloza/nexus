@@ -105,7 +105,7 @@ def customers(first: date, last: date, rows: int, steady_until: date) -> pd.Data
     risk = np.where(CODE[place] == WEAK_STATE, -2.4 + 0.3 * (risk + 2.4), risk)
 
     def around(centre):
-        return (centre[place] + np.clip(r.normal(0, 1, rows), -2, 2) * SPREAD[place]).round(3)
+        return (centre[place] + np.clip(r.normal(0, 1, rows), -2, 2) * SPREAD[place]).round(5)
 
     return pd.DataFrame(
         {

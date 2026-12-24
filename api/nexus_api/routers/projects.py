@@ -3,7 +3,15 @@ from sqlalchemy import func, select
 
 from nexus_api import audit
 from nexus_api.deps import Caller, Db, Owned, Viewable, fail
-from nexus_api.models import Account, AuditRecord, Evaluation, Model, Project, ProjectMember
+from nexus_api.models import (
+    Account,
+    AuditRecord,
+    Evaluation,
+    Model,
+    Project,
+    ProjectMember,
+    ProjectTool,
+)
 from nexus_api.schemas import (
     ActivityOut,
     MemberIn,
@@ -53,6 +61,14 @@ def create_project(body: ProjectIn, db: Db, caller: Caller):
     project.members.append(ProjectMember(account_id=caller.id, role="owner"))
     db.add(project)
     db.flush()
+    db.add(
+        ProjectTool(
+            project_id=project.id,
+            kind="country_map",
+            name="Country map",
+            created_by=caller.user_name,
+        )
+    )
     audit.record(db, caller.user_name, "project.created", project=project, target=project.key)
     db.commit()
     return _out(db, project, "owner")

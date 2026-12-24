@@ -8,7 +8,7 @@ from typing import Any
 import pandas as pd
 
 from nexus_kpi.kpis._classes import per_class
-from nexus_kpi.regions import average_score, by_region, events
+from nexus_kpi.regions import average_outcome, average_score, by_region, events
 from nexus_kpi.registry import (
     MODEL_TYPES,
     Columns,
@@ -55,6 +55,35 @@ def evaluate(
         A report as plain data: KPIs, segments, KPIs per class and per state, charts
         and check results.
     """
+    data = prepare(frame, model_type, columns, options)
+
+    kpis = _kpis(data, model_type)
+    values = {item["name"]: item["value"] for item in kpis}
+    return {
+        "model_type": model_type,
+        "rows": int(len(data.frame)),
+        "rows_dropped": int(len(frame) - len(data.frame)),
+        "columns": dict(data.columns),
+        "options": dict(data.options),
+        "kpis": kpis,
+        "segments": _segments(data, model_type, segments or [], min_segment_rows),
+        "events": events(data, model_type),
+        "average_score": average_score(data, model_type),
+        "average_outcome": average_outcome(data, model_type),
+        "regions": by_region(data, model_type, lambda part: values_of(part, model_type)),
+        "classes": _classes(data) if model_type == "multiclass" else [],
+        "charts": _charts(data, model_type),
+        "checks": _checks(values, checks or []),
+    }
+
+
+def prepare(
+    frame: pd.DataFrame,
+    model_type: str,
+    columns: Columns,
+    options: Mapping[str, Any] | None = None,
+) -> Scored:
+    """The records that can be measured, after checking that the columns make sense."""
     discover()
     if model_type not in MODEL_TYPES:
         raise ValueError(f"unknown model type '{model_type}'; known: {sorted(MODEL_TYPES)}")
@@ -77,24 +106,7 @@ def evaluate(
     data = Scored(clean, columns, dict(options or {}))
     if spec.check:
         spec.check(data)
-
-    kpis = _kpis(data, model_type)
-    values = {item["name"]: item["value"] for item in kpis}
-    return {
-        "model_type": model_type,
-        "rows": int(len(clean)),
-        "rows_dropped": int(len(frame) - len(clean)),
-        "columns": dict(columns),
-        "options": dict(data.options),
-        "kpis": kpis,
-        "segments": _segments(data, model_type, segments or [], min_segment_rows),
-        "events": events(data, model_type),
-        "average_score": average_score(data, model_type),
-        "regions": by_region(data, model_type, lambda part: _values(part, model_type)),
-        "classes": _classes(data) if model_type == "multiclass" else [],
-        "charts": _charts(data, model_type),
-        "checks": _checks(values, checks or []),
-    }
+    return data
 
 
 def _mapped(needs: tuple[str, ...], data: Scored) -> bool:
@@ -119,7 +131,8 @@ def _kpis(data: Scored, model_type: str) -> list[dict[str, Any]]:
     return results
 
 
-def _values(data: Scored, model_type: str) -> dict[str, float | None]:
+def values_of(data: Scored, model_type: str) -> dict[str, float | None]:
+    """Every KPI of the model type by name."""
     return {item["name"]: item["value"] for item in _kpis(data, model_type)}
 
 
@@ -149,7 +162,7 @@ def _segments(
                     "column": column,
                     "value": str(value),
                     "rows": int(len(part.frame)),
-                    "kpis": _values(part, model_type),
+                    "kpis": values_of(part, model_type),
                 }
             )
     return results

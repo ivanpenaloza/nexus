@@ -26,7 +26,7 @@ import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
 import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 import { Trail } from '../shell/trail';
-import { CountryMap } from '../tools/country-map/country-map';
+import { MapsTab } from '../tools/maps/maps-tab';
 import { evaluationColumns } from './evaluation-columns';
 import { useProjectKey } from './use-project-key';
 
@@ -82,10 +82,10 @@ export function ProjectPage() {
               </Tab>
               <Tab
                 key="map"
-                title="Map"
+                title="Maps"
                 overrides={{ TabPanel: { style: { paddingLeft: 0, paddingRight: 0 } } }}
               >
-                <CountryMap project={loaded.key} />
+                <MapsTab project={loaded} />
               </Tab>
               <Tab key="people" title="People">
                 <PeopleTab project={loaded} />
@@ -388,13 +388,18 @@ const ACTIONS: Record<string, string> = {
   'evaluation.started': 'Started evaluation',
   'evaluation.succeeded': 'Evaluation finished:',
   'evaluation.failed': 'Evaluation failed:',
+  'tool.added': 'Added the map',
+  'tool.changed': 'Changed the map',
+  'tool.removed': 'Removed the map',
+  'records.opened': 'Opened single records of',
 };
 
 function describeDetail(line: Activity): string {
-  const { before, after, role, rows } = line.detail;
+  const { before, after, role, rows, areas } = line.detail;
   if (before && after) return `${String(before)} → ${String(after)}`;
   if (role) return `to ${String(role)}`;
   if (rows) return `${Number(rows).toLocaleString('en-US')} rows`;
+  if (areas) return `(areas: ${String(areas)})`;
   return '';
 }
 

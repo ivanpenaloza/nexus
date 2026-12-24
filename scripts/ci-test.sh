@@ -42,12 +42,14 @@ terraform_stacks() {
 }
 
 local_files() {
+  "$VENV/bin/ruff" check --config "$ROOT/api/pyproject.toml" "$ROOT/scripts"
+  "$VENV/bin/ruff" format --check --config "$ROOT/api/pyproject.toml" "$ROOT/scripts"
   if command -v docker >/dev/null; then
     NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
       docker compose -f "$ROOT/docker-compose.yml" config --quiet
   fi
   local script
-  for script in dev seed secrets; do bash -n "$ROOT/scripts/$script.sh"; done
+  for script in dev maps seed secrets; do bash -n "$ROOT/scripts/$script.sh"; done
   sh -n "$ROOT/scripts/db-setup.sh"
   sh -n "$ROOT/deploy/mlflow/start.sh"
 }

@@ -174,6 +174,22 @@ class Evaluation(Base):
     upload: Mapped[Upload] = relationship()
 
 
+class ProjectTool(Base):
+    """A map, or another view, that the members of a project added to it."""
+
+    __tablename__ = "project_tools"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(80))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class SeedProject(Base):
     """What the seed created, so it can tell its own work from people's (see seed/)."""
 

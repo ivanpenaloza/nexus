@@ -1,17 +1,24 @@
+import { lazy, Suspense } from 'react';
 import { HeadingXSmall, ParagraphSmall } from 'baseui/typography';
 
-import { Panel } from '../components/layout';
+import { Loading, Panel } from '../components/layout';
 import { HeatmapChart } from './heatmap-chart';
-import { MapChart } from './map-chart';
 import { TableChart } from './table-chart';
 import { XyChart } from './xy-chart';
 
 import type { Chart } from '../api/types';
 
+// The street map brings a large library, so it loads only for reports with a map.
+const MapChart = lazy(() => import('./map-chart'));
+
 function Body({ chart }: { chart: Chart }) {
   switch (chart.type) {
     case 'map':
-      return <MapChart chart={chart} />;
+      return (
+        <Suspense fallback={<Loading />}>
+          <MapChart chart={chart} />
+        </Suspense>
+      );
     case 'heatmap':
       return <HeatmapChart chart={chart} />;
     case 'table':

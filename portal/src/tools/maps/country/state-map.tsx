@@ -1,11 +1,11 @@
 import { useRef } from 'react';
 import { useStyletron } from 'baseui';
 
-import { ABSENT_COLOR, CHOSEN_COLOR, HATCH_ID, Mark } from './marks';
+import { ABSENT_COLOR, CHOSEN_COLOR, HATCH_ID, Mark } from '../marks';
 import shapes from './state-shapes.json';
 
 import type { KeyboardEvent } from 'react';
-import type { StateRow } from './places';
+import type { StateRow } from '../places';
 
 const WIDTH = 1000;
 const { height: HEIGHT, inset: INSET } = shapes;

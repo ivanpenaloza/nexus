@@ -12,7 +12,7 @@ import type {
   Unit,
 } from '../../api/types';
 
-const AVERAGE_SCORE = 'average_score';
+export const AVERAGE_SCORE = 'average_score';
 
 /** What the map can show: a KPI, or the average score, which is neither good nor bad. */
 export type Measure = {
@@ -150,7 +150,7 @@ export const mainVersion = (shown: Shown): Version =>
 
 // --- Values ---------------------------------------------------------------------------
 
-function read(place: PlaceValues | undefined, measure: Measure): number | null {
+export function readValue(place: PlaceValues | null | undefined, measure: Measure): number | null {
   if (!place) return null;
   if (measure.name === AVERAGE_SCORE) return place.average_score;
   return place.kpis[measure.name] ?? null;
@@ -167,7 +167,7 @@ export function valueAt(step: Step, shown: Shown, measure: Measure, code?: strin
     return newer === null || older === null ? null : newer - older;
   }
   const evaluation = evaluationOf(step, shown.version);
-  return read(code ? regionOf(evaluation, code) : evaluation, measure);
+  return readValue(code ? regionOf(evaluation, code) : evaluation, measure);
 }
 
 /** Every value of a measure, of all states and months; the colours and axes rest on them. */
@@ -187,7 +187,7 @@ export function limitOf(step: Step, shown: Shown, measure: Measure): Limit | und
 
 const isFloor = (limit: Limit) => limit.operator.startsWith('>');
 
-function misses(value: number, { operator, threshold }: Limit): boolean {
+export function misses(value: number, { operator, threshold }: Limit): boolean {
   if (operator === '>=') return value < threshold;
   if (operator === '>') return value <= threshold;
   if (operator === '<=') return value > threshold;
