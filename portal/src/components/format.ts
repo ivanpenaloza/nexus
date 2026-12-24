@@ -23,6 +23,25 @@ export function formatDate(iso: string): string {
   });
 }
 
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+
+/** The parts of a plain day such as 2026-09-30, read without a time zone. */
+export function dayParts(iso: string): { day: number; month: string; year: string } {
+  const [year, month, day] = iso.split('-');
+  return { day: Number(day), month: MONTHS[Number(month) - 1], year };
+}
+
+/** The days a file of records covers, as "1 to 30 Sep 2026". */
+export function formatPeriod(from: string, to: string): string {
+  const start = dayParts(from);
+  const end = dayParts(to);
+  const last = `${end.day} ${end.month} ${end.year}`;
+  if (from === to) return last;
+  if (start.year !== end.year) return `${start.day} ${start.month} ${start.year} to ${last}`;
+  if (start.month !== end.month) return `${start.day} ${start.month} to ${last}`;
+  return `${start.day} to ${last}`;
+}
+
 /** Turns a display name into an identifier: lower case, digits and hyphens. */
 export function toKey(name: string): string {
   return name

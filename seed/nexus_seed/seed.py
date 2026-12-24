@@ -1,0 +1,279 @@
+"""Writes the sample project through the API itself, signed in as invented people."""
+
+import shutil
+from datetime import UTC, date, datetime, timedelta
+
+from fastapi.testclient import TestClient
+from nexus_api import clock, installation, security, storage
+from nexus_api.config import get_settings
+from nexus_api.main import app
+from nexus_api.models import (
+    Account,
+    AuditRecord,
+    Evaluation,
+    Model,
+    ModelVersion,
+    Project,
+    ProjectMember,
+    SeedProject,
+    Upload,
+)
+from nexus_api.routers.accounts import SAMPLE_SUFFIX
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from nexus_seed.customers import TARGET
+from nexus_seed.story import CHECKS, CUT, MODEL, PLANS, PROJECT, Story, at
+
+OWNER, TRAINER, EVALUATOR, VIEWER = (
+    name + SAMPLE_SUFFIX for name in ("lucia", "diego", "marta", "raul")
+)
+PEOPLE = {OWNER: "owner", TRAINER: "editor", EVALUATOR: "editor", VIEWER: "viewer"}
+
+
+class Refused(Exception):
+    """The seed must not go on; the text says why."""
+
+
+def confirm_place(db: Session, profile: str) -> None:
+    """Sample data only goes where it was announced, and never to production."""
+    environment = get_settings().environment
+    if profile not in ("local", "dev"):
+        raise Refused(f"There is no sample data for '{profile}'.")
+    if environment != profile:
+        raise Refused(f"You asked for '{profile}', but this Nexus is '{environment}'.")
+    installation.confirm(db)
+
+
+class Person:
+    """An invented person calling the API as anyone else would."""
+
+    def __init__(self, client: TestClient, user: str, password: str) -> None:
+        self.client = client
+        answer = client.post("/api/accounts/log-in", json={"user": user, "password": password})
+        answer.raise_for_status()
+        self.headers = {"Authorization": f"Bearer {answer.json()['token']}"}
+
+    def call(self, method: str, path: str, **content) -> dict:
+        answer = self.client.request(method, f"/api{path}", headers=self.headers, **content)
+        if answer.is_error:
+            raise RuntimeError(f"{method} {path}: {answer.status_code} {answer.text}")
+        return answer.json()
+
+
+def add_people(db: Session, password: str) -> None:
+    """The invented people; their password follows the one in the settings."""
+    for user in PEOPLE:
+        account = db.scalar(select(Account).where(Account.user_key == user))
+        if account is None:
+            account = Account(user_key=user, user_name=user, password_hash="", is_sample=True)
+            db.add(account)
+        elif not account.is_sample:
+            raise Refused(f"'{user}' is the account of a real person.")
+        if not security.verify_password(password, account.password_hash):
+            account.password_hash = security.hash_password(
+                password, get_settings().password_iterations
+            )
+    db.commit()
+
+
+def find(db: Session) -> tuple[Project | None, SeedProject | None]:
+    project = db.scalar(select(Project).where(Project.key == PROJECT))
+    seeded = db.get(SeedProject, project.id) if project else None
+    if project and seeded is None:
+        raise Refused(f"A person created a project called '{PROJECT}'. It was not touched.")
+    return project, seeded
+
+
+def last_line(db: Session, project: Project) -> int:
+    lines = select(func.max(AuditRecord.id)).where(AuditRecord.project_id == project.id)
+    return db.scalar(lines) or 0
+
+
+def used_by_people(db: Session, project: Project, seeded: SeedProject) -> bool:
+    finished = seeded.last_audit_id is not None
+    return finished and last_line(db, project) > seeded.last_audit_id
+
+
+def remove(db: Session) -> bool:
+    """Delete the sample project, unless a person has changed something in it."""
+    project, seeded = find(db)
+    if project is None:
+        return False
+    if used_by_people(db, project, seeded):
+        raise Refused("Someone has worked in the sample project, so it was not removed.")
+    models = select(Model.id).where(Model.project_id == project.id)
+    for table, condition in (
+        (AuditRecord, AuditRecord.project_id == project.id),
+        (Evaluation, Evaluation.project_id == project.id),
+        (Upload, Upload.project_id == project.id),
+        (ModelVersion, ModelVersion.model_id.in_(models)),
+        (Model, Model.project_id == project.id),
+        (ProjectMember, ProjectMember.project_id == project.id),
+        (SeedProject, SeedProject.project_id == project.id),
+        (Project, Project.id == project.id),
+    ):
+        db.execute(delete(table).where(condition).execution_options(synchronize_session=False))
+    db.commit()
+    db.expire_all()
+    shutil.rmtree(storage.folder() / PROJECT, ignore_errors=True)
+    return True
+
+
+def create(db: Session, password: str, as_of: date, say=print) -> None:
+    """The whole project, each step on the day it would have happened."""
+    client = TestClient(app)
+    owner, trainer, evaluator = (
+        Person(client, user, password) for user in (OWNER, TRAINER, EVALUATOR)
+    )
+    story = Story(as_of)
+    started = story.trained_at(PLANS[0]) - timedelta(days=7)
+
+    with clock.pretend(started):
+        owner.call(
+            "POST",
+            "/projects",
+            json={
+                "key": PROJECT,
+                "name": "Credit card default",
+                "description": "Who will miss their card payments in the next 90 days? "
+                "The customers are invented; the models are really trained with XGBoost.",
+            },
+        )
+        project = db.scalar(select(Project).where(Project.key == PROJECT))
+        project.is_sample = True
+        db.add(SeedProject(project_id=project.id, as_of=as_of))
+        db.commit()
+        for user, role in PEOPLE.items():
+            if user != OWNER:
+                body = {"user": user, "role": role}
+                owner.call("PUT", f"/projects/{PROJECT}/members", json=body)
+
+    # Everything that happens, in order of time.
+    steps = [(story.trained_at(plan), _add_version, plan) for plan in PLANS]
+    steps.append((story.trained_at(PLANS[0]) + timedelta(days=4), _to_production, PLANS[0]))
+    for back, month in story.months():
+        steps.append((at(month.known_on, 17), _evaluate, (back, month)))
+        for plan in PLANS:
+            if plan.production_after == back:
+                steps.append((at(month.known_on, 20), _to_production, plan))
+    now = datetime.now(UTC)
+    for when, step, what in sorted(steps, key=lambda s: s[0]):
+        with clock.pretend(min(when, now)):
+            say(f"  {when:%d %b %Y}  {step(db, story, owner, trainer, evaluator, what)}")
+
+
+def _add_version(db, story, _owner, trainer, _evaluator, plan) -> str:
+    notes = story.notes(plan)
+    models = f"/projects/{PROJECT}/models"
+    if plan.version == 1:
+        body = {
+            "key": MODEL,
+            "name": "Card default",
+            "model_type": "binary",
+            "description": "Probability that a customer misses three payments in a row.",
+        }
+        trainer.call("POST", models, json=body)
+        first = db.scalar(
+            select(ModelVersion).join(Model).join(Project).where(Project.key == PROJECT)
+        )
+        first.notes = notes  # the API creates version 1 with the model, without notes
+        db.commit()
+    else:
+        trainer.call("POST", f"{models}/{MODEL}/versions", json={"notes": notes})
+    return f"version {plan.version}: {notes}"
+
+
+def _to_production(_db, _story, owner, _trainer, _evaluator, plan) -> str:
+    path = f"/projects/{PROJECT}/models/{MODEL}/versions/{plan.version}/stage"
+    owner.call("PUT", path, json={"stage": "production"})
+    return f"version {plan.version} goes to production"
+
+
+def _evaluate(_db, story, _owner, _trainer, evaluator, what) -> str:
+    back, month = what
+    content = story.scored(back, month).to_csv(index=False).encode()
+    name = f"card-default-{month.first:%Y-%m}.csv"
+    upload = evaluator.call(
+        "POST", f"/projects/{PROJECT}/uploads", files={"file": (name, content, "text/csv")}
+    )
+    said = []
+    for plan in story.evaluated(back):
+        result = evaluator.call(
+            "POST",
+            f"/projects/{PROJECT}/evaluations",
+            json={
+                "name": str(month),
+                "model": MODEL,
+                "version": plan.version,
+                "upload_id": upload["id"],
+                "columns": {
+                    "prediction": f"score_v{plan.version}",
+                    "target": TARGET,
+                    "id": "account_id",
+                    "region": "state_code",
+                    "latitude": "latitude",
+                    "longitude": "longitude",
+                },
+                "options": {"threshold": CUT},
+                "segments": ["state", "card"],
+                "checks": CHECKS,
+                "data_from": month.first.isoformat(),
+                "data_to": month.last.isoformat(),
+            },
+        )
+        if result["status"] != "succeeded":
+            raise RuntimeError(f"{month}, version {plan.version}: {result['error']}")
+        said.append(f"version {plan.version}")
+    return f"{month} evaluated with " + " and ".join(said)
+
+
+def add_owners(db: Session, users: list[str] | None, password: str) -> list[str]:
+    """Make people owners of the sample project; ``None`` means everyone with an account."""
+    project, seeded = find(db)
+    untouched = not used_by_people(db, project, seeded)
+    accounts = db.scalars(select(Account).where(Account.is_sample.is_(False))).all()
+    if users is not None:
+        wanted = {user.lower() for user in users}
+        accounts = [a for a in accounts if a.user_key in wanted]
+        unknown = wanted - {a.user_key for a in accounts}
+        if unknown:
+            raise Refused("There is no account called " + ", ".join(sorted(unknown)) + ".")
+    new = [a.user_name for a in accounts if db.get(ProjectMember, (project.id, a.id)) is None]
+    if new:
+        owner = Person(TestClient(app), OWNER, password)
+        for user in new:
+            body = {"user": user, "role": "owner"}
+            owner.call("PUT", f"/projects/{PROJECT}/members", json=body)
+    if untouched:
+        seeded.last_audit_id = last_line(db, project)
+        db.commit()
+    return new
+
+
+def seed(
+    db: Session,
+    *,
+    password: str,
+    users: list[str] | None = None,
+    as_of: date | None = None,
+    say=print,
+) -> date:
+    """Create what is missing and return the day the story ends.
+
+    Call ``confirm_place`` first.
+    """
+    add_people(db, password)
+    _, seeded = find(db)
+    if seeded and seeded.last_audit_id is None:  # the last seed was cut short
+        remove(db)
+        seeded = None
+    if seeded is None:
+        say("Creating the project 'Credit card default':")
+        create(db, password, as_of or datetime.now(UTC).date(), say)
+    else:
+        say("The project 'Credit card default' is already there.")
+    new = add_owners(db, users, password)
+    if new:
+        say("Added to the project: " + ", ".join(new))
+    return find(db)[1].as_of

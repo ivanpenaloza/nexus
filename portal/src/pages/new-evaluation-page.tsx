@@ -21,6 +21,7 @@ const ROLE_LABELS: Record<string, string> = {
   color: 'Colour the map by',
   hover: 'Details shown on click',
   id: 'Record identifier',
+  region: 'State code',
 };
 const sentence = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
 const OPERATORS: Option[] = [
@@ -35,6 +36,7 @@ function guess(role: string, upload: Upload): string | undefined {
     target: ['target', 'label', 'actual', 'observed', 'default', 'outcome'],
     latitude: ['latitude', 'lat'],
     longitude: ['longitude', 'lng', 'lon', 'long'],
+    region: ['state_code', 'region_code', 'cve_ent'],
     id: ['id'],
   };
   const names = upload.columns.map((c) => c.name);
@@ -89,6 +91,8 @@ function Steps(props: { project: string; models: Model[]; catalog: ModelType[] }
   const [name, setName] = useState('');
   const [mapping, setMapping] = useState<Record<string, string | string[]>>({});
   const [segments, setSegments] = useState<string[]>([]);
+  const [dataFrom, setDataFrom] = useState('');
+  const [dataTo, setDataTo] = useState('');
   const [threshold, setThreshold] = useState('0.5');
   const [checks, setChecks] = useState<{ kpi: string; operator: string; threshold: string }[]>([]);
 
@@ -127,7 +131,10 @@ function Steps(props: { project: string; models: Model[]; catalog: ModelType[] }
 
   const missing = type ? Object.keys(type.roles).filter((role) => !mapping[role]) : [];
   const hasMap = Boolean(mapping.latitude && mapping.longitude);
-  const canStart = Boolean(model && file && name.trim() && missing.length === 0);
+  const areDatesReversed = Boolean(dataFrom && dataTo && dataFrom > dataTo);
+  const canStart = Boolean(
+    model && file && name.trim() && missing.length === 0 && !areDatesReversed
+  );
 
   const handleStart = () => {
     if (!model || !file) return;
@@ -148,6 +155,8 @@ function Steps(props: { project: string; models: Model[]; catalog: ModelType[] }
         options: model.model_type === 'binary' ? { threshold: Number(threshold) || 0.5 } : {},
         segments,
         checks: parsedChecks,
+        data_from: dataFrom || null,
+        data_to: dataTo || null,
       },
       { onSuccess: (created) => navigate(`/p/${project}/evaluations/${created.id}`) }
     );
@@ -281,8 +290,12 @@ function Steps(props: { project: string; models: Model[]; catalog: ModelType[] }
               </div>
               <ParagraphSmall color="contentSecondary" margin={0}>
                 {hasMap
-                  ? 'The report will include a map.'
-                  : 'Choose a latitude and a longitude column to get a map.'}
+                  ? 'The report will include a map of the records.'
+                  : 'Choose a latitude and a longitude column to get a map of the records.'}
+                {'region' in type.optional_roles &&
+                  (mapping.region
+                    ? ' The project map will show this evaluation by state.'
+                    : ' Choose the state code column to see this evaluation on the project map.')}
               </ParagraphSmall>
             </Panel>
           </Section>
@@ -297,6 +310,33 @@ function Steps(props: { project: string; models: Model[]; catalog: ModelType[] }
                       value={name}
                       onChange={(event) => setName(event.currentTarget.value)}
                       placeholder="e.g. March 2027 portfolio"
+                    />
+                  </FormControl>
+                </div>
+                <div>
+                  <FormControl
+                    label="Records from (optional)"
+                    caption="The first day of the records. The map by state puts evaluations in order by it."
+                  >
+                    <Input
+                      id="evaluation-data-from"
+                      type="date"
+                      value={dataFrom}
+                      onChange={(event) => setDataFrom(event.currentTarget.value)}
+                    />
+                  </FormControl>
+                </div>
+                <div>
+                  <FormControl
+                    label="Records to (optional)"
+                    caption="The last day of the records."
+                    error={areDatesReversed ? 'This day is before the first day.' : undefined}
+                  >
+                    <Input
+                      id="evaluation-data-to"
+                      type="date"
+                      value={dataTo}
+                      onChange={(event) => setDataTo(event.currentTarget.value)}
                     />
                   </FormControl>
                 </div>

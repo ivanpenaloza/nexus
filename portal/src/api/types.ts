@@ -85,6 +85,9 @@ export type NewEvaluation = {
   options: Record<string, number>;
   segments: string[];
   checks: Check[];
+  /** First and last day of the records, as 2026-09-30. */
+  data_from: string | null;
+  data_to: string | null;
 };
 
 export type Evaluation = {
@@ -187,8 +190,34 @@ export type EvaluationDetail = Evaluation & {
   columns: Record<string, string | string[]>;
   options: Record<string, number>;
   segments: string[];
+  data_from: string | null;
+  data_to: string | null;
   report: Report | null;
 };
+
+/** KPIs of a state or of the whole country. */
+export type PlaceValues = {
+  rows: number;
+  /** Cases of the rarer outcome; only a binary model has them. */
+  events: number | null;
+  average_score: number | null;
+  kpis: Record<string, number | null>;
+};
+
+/** `code` is the two-digit INEGI code of the state; `few` means too few cases for KPIs. */
+export type Region = PlaceValues & { code: string; few: boolean };
+
+export type PlacesEvaluation = PlaceValues & {
+  id: number;
+  name: string;
+  version: number | null;
+  data_from: string | null;
+  data_to: string | null;
+  checks: ReportCheck[];
+  regions: Region[];
+};
+
+export type Places = { kpis: Omit<KpiInfo, 'needs'>[]; evaluations: PlacesEvaluation[] };
 
 export type Activity = {
   id: number;

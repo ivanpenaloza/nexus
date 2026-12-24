@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 import { useEvaluation, useProject } from '../api/hooks';
 import { ReportChart } from '../charts/report-chart';
 import { DataTable } from '../components/data-table';
-import { formatCount, formatDate, formatKpi } from '../components/format';
+import { formatCount, formatDate, formatKpi, formatPeriod } from '../components/format';
 import { Loaded, Loading, PageHeader, Panel, Section } from '../components/layout';
 import { StatusTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
@@ -45,7 +45,7 @@ export function EvaluationPage() {
                     {loaded.model_name}
                   </TextLink>
                   {loaded.version ? ` v${loaded.version}` : ''} on {loaded.filename}, started by{' '}
-                  {loaded.created_by} on {formatDate(loaded.created_at)}.
+                  {loaded.created_by} on {formatDate(loaded.created_at)}.{recordsPeriod(loaded)}
                 </>
               }
               actions={<StatusTag status={loaded.status} />}
@@ -56,6 +56,12 @@ export function EvaluationPage() {
       </Loaded>
     </>
   );
+}
+
+function recordsPeriod({ data_from: from, data_to: to }: EvaluationDetail): string {
+  if (from && to) return ` Records from ${formatPeriod(from, to)}.`;
+  if (from) return ` Records from ${formatPeriod(from, from)}.`;
+  return to ? ` Records up to ${formatPeriod(to, to)}.` : '';
 }
 
 function Outcome({ evaluation }: { evaluation: EvaluationDetail }) {

@@ -12,6 +12,8 @@ from nexus_api.schemas import Credentials, SessionOut, WhoAmI
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
+SAMPLE_SUFFIX = ".demo"  # the people of the sample projects; only the seed creates them
+
 
 def _open_session(db, account: Account) -> SessionOut:
     token = security.new_token()
@@ -34,6 +36,8 @@ def sign_up(body: Credentials, db: Db):
             "invalid-user",
             "Use 3 to 64 letters, digits, dots, hyphens or underscores for the user.",
         )
+    if user.lower().endswith(SAMPLE_SUFFIX):
+        raise fail(422, "invalid-user", f"Names ending in {SAMPLE_SUFFIX} are for sample people.")
     if not security.MIN_PASSWORD_LENGTH <= len(body.password) <= security.MAX_PASSWORD_LENGTH:
         raise fail(422, "invalid-password", "Use a password of at least 8 characters.")
     if db.scalar(select(Account).where(Account.user_key == user.lower())):

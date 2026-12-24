@@ -9,6 +9,7 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `portal/` | The web screens (React, TypeScript, Vite) |
 | `api/` | The API (Python, FastAPI, Postgres): accounts, projects, models, evaluations, activity log |
 | `kpi/` | The KPI engine: one file per KPI, chart or model type |
+| `seed/` | The sample project: invented customers, models trained with XGBoost |
 | `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
 | `infra/terraform/` | Everything in AWS |
 | `design/access-catalog/` | The 35 landing and log-in designs the team can choose from |
@@ -38,6 +39,22 @@ The first start writes random passwords for the tools to `.env`, which git ignor
 To work inside a ready-made environment with Python, Node, Terraform and the AWS CLI, open the folder in VS Code and choose "Reopen in Container".
 
 The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev` or `production`. The database remembers the first answer for ever, and refuses sample data in production.
+
+## See it with sample data
+
+```bash
+scripts/seed.sh
+```
+
+In about ten seconds this creates the project "Credit card default" and adds every account of this computer to it as owner. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow. Run it after you create your account; running it again only adds what is missing.
+
+| Option | What it does |
+|---|---|
+| `--refresh` | Creates the project again, with months up to today |
+| `--remove` | Takes it away |
+| `--for USER` | Adds only that account |
+
+A sample project in which a person changed something is never replaced or removed. The sample people `lucia.demo` (owner), `diego.demo` and `marta.demo` (editors) and `raul.demo` (viewer) can also sign in; their password is `NEXUS_SEED_PASSWORD` in `.env`. Only installations marked `local` or `dev` accept sample data. `scripts/dev.sh --seed` starts Nexus and does this in one step.
 
 ## First steps in the portal
 

@@ -9,7 +9,7 @@ from nexus_api.config import get_settings
 from nexus_api.deps import Caller, Db, Editable, Viewable, fail
 from nexus_api.models import Evaluation, Project, ProjectMember, Upload
 from nexus_api.routers.registry import find_model
-from nexus_api.schemas import EvaluationDetail, EvaluationIn, EvaluationOut, UploadOut
+from nexus_api.schemas import EvaluationDetail, EvaluationIn, EvaluationOut, PlacesOut, UploadOut
 
 router = APIRouter(prefix="/projects/{project_key}", tags=["evaluations"])
 
@@ -82,6 +82,8 @@ def _out(evaluation: Evaluation, schema=EvaluationOut):
             "columns": evaluation.columns,
             "options": evaluation.options,
             "segments": evaluation.segments,
+            "data_from": evaluation.data_from,
+            "data_to": evaluation.data_to,
             "report": evaluation.report,
         }
     return schema(**base)
@@ -121,6 +123,8 @@ def start_evaluation(
         options=body.options,
         segments=body.segments,
         checks=[check.model_dump() for check in body.checks],
+        data_from=body.data_from,
+        data_to=body.data_to,
         created_by=caller.user_name,
     )
     db.add(evaluation)
@@ -181,3 +185,47 @@ def get_evaluation(evaluation_id: int, project: Viewable, db: Db, caller: Caller
     if role == "viewer" and detail.report:
         detail.report = _without_records(detail.report)
     return detail
+
+
+@router.get("/models/{model_key}/places", response_model=PlacesOut)
+def model_by_place(model_key: str, project: Viewable, db: Db):
+    """The KPIs of a model in each state, for every evaluation that has them.
+
+    When the same version was evaluated twice on the same days, only the last one counts.
+    """
+    model = find_model(db, project, model_key)
+    found = db.scalars(
+        select(Evaluation)
+        .where(Evaluation.model_id == model.id, Evaluation.status == "succeeded")
+        .order_by(Evaluation.id)
+    )
+    latest = {}
+    for e in found:
+        if e.report.get("regions"):
+            same_days = (e.data_from, e.data_to) if e.data_from or e.data_to else e.id
+            latest[e.model_version_id, same_days] = e
+    chosen = sorted(
+        latest.values(),
+        key=lambda e: (
+            e.data_from or e.data_to or e.created_at.date(),
+            e.model_version.version if e.model_version else 0,
+        ),
+    )
+    return {
+        "kpis": chosen[-1].report["kpis"] if chosen else [],
+        "evaluations": [
+            {
+                "id": e.id,
+                "name": e.name,
+                "version": e.model_version.version if e.model_version else None,
+                "data_from": e.data_from,
+                "data_to": e.data_to,
+                "kpis": {k["name"]: k["value"] for k in e.report["kpis"]},
+                **{
+                    key: e.report[key]
+                    for key in ("rows", "events", "average_score", "checks", "regions")
+                },
+            }
+            for e in chosen
+        ],
+    }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from 'baseui/button';
 import { FormControl } from 'baseui/form-control';
 import { Input } from 'baseui/input';
@@ -26,13 +26,14 @@ import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
 import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 import { Trail } from '../shell/trail';
+import { CountryMap } from '../tools/country-map/country-map';
 import { evaluationColumns } from './evaluation-columns';
 import { useProjectKey } from './use-project-key';
 
 import type { Activity, Member, Model, Project, Role } from '../api/types';
 import type { Column } from '../components/data-table';
 
-const TABS = ['models', 'evaluations', 'people', 'activity'] as const;
+const TABS = ['models', 'evaluations', 'map', 'people', 'activity'] as const;
 const ROLE_OPTIONS: { id: Role; label: string }[] = [
   { id: 'viewer', label: 'Viewer: can see everything except single records' },
   { id: 'editor', label: 'Editor: can register models and run evaluations' },
@@ -40,7 +41,18 @@ const ROLE_OPTIONS: { id: Role; label: string }[] = [
 ];
 const ROLE_LABELS: Record<Role, string> = { viewer: 'Viewer', editor: 'Editor', owner: 'Owner' };
 
+/** Draws again when a font arrives: the line under the tabs is placed by their width. */
+function useRedrawWhenFontsLoad() {
+  const [, setLoads] = useState(0);
+  useEffect(() => {
+    const redraw = () => setLoads((n) => n + 1);
+    document.fonts?.addEventListener('loadingdone', redraw);
+    return () => document.fonts?.removeEventListener('loadingdone', redraw);
+  }, []);
+}
+
 export function ProjectPage() {
+  useRedrawWhenFontsLoad();
   const key = useProjectKey();
   const project = useProject(key);
   const [params, setParams] = useSearchParams();
@@ -67,6 +79,13 @@ export function ProjectPage() {
               </Tab>
               <Tab key="evaluations" title={`Evaluations (${loaded.evaluations})`}>
                 <EvaluationsTab project={loaded} />
+              </Tab>
+              <Tab
+                key="map"
+                title="Map"
+                overrides={{ TabPanel: { style: { paddingLeft: 0, paddingRight: 0 } } }}
+              >
+                <CountryMap project={loaded.key} />
               </Tab>
               <Tab key="people" title="People">
                 <PeopleTab project={loaded} />

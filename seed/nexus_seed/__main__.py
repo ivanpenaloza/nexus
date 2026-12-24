@@ -1,0 +1,59 @@
+import argparse
+import os
+import sys
+
+from nexus_api.db import new_session
+
+from nexus_seed import seed, tracking
+from nexus_seed.story import Story
+
+
+def main() -> int:
+    ask = argparse.ArgumentParser(prog="seed.sh", description="Sample projects for local and dev.")
+    ask.add_argument("--profile", required=True, choices=["local", "dev"], help=argparse.SUPPRESS)
+    ask.add_argument(
+        "--for",
+        dest="users",
+        action="append",
+        metavar="USER",
+        help="add only this account to the project (locally, everyone is added)",
+    )
+    ask.add_argument("--refresh", action="store_true", help="create it again, up to today")
+    ask.add_argument("--remove", action="store_true", help="take the sample project away")
+    choices = ask.parse_args()
+    password = os.environ.get("NEXUS_SEED_PASSWORD", "")
+    if len(password) < 16:
+        print("NEXUS_SEED_PASSWORD is missing: start the seed with scripts/seed.sh.")
+        return 1
+    users = choices.users if choices.users or choices.profile == "local" else []
+
+    with new_session() as db:
+        try:
+            seed.confirm_place(db, choices.profile)
+            if choices.remove:
+                gone = seed.remove(db)
+                print("The sample project is gone." if gone else "There was no sample project.")
+                as_of = None
+            else:
+                if choices.refresh and seed.remove(db):
+                    _in_mlflow(tracking.remove)
+                as_of = seed.seed(db, password=password, users=users)
+        except seed.Refused as why:
+            print(why)
+            return 1
+    _in_mlflow(tracking.remove if as_of is None else lambda: tracking.record(Story(as_of)))
+    return 0
+
+
+def _in_mlflow(step) -> None:
+    if not os.environ.get("MLFLOW_TRACKING_URI"):
+        return
+    try:
+        step()
+    except Exception as problem:  # noqa: BLE001 - Nexus is complete without it
+        reason = str(problem).splitlines()[0][:200]
+        print(f"MLflow did not answer, so nothing changed there. Run this again later. ({reason})")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

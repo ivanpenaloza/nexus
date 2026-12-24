@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 
 from nexus_kpi.kpis._classes import per_class
+from nexus_kpi.regions import average_score, by_region, events
 from nexus_kpi.registry import (
     MODEL_TYPES,
     Columns,
@@ -51,7 +52,8 @@ def evaluate(
         min_segment_rows: Segments smaller than this are left out.
 
     Returns:
-        A report as plain data: KPIs, segments, KPIs per class, charts and check results.
+        A report as plain data: KPIs, segments, KPIs per class and per state, charts
+        and check results.
     """
     discover()
     if model_type not in MODEL_TYPES:
@@ -86,6 +88,9 @@ def evaluate(
         "options": dict(data.options),
         "kpis": kpis,
         "segments": _segments(data, model_type, segments or [], min_segment_rows),
+        "events": events(data, model_type),
+        "average_score": average_score(data, model_type),
+        "regions": by_region(data, model_type, lambda part: _values(part, model_type)),
         "classes": _classes(data) if model_type == "multiclass" else [],
         "charts": _charts(data, model_type),
         "checks": _checks(values, checks or []),
@@ -114,6 +119,10 @@ def _kpis(data: Scored, model_type: str) -> list[dict[str, Any]]:
     return results
 
 
+def _values(data: Scored, model_type: str) -> dict[str, float | None]:
+    return {item["name"]: item["value"] for item in _kpis(data, model_type)}
+
+
 def _number(fn, data: Scored) -> float | None:
     """A KPI that cannot be computed on this data (one class only, no rows) is empty."""
     try:
@@ -140,7 +149,7 @@ def _segments(
                     "column": column,
                     "value": str(value),
                     "rows": int(len(part.frame)),
-                    "kpis": {item["name"]: item["value"] for item in _kpis(part, model_type)},
+                    "kpis": _values(part, model_type),
                 }
             )
     return results

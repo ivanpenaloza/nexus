@@ -107,7 +107,7 @@ export function AppShell(props: { onSignOut: () => void; children: ReactNode }) 
         id="content"
         tabIndex={-1}
         className={css({
-          maxWidth: '1200px',
+          maxWidth: '1360px',
           outline: 'none',
           margin: '0 auto',
           padding: `${theme.sizing.scale800} ${theme.sizing.scale800} ${theme.sizing.scale1600}`,

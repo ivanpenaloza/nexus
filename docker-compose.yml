@@ -85,11 +85,14 @@ services:
       NEXUS_ENVIRONMENT: local
       NEXUS_STORAGE_URL: file:///data
       NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
+      WATCHFILES_FORCE_POLLING: "true"
     # --reload restarts the API when a file under api/ or kpi/ changes.
-    command: >
-      sh -c "alembic upgrade head &&
-             uvicorn nexus_api.main:app --host 0.0.0.0 --port 8000
-             --reload --reload-dir /app/api/nexus_api --reload-dir /app/kpi/nexus_kpi"
+    # Files shared by Docker Desktop do not announce their changes, so it looks for them.
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && exec uvicorn nexus_api.main:app --host 0.0.0.0 --port 8000
+        --reload --reload-dir /app/api/nexus_api --reload-dir /app/kpi/nexus_kpi
     ports: ["127.0.0.1:8180:8000"]
     volumes:
       - ./api:/app/api
@@ -115,6 +118,29 @@ services:
     depends_on: [api]
     mem_limit: 1g
     memswap_limit: 1g
+
+  # Creates the sample project, then ends. Only scripts/seed.sh starts it.
+  seed:
+    profiles: [seed]
+    build:
+      context: .
+      dockerfile: seed/Dockerfile
+    environment:
+      NEXUS_ENVIRONMENT: local
+      NEXUS_STORAGE_URL: file:///data
+      NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
+      NEXUS_RUN_EVALUATIONS_INLINE: "true"
+      NEXUS_SEED_PASSWORD: ${NEXUS_SEED_PASSWORD:-}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_USERNAME: nexus-service
+      MLFLOW_TRACKING_PASSWORD: ${NEXUS_MLFLOW_ADMIN_PASSWORD}
+    command: ["--profile", "local"]
+    volumes: ["files:/data"]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 1536m
+    memswap_limit: 1536m
 
 volumes:
   db:

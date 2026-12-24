@@ -122,3 +122,22 @@ def test_no_map_without_coordinates(scored):
 def test_data_that_cannot_belong_to_the_model_type_is_refused(scored, columns, message):
     with pytest.raises(ValueError, match=message):
         evaluate(scored, "binary", columns)
+
+
+def test_every_state_gets_its_kpis_unless_it_has_too_few_events(scored):
+    scored["state_code"] = [i % 3 + 8 for i in range(len(scored))]  # 08, 09 and 10 read as numbers
+    scored.loc[:39, "state_code"] = 27
+    scored.loc[40:42, "state_code"] = 6
+    scored.loc[43:49, "state_code"] = 99
+    report = evaluate(scored, "binary", {**BINARY, "region": "state_code"})
+
+    states = {r["code"]: r for r in report["regions"]}
+    assert set(states) == {"08", "09", "10", "27"}  # 06 is too small to show, 99 is no state
+    assert states["27"]["rows"] == 40 and states["27"]["few"]
+    assert set(states["27"]["kpis"].values()) == {None}
+    assert states["09"]["kpis"]["ks"] > 0.3
+    assert 0 < states["09"]["events"] <= states["09"]["rows"] / 2
+
+
+def test_no_states_without_a_region_column(scored):
+    assert evaluate(scored, "binary", BINARY)["regions"] == []

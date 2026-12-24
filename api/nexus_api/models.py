@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -159,6 +160,9 @@ class Evaluation(Base):
     options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     segments: Mapped[list[str]] = mapped_column(JSON, default=list)
     checks: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # The days the records belong to, so that evaluations can be put in order of time.
+    data_from: Mapped[date | None] = mapped_column(Date)
+    data_to: Mapped[date | None] = mapped_column(Date)
     report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     error: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[str] = mapped_column(String(64))
@@ -168,6 +172,19 @@ class Evaluation(Base):
     model: Mapped[Model] = relationship()
     model_version: Mapped[ModelVersion | None] = relationship()
     upload: Mapped[Upload] = relationship()
+
+
+class SeedProject(Base):
+    """What the seed created, so it can tell its own work from people's (see seed/)."""
+
+    __tablename__ = "seed_projects"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    as_of: Mapped[date] = mapped_column(Date)
+    # The last line of the activity log written by the seed; empty while it is working.
+    last_audit_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class AuditRecord(Base):

@@ -1,9 +1,9 @@
 """What the API accepts and returns."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 KEY_PATTERN = r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
 Role = Literal["viewer", "editor", "owner"]
@@ -126,6 +126,14 @@ class EvaluationIn(BaseModel):
     options: dict[str, Any] = {}
     segments: list[str] = []
     checks: list[CheckIn] = []
+    data_from: date | None = None
+    data_to: date | None = None
+
+    @model_validator(mode="after")
+    def _dates_in_order(self):
+        if self.data_from and self.data_to and self.data_from > self.data_to:
+            raise ValueError("The first day of the records is after the last one.")
+        return self
 
 
 class HeadlineKpi(BaseModel):
@@ -156,7 +164,38 @@ class EvaluationDetail(EvaluationOut):
     columns: dict[str, Any]
     options: dict[str, Any]
     segments: list[str]
+    data_from: date | None
+    data_to: date | None
     report: dict[str, Any] | None
+
+
+class PlaceKpi(BaseModel):
+    name: str
+    label: str
+    unit: str
+    higher_is_better: bool
+    description: str
+
+
+class PlacesEvaluation(BaseModel):
+    """One evaluation with its KPIs in each state."""
+
+    id: int
+    name: str
+    version: int | None
+    data_from: date | None
+    data_to: date | None
+    rows: int
+    events: int | None
+    average_score: float | None
+    kpis: dict[str, float | None]
+    checks: list[dict[str, Any]]
+    regions: list[dict[str, Any]]
+
+
+class PlacesOut(BaseModel):
+    kpis: list[PlaceKpi]
+    evaluations: list[PlacesEvaluation]
 
 
 class ActivityOut(Out):

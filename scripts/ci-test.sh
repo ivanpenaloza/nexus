@@ -18,6 +18,7 @@ python_package() {
 }
 kpi() { python_package kpi; }
 api() { python_package api; }
+seed() { python_package seed; }
 
 portal() {
   cd "$ROOT/portal"
@@ -45,16 +46,17 @@ local_files() {
     NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
       docker compose -f "$ROOT/docker-compose.yml" config --quiet
   fi
-  bash -n "$ROOT/scripts/dev.sh"
+  local script
+  for script in dev seed secrets; do bash -n "$ROOT/scripts/$script.sh"; done
   sh -n "$ROOT/scripts/db-setup.sh"
   sh -n "$ROOT/deploy/mlflow/start.sh"
 }
 
 printf '== Python environment\n'
 [ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
-uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]"
+uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]" -e "$ROOT/seed[dev]"
 
-PARTS=(kpi api portal terraform_stacks local_files)
+PARTS=(kpi api seed portal terraform_stacks local_files)
 declare -A RUNNING
 for part in "${PARTS[@]}"; do
   # A new shell, because `set -e` is ignored inside a function whose result is tested.

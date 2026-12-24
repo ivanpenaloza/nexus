@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useApi } from './api-context';
 
@@ -12,6 +12,7 @@ import type {
   ModelType,
   ModelVersion,
   NewEvaluation,
+  Places,
   Project,
   Role,
   Stage,
@@ -168,6 +169,17 @@ export function useEvaluation(project: string, id: number) {
     queryFn: () => api.get<EvaluationDetail>(`/projects/${project}/evaluations/${id}`),
     refetchInterval: (state) =>
       state.state.data && UNFINISHED.includes(state.state.data.status) ? POLL_MS : false,
+  });
+}
+
+/** The KPIs by state of several models, in the order of the given keys. */
+export function usePlaces(project: string, models: string[]) {
+  const { api } = useApi();
+  return useQueries({
+    queries: models.map((model) => ({
+      queryKey: ['projects', project, 'models', model, 'places'],
+      queryFn: () => api.get<Places>(`/projects/${project}/models/${model}/places`),
+    })),
   });
 }
 
