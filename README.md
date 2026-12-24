@@ -9,6 +9,7 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `portal/` | The web screens (React, TypeScript, Vite) |
 | `api/` | The API (Python, FastAPI, Postgres): accounts, projects, models, evaluations, activity log |
 | `kpi/` | The KPI engine: one file per KPI, chart or model type |
+| `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
 | `infra/terraform/` | Everything in AWS |
 | `design/access-catalog/` | The 35 landing and log-in designs the team can choose from |
 | `scripts/` | `dev.sh` starts Nexus locally; `ci-test.sh` runs every check |
@@ -27,9 +28,12 @@ Then open http://localhost:5180 and create an account. The first start takes a f
 |---|---|
 | http://localhost:5180 | Portal |
 | http://localhost:8180/api/docs | API, with every endpoint documented |
+| http://localhost:8281 | MLflow, with its own login: user `nexus-service`, password in `.env` |
 | `localhost:5480` | Postgres (user `nexus`, password `nexus`, database `nexus`) |
 
-Changes to files under `portal/`, `api/` and `kpi/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 750 MB of memory.
+Changes to files under `portal/`, `api/` and `kpi/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 1.1 GB of memory and can never pass 3.5 GB.
+
+The first start writes random passwords for the tools to `.env`, which git ignores. Keep that file: without it the tools cannot open their databases again, except after `--reset`.
 
 To work inside a ready-made environment with Python, Node, Terraform and the AWS CLI, open the folder in VS Code and choose "Reopen in Container".
 
@@ -97,6 +101,6 @@ Nothing is deployed at the moment: the platform is being built locally first, so
 
 - Scheduled evaluations and a job runner outside the API process.
 - Connections to Hive and Databricks; today an evaluation reads an uploaded file.
-- MLflow as the record of runs and model versions.
+- The link between Nexus and MLflow. The server runs, but Nexus does not write to it yet.
 - Single sign-on; today accounts are a user and a password kept in the database.
 - The AWS deployment of this platform. The Terraform under `infra/terraform/envs` still describes the earlier proof of concept on Kubernetes, kept under the tag `michelangelo-poc`.

@@ -2,6 +2,7 @@
 #
 #   Portal   http://localhost:5180
 #   API      http://localhost:8180/api/docs
+#   MLflow   http://localhost:8281
 #   Database localhost:5480 (user nexus, password nexus, database nexus)
 #
 # The ports are unusual on purpose, so Nexus can run beside other projects. No container may
@@ -21,6 +22,57 @@ services:
       test: ["CMD-SHELL", "pg_isready -U nexus"]
       interval: 3s
       timeout: 3s
+      retries: 20
+    mem_limit: 768m
+    memswap_limit: 768m
+
+  # Creates the databases of the tools below, then ends.
+  db-setup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: nexus
+      PGPASSWORD: nexus
+      MLFLOW_DB_PASSWORD: ${NEXUS_MLFLOW_DB_PASSWORD:?start Nexus with scripts/dev.sh}
+    volumes: ["./scripts/db-setup.sh:/db-setup.sh:ro"]
+    command: sh /db-setup.sh
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  # The record of training runs, model versions and model files.
+  mlflow:
+    build: deploy/mlflow
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg://mlflow:${NEXUS_MLFLOW_DB_PASSWORD}@db:5432/mlflow
+      MLFLOW_ARTIFACTS_DESTINATION: /artifacts
+      MLFLOW_HOST: 0.0.0.0
+      MLFLOW_PORT: "5000"
+      # One worker and no background jobs: 0.6 GB instead of 3.4 GB. The jobs only serve
+      # features for language models, which Nexus does not use.
+      MLFLOW_WORKERS: "1"
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:*,127.0.0.1:*"
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      MLFLOW_AUTH_ADMIN_PASSWORD: ${NEXUS_MLFLOW_ADMIN_PASSWORD:?start Nexus with scripts/dev.sh}
+      MLFLOW_FLASK_SERVER_SECRET_KEY: ${NEXUS_MLFLOW_SECRET_KEY:?start Nexus with scripts/dev.sh}
+      MLFLOW_SQLALCHEMYSTORE_POOL_SIZE: "3"
+      MLFLOW_SQLALCHEMYSTORE_MAX_OVERFLOW: "5"
+    ports: ["127.0.0.1:8281:5000"]
+    volumes: ["mlflow_files:/artifacts"]
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as u; u.urlopen('http://localhost:5000/health', timeout=3)
+      interval: 10s
+      timeout: 5s
       retries: 20
     mem_limit: 768m
     memswap_limit: 768m
@@ -67,4 +119,5 @@ services:
 volumes:
   db:
   files:
+  mlflow_files:
   portal_modules:

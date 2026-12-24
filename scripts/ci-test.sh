@@ -42,9 +42,12 @@ terraform_stacks() {
 
 local_files() {
   if command -v docker >/dev/null; then
-    docker compose -f "$ROOT/docker-compose.yml" config --quiet
+    NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
+      docker compose -f "$ROOT/docker-compose.yml" config --quiet
   fi
   bash -n "$ROOT/scripts/dev.sh"
+  sh -n "$ROOT/scripts/db-setup.sh"
+  sh -n "$ROOT/deploy/mlflow/start.sh"
 }
 
 printf '== Python environment\n'
