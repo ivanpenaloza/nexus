@@ -127,6 +127,12 @@ class EvaluationIn(BaseModel):
     checks: list[CheckIn] = []
 
 
+class HeadlineKpi(BaseModel):
+    label: str
+    value: float | None
+    unit: str
+
+
 class EvaluationOut(Out):
     id: int
     name: str
@@ -137,7 +143,7 @@ class EvaluationOut(Out):
     version: int | None
     filename: str
     rows: int | None
-    headline: dict[str, float | None]
+    headline: list[HeadlineKpi]
     checks_passed: bool | None
     error: str | None
     created_by: str

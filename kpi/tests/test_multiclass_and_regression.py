@@ -69,3 +69,10 @@ def test_regression_charts(valued):
     report = evaluate(valued, "regression", AMOUNTS)
     assert [c["title"] for c in report["charts"]] == ["Predicted against observed", "Errors"]
     json.dumps(report, allow_nan=False)
+
+
+def test_the_map_closes_the_report(classified):
+    classified["lat"], classified["lng"] = 25.6, -100.3
+    columns = {**CLASSES, "latitude": "lat", "longitude": "lng"}
+    report = evaluate(classified, "multiclass", columns)
+    assert [c["type"] for c in report["charts"]][-1] == "map"

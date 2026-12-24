@@ -50,7 +50,8 @@ def test_an_evaluation_produces_kpis_segments_charts_and_a_map(ada, upload):
     assert summary["status"] == "succeeded"
     assert summary["checks_passed"] is True
     assert summary["rows"] == 600
-    assert list(summary["headline"]) == ["AUC", "Gini", "KS", "Average precision"]
+    assert [k["label"] for k in summary["headline"]] == ["AUC", "Gini", "KS", "Average precision"]
+    assert summary["headline"][0]["unit"] == "ratio"
 
     detail = ada.get(f"/projects/retail-risk/evaluations/{summary['id']}").json()
     report = detail["report"]

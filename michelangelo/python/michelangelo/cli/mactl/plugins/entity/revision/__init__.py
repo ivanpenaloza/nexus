@@ -1,1 +1,0 @@
-"""MaCTL Plugin entity — revision."""

@@ -1,1 +1,0 @@
-"""Uniflow workflow patterns example."""

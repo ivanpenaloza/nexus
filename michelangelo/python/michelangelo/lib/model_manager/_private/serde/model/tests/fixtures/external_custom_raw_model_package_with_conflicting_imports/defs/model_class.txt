@@ -1,1 +1,0 @@
-sample_pkg.python_triton_model_1.predict.Predict

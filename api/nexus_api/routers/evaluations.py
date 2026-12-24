@@ -67,7 +67,10 @@ def _out(evaluation: Evaluation, schema=EvaluationOut):
         "version": evaluation.model_version.version if evaluation.model_version else None,
         "filename": evaluation.upload.filename,
         "rows": report.get("rows"),
-        "headline": {k["label"]: k["value"] for k in kpis[:HEADLINE_KPIS]},
+        "headline": [
+            {"label": k["label"], "value": k["value"], "unit": k["unit"]}
+            for k in kpis[:HEADLINE_KPIS]
+        ],
         "checks_passed": all(c["passed"] for c in checks) if checks else None,
         "error": evaluation.error,
         "created_by": evaluation.created_by,

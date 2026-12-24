@@ -1,1 +1,0 @@
-"""PipelineRun entity plugin package."""

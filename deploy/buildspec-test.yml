@@ -11,9 +11,9 @@ phases:
     runtime-versions:
       python: 3.12
     commands:
-      - n "$NODE_VERSION" && npm install --global yarn@1.22.22
-      - pip install --quiet poetry
-      - scripts/ci-install-tools.sh terraform helm buf
+      - n "$NODE_VERSION"
+      - pip install --quiet uv
+      - scripts/ci-install-tools.sh terraform
   build:
     commands:
       - scripts/ci-test.sh

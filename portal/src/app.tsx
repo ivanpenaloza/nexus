@@ -1,0 +1,71 @@
+import { useMemo } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BaseProvider, createLightTheme } from 'baseui';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Client as Styletron } from 'styletron-engine-atomic';
+import { Provider as StyletronProvider } from 'styletron-react';
+
+import { AccessScreen } from './access/access-screen';
+import { createApiAccountStore } from './access/api-account-store';
+import { useAccessSession } from './access/use-access-session';
+import { ApiProvider } from './api/api-context';
+import { createApiClient } from './api/client';
+import { ComparePage } from './pages/compare-page';
+import { EvaluationPage } from './pages/evaluation-page';
+import { ModelPage } from './pages/model-page';
+import { NewEvaluationPage } from './pages/new-evaluation-page';
+import { ProjectPage } from './pages/project-page';
+import { ProjectsPage } from './pages/projects-page';
+import { AppShell } from './shell/app-shell';
+import { BANAMEX_OVERRIDES } from './theme/banamex-theme';
+
+import type { AccountStore } from './access/types';
+
+const engine = new Styletron();
+const theme = createLightTheme(BANAMEX_OVERRIDES);
+// Accounts are kept by the Nexus API. Single sign-on replaces this one store.
+const defaultAccounts = createApiAccountStore();
+
+export function App({ accounts = defaultAccounts }: { accounts?: AccountStore }) {
+  const session = useAccessSession(accounts);
+  const { user, token, signOut } = session;
+
+  const signedIn = useMemo(() => {
+    if (!user || !token) return undefined;
+    return {
+      api: { api: createApiClient(token, signOut), user },
+      // One cache per signed-in person, so nothing is shown from someone else's session.
+      queries: new QueryClient({
+        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+      }),
+    };
+  }, [user, token, signOut]);
+
+  return (
+    <StyletronProvider value={engine}>
+      <BaseProvider theme={theme}>
+        {signedIn ? (
+          <QueryClientProvider client={signedIn.queries}>
+            <ApiProvider value={signedIn.api}>
+              <BrowserRouter>
+                <AppShell onSignOut={signOut}>
+                  <Routes>
+                    <Route path="/" element={<ProjectsPage />} />
+                    <Route path="/p/:project" element={<ProjectPage />} />
+                    <Route path="/p/:project/models/:model" element={<ModelPage />} />
+                    <Route path="/p/:project/evaluations/new" element={<NewEvaluationPage />} />
+                    <Route path="/p/:project/evaluations/:id" element={<EvaluationPage />} />
+                    <Route path="/p/:project/compare" element={<ComparePage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </AppShell>
+              </BrowserRouter>
+            </ApiProvider>
+          </QueryClientProvider>
+        ) : (
+          <AccessScreen accounts={accounts} onSignedIn={session.signIn} />
+        )}
+      </BaseProvider>
+    </StyletronProvider>
+  );
+}

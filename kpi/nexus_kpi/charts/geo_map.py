@@ -17,9 +17,13 @@ MAX_CELLS = 2500
 GRID = 60  # cells along the longer side of the area covered
 
 
+def _is_continuous(values: pd.Series) -> bool:
+    return pd.api.types.is_numeric_dtype(values) and values.nunique() > MAX_GROUPS
+
+
 def _groups(values: pd.Series) -> pd.Series:
     """Turn the colour column into a small number of named groups."""
-    if pd.api.types.is_numeric_dtype(values) and values.nunique() > MAX_GROUPS:
+    if _is_continuous(values):
         bands = pd.qcut(values, NUMERIC_BANDS, duplicates="drop")
         return bands.map(lambda band: f"{band.left:.3g} to {band.right:.3g}").astype(str)
     labels = values.astype(str)
@@ -96,6 +100,9 @@ def geo_map(data: Scored):
             "title": f"Map by {color}",
             "description": f"{len(rows):,} records, coloured by {color}.{shown}",
             "color_by": color,
+            # True when the groups are bands of a number, lowest first: draw them as a
+            # light-to-dark scale, not as unrelated colours.
+            "ordered": bool(_is_continuous(sample[color])),
             "records": int(len(rows)),
             "cell_size": cell_size,
             "cells": cells,

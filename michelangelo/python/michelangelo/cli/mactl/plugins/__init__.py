@@ -1,1 +1,0 @@
-"""MaCTL Plugin definitions."""

@@ -1,52 +1,34 @@
 #!/usr/bin/env bash
 # Every check that must pass before a pull request can merge or a pipeline can deploy.
 # Runs the same way on a laptop and in CodeBuild.
-# Needs: python 3.11 or 3.12 with poetry, node 24.18.0 with yarn, buf 1.54.0, terraform, helm,
-# and Go 1.21 or newer (or Docker, to run Go in a container).
+# Needs: python 3.11 or newer with uv, node 22 or newer with npm, and terraform.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# Michelangelo's code generator looks for the git root, which here is one level up.
-export WORKSPACE_ROOT=$ROOT/michelangelo
+VENV=${NEXUS_VENV:-$ROOT/.venv}
 
 step() { printf '\n== %s\n' "$*"; }
 
-step "Michelangelo evaluator and KPI plug-ins: lint and tests"
-# nexus_kpi runs inside Michelangelo's Python environment, so both are tested in it.
-cd "$ROOT/michelangelo/python"
-poetry install --no-interaction --no-ansi --extras evaluator | tail -n 3
-PY="$ROOT/michelangelo/python/.venv/bin/python"
-"$PY" -m pip install --quiet "ruff>=0.9.1,<0.10" "pytest>=8.3.4,<9" -e "$ROOT/kpi"
-"$PY" -m ruff check michelangelo/lib/evaluator michelangelo/workflow/tasks/evaluator \
-  michelangelo/workflow/schema/evaluator.py
-"$PY" -W ignore -m pytest -q -p no:cacheprovider \
-  michelangelo/lib/evaluator/tests michelangelo/workflow/tasks/evaluator/tests
-cd "$ROOT/kpi"
-"$PY" -m ruff check .
-"$PY" -m ruff format --check .
-"$PY" -W ignore -m pytest -q -p no:cacheprovider
+step "Python environment"
+[ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
+uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]"
 
-step "Studio UI: lint, types, format and tests"
-cd "$ROOT/michelangelo/javascript"
-yarn --silent setup
-# Lint and typecheck read the core package's built type declarations.
-yarn --silent workspace @michelangelo-ai/core build
-yarn --silent lint --quiet
-yarn --silent typecheck
-yarn --silent format
-# One upstream test (deployment page) times out now and then on a busy machine, so a failing
-# test gets one more attempt before it fails the build.
-yarn --silent vitest --run --retry=1
+for package in kpi api; do
+  step "$package: lint, format and tests"
+  cd "$ROOT/$package"
+  "$VENV/bin/ruff" check .
+  "$VENV/bin/ruff" format --check .
+  "$VENV/bin/python" -m pytest -q -p no:cacheprovider
+done
 
-step "API server accounts: vet and tests"
-# Uses Go if it is installed (it fetches the version go.mod asks for); otherwise a Go container.
-if command -v go >/dev/null; then
-  (cd "$ROOT/michelangelo/go" && GOTOOLCHAIN=auto go vet ./accounts/ && GOTOOLCHAIN=auto go test ./accounts/)
-else
-  docker run --rm -v "$ROOT/michelangelo":/src -v nexus-gomod:/go/pkg/mod \
-    -v nexus-gocache:/root/.cache/go-build -w /src/go golang:1.26 \
-    sh -c "go vet ./accounts/ && go test ./accounts/"
-fi
+step "Portal: lint, types, format, tests and build"
+cd "$ROOT/portal"
+npm ci --no-audit --no-fund --silent
+npm run --silent lint
+npm run --silent typecheck
+npm run --silent format
+npm run --silent test
+npm run --silent build
 
 step "Terraform: format and validate"
 cd "$ROOT/infra/terraform"
@@ -55,9 +37,10 @@ for stack in bootstrap stacks/shared envs/dev envs/prod; do
   (cd "$stack" && terraform init -backend=false -input=false >/dev/null && terraform validate)
 done
 
-step "Deployment files"
-helm lint --quiet "$ROOT/michelangelo/helm/michelangelo" -f "$ROOT/michelangelo/helm/michelangelo/values-k3d.yaml" \
-  -f "$ROOT/deploy/values/michelangelo.yaml"
-bash -n "$ROOT/deploy/install.sh"
+step "Local environment files"
+if command -v docker >/dev/null; then
+  docker compose -f "$ROOT/docker-compose.yml" config --quiet
+fi
+bash -n "$ROOT/scripts/dev.sh"
 
 printf '\nAll checks passed.\n'

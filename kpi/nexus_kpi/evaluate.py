@@ -155,7 +155,8 @@ def _charts(data: Scored, model_type: str) -> list[dict[str, Any]]:
             # The same data that leaves a KPI empty (one outcome only) leaves its chart out.
             continue
         charts.extend({"graphic": item.name, **chart} for chart in built)
-    return charts
+    # Maps are wide and tall: they close the report, whatever file they were defined in.
+    return sorted(charts, key=lambda chart: chart["type"] == "map")
 
 
 def _checks(values: dict[str, float | None], checks: list[dict[str, Any]]) -> list[dict[str, Any]]:

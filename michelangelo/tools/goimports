@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-
-bazel run --run_under "cd $(pwd) &&" @org_golang_x_tools//cmd/goimports -- "$@"
