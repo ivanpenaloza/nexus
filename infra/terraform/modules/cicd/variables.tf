@@ -14,3 +14,9 @@ variable "build_image" {
   type    = string
   default = "aws/codebuild/standard:7.0"
 }
+
+variable "pipelines_enabled" {
+  description = "Create the deploy pipelines. Off while nothing is deployed, so a merge does not start a deploy that has no target."
+  type        = bool
+  default     = true
+}

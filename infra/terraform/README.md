@@ -67,6 +67,17 @@ You need Terraform 1.11 or later, the AWS CLI, and a CLI profile for the dedicat
 
 6. Add every person who works on the repository to the IAM group `nexus-poc-developers`. Members cannot push to `develop` or `main` directly and cannot override the test approval.
 
+## Pausing: nothing deployed, almost no cost
+
+While the platform is built and tested on a developer's computer, nothing needs to run in AWS.
+
+1. Destroy each environment that exists: `terraform destroy` in `envs/dev` (and `envs/prod`), with the same arguments as `apply`.
+2. In `stacks/shared/terraform.tfvars` set `deployed = false` and apply the shared stack. This removes the load balancer, the firewall and the deploy pipelines.
+
+What stays: the repository, the pull-request test gate, branch protection, the network and the image registries. Pull requests are still tested before they can be merged; merging no longer starts a deploy.
+
+To come back, set `deployed = true`, apply the shared stack, then apply the environments.
+
 ## Opening the app
 
 ```bash

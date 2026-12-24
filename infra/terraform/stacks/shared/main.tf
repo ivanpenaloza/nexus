@@ -58,6 +58,7 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_lb" "internal" {
+  count              = var.deployed ? 1 : 0
   name               = local.name
   internal           = true
   load_balancer_type = "application"
@@ -67,7 +68,8 @@ resource "aws_lb" "internal" {
 }
 
 resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.internal.arn
+  count             = var.deployed ? 1 : 0
+  load_balancer_arn = aws_lb.internal[0].arn
   port              = 80
   protocol          = "HTTP"
 
@@ -83,9 +85,10 @@ resource "aws_lb_listener" "http" {
 }
 
 resource "aws_cloudfront_vpc_origin" "alb" {
+  count = var.deployed ? 1 : 0
   vpc_origin_endpoint_config {
     name                   = local.name
-    arn                    = aws_lb.internal.arn
+    arn                    = aws_lb.internal[0].arn
     http_port              = 80
     https_port             = 443
     origin_protocol_policy = "http-only"
@@ -100,14 +103,16 @@ resource "aws_cloudfront_vpc_origin" "alb" {
 # balancer must name it: a rule that only allows the VPC's address range does not
 # match CloudFront's traffic, and every request times out.
 data "aws_security_group" "cloudfront_vpc_origin" {
+  count      = var.deployed ? 1 : 0
   vpc_id     = module.network.vpc_id
   name       = "CloudFront-VPCOrigins-Service-SG"
   depends_on = [aws_cloudfront_vpc_origin.alb]
 }
 
 resource "aws_vpc_security_group_ingress_rule" "cloudfront_to_alb" {
+  count                        = var.deployed ? 1 : 0
   security_group_id            = aws_security_group.alb.id
-  referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origin.id
+  referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origin[0].id
   description                  = "HTTP from the CloudFront VPC origin"
   ip_protocol                  = "tcp"
   from_port                    = 80
@@ -172,6 +177,7 @@ resource "aws_s3_bucket_policy" "static" {
 # addresses get through; everyone else is refused before reaching the cluster.
 
 resource "aws_wafv2_ip_set" "allowed" {
+  count              = var.deployed ? 1 : 0
   provider           = aws.global
   name               = "${local.name}-allowed"
   description        = "Addresses allowed to open the Nexus POC"
@@ -181,6 +187,7 @@ resource "aws_wafv2_ip_set" "allowed" {
 }
 
 resource "aws_wafv2_web_acl" "this" {
+  count       = var.deployed ? 1 : 0
   provider    = aws.global
   name        = local.name
   description = "Allow only known addresses to reach the Nexus POC"
@@ -209,7 +216,7 @@ resource "aws_wafv2_web_acl" "this" {
     }
     statement {
       ip_set_reference_statement {
-        arn = aws_wafv2_ip_set.allowed.arn
+        arn = aws_wafv2_ip_set.allowed[0].arn
       }
     }
     visibility_config {
@@ -257,6 +264,7 @@ module "cicd" {
   aws_account_id      = var.aws_account_id
   region              = var.region
   environments        = local.environments
+  pipelines_enabled   = var.deployed
   ecr_repository_arns = [for r in aws_ecr_repository.this : r.arn]
 }
 
@@ -280,4 +288,36 @@ resource "aws_budgets_budget" "monthly" {
       subscriber_email_addresses = [var.budget_email]
     }
   }
+}
+
+# --- Addresses changed when these resources became optional -------------------
+
+moved {
+  from = aws_lb.internal
+  to   = aws_lb.internal[0]
+}
+
+moved {
+  from = aws_lb_listener.http
+  to   = aws_lb_listener.http[0]
+}
+
+moved {
+  from = aws_cloudfront_vpc_origin.alb
+  to   = aws_cloudfront_vpc_origin.alb[0]
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.cloudfront_to_alb
+  to   = aws_vpc_security_group_ingress_rule.cloudfront_to_alb[0]
+}
+
+moved {
+  from = aws_wafv2_ip_set.allowed
+  to   = aws_wafv2_ip_set.allowed[0]
+}
+
+moved {
+  from = aws_wafv2_web_acl.this
+  to   = aws_wafv2_web_acl.this[0]
 }

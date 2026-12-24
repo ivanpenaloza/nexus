@@ -14,8 +14,10 @@ terraform {
 
 locals {
   protected_refs = [for b in values(var.branches) : "refs/heads/${b}"]
-  projects       = toset(["pr-tests", "test", "build", "deploy"])
-  log_arn        = "arn:aws:logs:${var.region}:${var.aws_account_id}:log-group:/aws/codebuild/${var.name}-*"
+  # Branch protection and the pull-request test gate stay when the pipelines are off.
+  pipelines = var.pipelines_enabled ? var.branches : {}
+  projects  = toset(["pr-tests", "test", "build", "deploy"])
+  log_arn   = "arn:aws:logs:${var.region}:${var.aws_account_id}:log-group:/aws/codebuild/${var.name}-*"
 }
 
 resource "aws_codecommit_repository" "this" {
@@ -213,9 +215,12 @@ data "aws_iam_policy_document" "events" {
     actions   = ["codebuild:StartBuild"]
     resources = [aws_codebuild_project.this["pr-tests"].arn]
   }
-  statement {
-    actions   = ["codepipeline:StartPipelineExecution"]
-    resources = [for p in aws_codepipeline.this : p.arn]
+  dynamic "statement" {
+    for_each = length(local.pipelines) > 0 ? [1] : []
+    content {
+      actions   = ["codepipeline:StartPipelineExecution"]
+      resources = [for p in aws_codepipeline.this : p.arn]
+    }
   }
 }
 
@@ -299,7 +304,7 @@ resource "aws_iam_role_policy" "codepipeline" {
 }
 
 resource "aws_codepipeline" "this" {
-  for_each       = var.branches
+  for_each       = local.pipelines
   name           = "${var.name}-${each.key}"
   role_arn       = aws_iam_role.codepipeline.arn
   pipeline_type  = "V2"
@@ -381,7 +386,7 @@ resource "aws_codepipeline" "this" {
 }
 
 resource "aws_cloudwatch_event_rule" "branch" {
-  for_each    = var.branches
+  for_each    = local.pipelines
   name        = "${var.name}-${each.key}-pipeline"
   description = "Start the ${each.key} pipeline when ${each.value} changes"
   event_pattern = jsonencode({
@@ -397,7 +402,7 @@ resource "aws_cloudwatch_event_rule" "branch" {
 }
 
 resource "aws_cloudwatch_event_target" "branch" {
-  for_each = var.branches
+  for_each = local.pipelines
   rule     = aws_cloudwatch_event_rule.branch[each.key].name
   arn      = aws_codepipeline.this[each.key].arn
   role_arn = aws_iam_role.events.arn
