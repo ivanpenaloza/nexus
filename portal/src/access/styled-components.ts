@@ -58,8 +58,8 @@ export const StyledAccessLanding = styled<'div', { $hidden: boolean }>('div', ({
 export const StyledAccessMark = styled('div', {
   display: 'flex',
   alignItems: 'center',
-  gap: '10px',
-  fontSize: '20px',
+  gap: '12px',
+  fontSize: '26px',
   fontWeight: 700,
   letterSpacing: '-.01em',
 });

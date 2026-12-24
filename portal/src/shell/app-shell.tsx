@@ -3,6 +3,7 @@ import { Button } from 'baseui/button';
 import { Link } from 'react-router-dom';
 
 import { useApi } from '../api/api-context';
+import { NexusSymbol } from '../components/nexus-symbol';
 import { BANAMEX_FONT_FAMILY, BANAMEX_PALETTE } from '../theme/banamex-theme';
 
 import type { ReactNode } from 'react';
@@ -34,11 +35,15 @@ export function AppShell(props: { onSignOut: () => void; children: ReactNode }) 
           to="/"
           className={css({
             ...theme.typography.HeadingXSmall,
+            display: 'flex',
+            alignItems: 'center',
+            gap: theme.sizing.scale300,
             color: BANAMEX_PALETTE.white,
             textDecoration: 'none',
             letterSpacing: '0.02em',
           })}
         >
+          <NexusSymbol size={32} />
           Nexus
         </Link>
         <div className={css({ display: 'flex', alignItems: 'center', gap: theme.sizing.scale500 })}>
