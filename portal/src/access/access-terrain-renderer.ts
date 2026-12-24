@@ -32,7 +32,7 @@ varying float vHeight, vDistance;
 void main() {
   vec3 c = mix(vec3(0., .42, .5), vec3(.627, .839, .886), smoothstep(-.5, .8, vHeight));
   c = mix(c, vec3(1., .106, .267), smoothstep(.7, 1.05, vHeight));
-  gl_FragColor = vec4(c, .85 * (1. - smoothstep(7., 22., vDistance)));
+  gl_FragColor = vec4(c, .7 * (1. - smoothstep(7., 22., vDistance)));
 }`;
 
 /**
@@ -51,15 +51,20 @@ export function startAccessTerrain(
   if (!program) return undefined;
 
   const { vertices, lines } = buildGrid();
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const vertexBuffer = gl.createBuffer();
+  const lineBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lineBuffer);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
   const position = gl.getAttribLocation(program, 'a');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   gl.enable(gl.BLEND);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  // Colour is weighted by its own opacity, and opacity adds up as it is: what a canvas
+  // with premultiplied alpha expects. Blending opacity like colour squared it, and the
+  // lines came out far fainter than designed.
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(0, 0, 0, 0);
 
   const uniform = (name: string) => gl.getUniformLocation(program, name);
@@ -131,14 +136,21 @@ export function startAccessTerrain(
       cancelAnimationFrame(frame);
       observer.disconnect();
       reducedMotion.removeEventListener('change', redraw);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      // Free what was created, but keep the context: a canvas has only one, and the
+      // same canvas is started again when React mounts the component a second time
+      // (as it does in development). Discarding the context left the page with a
+      // blank canvas over the background.
+      gl.deleteBuffer(vertexBuffer);
+      gl.deleteBuffer(lineBuffer);
+      gl.deleteProgram(program);
+      gl.clear(gl.COLOR_BUFFER_BIT);
     },
   };
 }
 
 function createContext(canvas: HTMLCanvasElement): WebGLRenderingContext | null {
   try {
-    return canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
+    return canvas.getContext('webgl', { alpha: true, antialias: true });
   } catch {
     return null;
   }

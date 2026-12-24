@@ -236,3 +236,6 @@ backend.hcl
 # Portal
 node_modules/
 /portal/dist/
+
+# Vite cache
+/portal/.vite/
