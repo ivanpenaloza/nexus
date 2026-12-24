@@ -1,5 +1,7 @@
 """Rules that live in the database itself, on a real Postgres."""
 
+import tempfile
+
 import pgserver
 import pytest
 from alembic import command
@@ -15,8 +17,11 @@ from nexus_api.models import Project
 
 
 @pytest.fixture(scope="module")
-def server(tmp_path_factory):
-    server = pgserver.get_server(tmp_path_factory.mktemp("postgres"), cleanup_mode="delete")
+def server():
+    # Not in pytest's own folder: as root, Postgres runs as another user, and pytest keeps
+    # closing that folder to everyone else.
+    folder = tempfile.mkdtemp(prefix="nexus-postgres-")
+    server = pgserver.get_server(folder, cleanup_mode="delete")
     yield server
     server.cleanup()
 
