@@ -6,6 +6,7 @@ import type {
   Activity,
   Evaluation,
   EvaluationDetail,
+  Health,
   Member,
   Model,
   ModelType,
@@ -27,6 +28,17 @@ export function useCatalog() {
     queryFn: () => api.get<ModelType[]>('/catalog'),
     staleTime: Infinity,
   });
+}
+
+/** Which installation this is: local, dev or production. */
+export function useEnvironment() {
+  const { api } = useApi();
+  const health = useQuery({
+    queryKey: ['health'],
+    queryFn: () => api.get<Health>('/health'),
+    staleTime: Infinity,
+  });
+  return health.data?.environment;
 }
 
 export function useProjects() {

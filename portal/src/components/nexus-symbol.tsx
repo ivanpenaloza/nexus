@@ -1,4 +1,4 @@
-import { BANAMEX_PALETTE } from '../theme/banamex-theme';
+import { NEXUS_PALETTE } from '../theme/nexus-theme';
 
 // Symbol 011, Cinquefoil: design/symbol-marks-100/011-cinquefoil.svg
 const CINQUEFOIL =
@@ -8,7 +8,7 @@ const CINQUEFOIL =
 export function NexusSymbol({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="-104 -104 208 208" aria-hidden="true">
-      <path d={CINQUEFOIL} fill={BANAMEX_PALETTE.red} fillRule="evenodd" />
+      <path d={CINQUEFOIL} fill={NEXUS_PALETTE.red} fillRule="evenodd" />
     </svg>
   );
 }

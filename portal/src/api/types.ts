@@ -1,5 +1,7 @@
 /** What the Nexus API returns. Mirrors api/nexus_api/schemas.py. */
 
+export type Health = { status: string; environment: 'local' | 'dev' | 'production' };
+
 export type Role = 'viewer' | 'editor' | 'owner';
 export type Stage = 'development' | 'candidate' | 'production' | 'retired';
 export type EvaluationStatus = 'queued' | 'running' | 'succeeded' | 'failed';
@@ -14,6 +16,8 @@ export type Project = {
   role: Role;
   models: number;
   evaluations: number;
+  /** Invented data, created by the seed. */
+  is_sample: boolean;
 };
 
 export type Member = { user: string; role: Role };
@@ -117,6 +121,14 @@ export type ReportSegment = {
   kpis: Record<string, number | null>;
 };
 
+export type ReportClass = {
+  class: string;
+  precision: number;
+  recall: number;
+  f1: number;
+  records: number;
+};
+
 export type ReportCheck = Check & { value: number | null; passed: boolean };
 
 export type Series = { name: string; x: (number | string)[]; y: number[] };
@@ -166,6 +178,7 @@ export type Report = {
   rows_dropped: number;
   kpis: ReportKpi[];
   segments: ReportSegment[];
+  classes: ReportClass[];
   charts: Chart[];
   checks: ReportCheck[];
 };

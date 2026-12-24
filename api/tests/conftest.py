@@ -14,7 +14,8 @@ from nexus_api.db import Base
 def client(tmp_path, monkeypatch):
     """The API on an empty database and an empty storage folder."""
     monkeypatch.setenv("NEXUS_DATABASE_URL", f"sqlite:///{tmp_path}/nexus.db")
-    monkeypatch.setenv("NEXUS_STORAGE_PATH", str(tmp_path / "data"))
+    monkeypatch.setenv("NEXUS_ENVIRONMENT", "local")
+    monkeypatch.setenv("NEXUS_STORAGE_URL", f"file://{tmp_path}/data")
     monkeypatch.setenv("NEXUS_PASSWORD_ITERATIONS", "1000")
     monkeypatch.setenv("NEXUS_RUN_EVALUATIONS_INLINE", "true")
     for cached in (config.get_settings, db.get_engine, db._session_factory):

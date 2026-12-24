@@ -37,6 +37,7 @@ const PROJECT = {
   role: 'owner',
   models: 2,
   evaluations: 5,
+  is_sample: false,
 };
 
 beforeEach(() => {
@@ -72,6 +73,18 @@ it('lists the projects of the signed-in person', async () => {
   const row = link.closest('tr')!;
   expect(within(row).getByText('Owner')).toBeDefined();
   expect(screen.getByText('ana')).toBeDefined();
+});
+
+it('shows which installation this is and marks sample projects', async () => {
+  stubApi({
+    'GET /api/accounts/session': { body: { user: 'ana' } },
+    'GET /api/health': { body: { status: 'ok', environment: 'local' } },
+    'GET /api/projects': { body: [PROJECT, { ...PROJECT, key: 'demo', is_sample: true }] },
+  });
+  render(<App />);
+
+  expect(await screen.findByText('Local')).toBeDefined();
+  expect(await screen.findAllByText('Sample data')).toHaveLength(1);
 });
 
 it('explains what to do when there are no projects, and creates one', async () => {

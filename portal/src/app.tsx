@@ -17,12 +17,12 @@ import { NewEvaluationPage } from './pages/new-evaluation-page';
 import { ProjectPage } from './pages/project-page';
 import { ProjectsPage } from './pages/projects-page';
 import { AppShell } from './shell/app-shell';
-import { BANAMEX_OVERRIDES } from './theme/banamex-theme';
+import { NEXUS_OVERRIDES } from './theme/nexus-theme';
 
 import type { AccountStore } from './access/types';
 
 const engine = new Styletron();
-const theme = createLightTheme(BANAMEX_OVERRIDES);
+const theme = createLightTheme(NEXUS_OVERRIDES);
 // Accounts are kept by the Nexus API. Single sign-on replaces this one store.
 const defaultAccounts = createApiAccountStore();
 

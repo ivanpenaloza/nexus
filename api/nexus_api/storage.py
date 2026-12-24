@@ -15,7 +15,10 @@ MAX_EXAMPLES = 3
 
 
 def folder() -> Path:
-    path = get_settings().storage_path
+    kind, _, place = get_settings().storage_url.partition(":")
+    if kind != "file" or not place:
+        raise ValueError("NEXUS_STORAGE_URL must look like file:///data")
+    path = Path(place.removeprefix("//"))
     path.mkdir(parents=True, exist_ok=True)
     return path
 

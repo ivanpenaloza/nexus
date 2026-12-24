@@ -17,7 +17,7 @@ COPY api api
 RUN useradd --create-home nexus && mkdir -p /data && chown nexus /data
 USER nexus
 WORKDIR /app/api
-ENV NEXUS_STORAGE_PATH=/data
+ENV NEXUS_STORAGE_URL=file:///data
 EXPOSE 8000
 
 # Bring the database up to date, then serve.

@@ -38,6 +38,11 @@ export function StageTag({ stage }: { stage: Stage }) {
   return <Label {...STAGE[stage]} />;
 }
 
+/** Marks a project whose data is invented. */
+export function SampleTag() {
+  return <Label label="Sample data" kind="neutral" />;
+}
+
 /** Whether an evaluation met its thresholds; nothing when it had none. */
 export function ChecksTag({ passed }: { passed: boolean | null }) {
   if (passed === null) return null;

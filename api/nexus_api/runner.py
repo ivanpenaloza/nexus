@@ -10,8 +10,9 @@ from nexus_kpi import evaluate
 from sqlalchemy.orm import Session
 
 from nexus_api import audit, storage
+from nexus_api.clock import now
 from nexus_api.db import new_session
-from nexus_api.models import Evaluation, Project, now
+from nexus_api.models import Evaluation, Project
 
 log = logging.getLogger(__name__)
 

@@ -10,6 +10,7 @@ import { DataTable } from '../components/data-table';
 import { FormDialog } from '../components/form-dialog';
 import { formatDate, KEY_PATTERN, toKey } from '../components/format';
 import { EmptyState, Loaded, PageHeader } from '../components/layout';
+import { SampleTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 
 import type { Project } from '../api/types';
@@ -18,7 +19,14 @@ import type { Column } from '../components/data-table';
 const ROLE_LABELS = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
 
 const COLUMNS: Column<Project>[] = [
-  { header: 'Project', cell: (p) => <TextLink to={`/p/${p.key}`}>{p.name}</TextLink> },
+  {
+    header: 'Project',
+    cell: (p) => (
+      <>
+        <TextLink to={`/p/${p.key}`}>{p.name}</TextLink> {p.is_sample && <SampleTag />}
+      </>
+    ),
+  },
   { header: 'What it is for', cell: (p) => p.description || '—' },
   { header: 'Models', cell: (p) => p.models, align: 'right', narrow: true },
   { header: 'Evaluations', cell: (p) => p.evaluations, align: 'right', narrow: true },

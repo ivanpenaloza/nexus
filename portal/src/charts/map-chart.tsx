@@ -12,7 +12,7 @@ import type { MapChart as MapSpec } from '../api/types';
 
 type Layer = 'areas' | 'records';
 
-const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 function escapeHtml(text: string): string {
@@ -113,15 +113,18 @@ export function MapChart({ chart }: { chart: MapSpec }) {
           marginBottom: theme.sizing.scale400,
         })}
       >
-        <ButtonGroup
-          mode="radio"
-          size="compact"
-          selected={layer === 'areas' ? 0 : 1}
-          onClick={(_event, index) => setLayer(index === 0 ? 'areas' : 'records')}
-        >
-          <Button>Areas</Button>
-          <Button>Records</Button>
-        </ButtonGroup>
+        {/* The API sends single records to editors and owners only. */}
+        {chart.groups.length > 0 && (
+          <ButtonGroup
+            mode="radio"
+            size="compact"
+            selected={layer === 'areas' ? 0 : 1}
+            onClick={(_event, index) => setLayer(index === 0 ? 'areas' : 'records')}
+          >
+            <Button>Areas</Button>
+            <Button>Records</Button>
+          </ButtonGroup>
+        )}
         <div
           aria-label="Legend"
           className={css({

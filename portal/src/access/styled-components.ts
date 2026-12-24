@@ -1,12 +1,12 @@
 import { styled } from 'baseui';
 
-import { BANAMEX_FONT_FAMILY, BANAMEX_PALETTE } from '../theme/banamex-theme';
+import { NEXUS_FONT_FAMILY, NEXUS_PALETTE } from '../theme/nexus-theme';
 
-const P = BANAMEX_PALETTE;
+const P = NEXUS_PALETTE;
 const NIGHT = '#001E27';
 const MUTED_ON_NIGHT = '#C4E4EB';
 const MUTED_ON_WHITE = '#4A6A73';
-const LINK_ON_WHITE = '#00707F';
+const LINK_ON_WHITE = P.teal600;
 const FIELD_BORDER = '#6E949E';
 const ERROR_ON_WHITE = '#B00020';
 const EASE_IN_OUT = 'cubic-bezier(.77, 0, .18, 1)';
@@ -22,7 +22,7 @@ export const StyledAccessStage = styled('main', {
   overflow: 'hidden',
   background: NIGHT,
   color: P.white,
-  fontFamily: BANAMEX_FONT_FAMILY,
+  fontFamily: NEXUS_FONT_FAMILY,
 });
 
 export const StyledAccessTerrain = styled('canvas', {

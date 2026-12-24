@@ -7,6 +7,7 @@ from typing import Any
 
 import pandas as pd
 
+from nexus_kpi.kpis._classes import per_class
 from nexus_kpi.registry import (
     MODEL_TYPES,
     Columns,
@@ -23,7 +24,7 @@ OPERATORS = {
     "<=": operator.le,
     "<": operator.lt,
 }
-MAX_SEGMENT_VALUES = 25
+MAX_SEGMENT_VALUES = 50  # enough for the 32 states of Mexico
 UNCOMPUTABLE = (ValueError, ZeroDivisionError, FloatingPointError)
 
 
@@ -50,7 +51,7 @@ def evaluate(
         min_segment_rows: Segments smaller than this are left out.
 
     Returns:
-        A report as plain data: KPIs, segments, charts and check results.
+        A report as plain data: KPIs, segments, KPIs per class, charts and check results.
     """
     discover()
     if model_type not in MODEL_TYPES:
@@ -85,6 +86,7 @@ def evaluate(
         "options": dict(data.options),
         "kpis": kpis,
         "segments": _segments(data, model_type, segments or [], min_segment_rows),
+        "classes": _classes(data) if model_type == "multiclass" else [],
         "charts": _charts(data, model_type),
         "checks": _checks(values, checks or []),
     }
@@ -142,6 +144,12 @@ def _segments(
                 }
             )
     return results
+
+
+def _classes(data: Scored) -> list[dict[str, Any]]:
+    """The KPIs of each class as data, for rules and other systems; the charts draw them."""
+    scores = per_class(data).astype({"records": int})
+    return [{"class": str(name), **row} for name, row in scores.to_dict("index").items()]
 
 
 def _charts(data: Scored, model_type: str) -> list[dict[str, Any]]:

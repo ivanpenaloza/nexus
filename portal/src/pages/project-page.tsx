@@ -23,7 +23,7 @@ import { DataTable } from '../components/data-table';
 import { FormDialog } from '../components/form-dialog';
 import { formatDate, KEY_PATTERN, toKey } from '../components/format';
 import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
-import { StageTag } from '../components/tags';
+import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 import { Trail } from '../shell/trail';
 import { evaluationColumns } from './evaluation-columns';
@@ -34,7 +34,7 @@ import type { Column } from '../components/data-table';
 
 const TABS = ['models', 'evaluations', 'people', 'activity'] as const;
 const ROLE_OPTIONS: { id: Role; label: string }[] = [
-  { id: 'viewer', label: 'Viewer: can see everything' },
+  { id: 'viewer', label: 'Viewer: can see everything except single records' },
   { id: 'editor', label: 'Editor: can register models and run evaluations' },
   { id: 'owner', label: 'Owner: can also manage people and stages' },
 ];
@@ -52,7 +52,11 @@ export function ProjectPage() {
       <Loaded query={project}>
         {(loaded) => (
           <>
-            <PageHeader title={loaded.name} lead={loaded.description || undefined} />
+            <PageHeader
+              title={loaded.name}
+              lead={loaded.description || undefined}
+              actions={loaded.is_sample ? <SampleTag /> : undefined}
+            />
             <Tabs
               activeKey={tab}
               onChange={({ activeKey }) => setParams({ tab: String(activeKey) }, { replace: true })}

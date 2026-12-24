@@ -14,7 +14,9 @@ MAX_GROUPS = 8
 NUMERIC_BANDS = 5
 MAX_POINTS = 2000
 MAX_CELLS = 2500
-GRID = 60  # cells along the longer side of the area covered
+MIN_CELL_RECORDS = 5  # a smaller area could give away where one customer lives
+GRIDS = (60, 40, 25, 15, 10, 6)  # cells along the longer side of the area covered
+SHOWN = 0.9  # share of the records that a grid must show, or a coarser one is tried
 
 
 def _is_continuous(values: pd.Series) -> bool:
@@ -32,26 +34,36 @@ def _groups(values: pd.Series) -> pd.Series:
 
 
 def _cells(rows: pd.DataFrame, lat: str, lng: str, color: str) -> tuple[list[dict], float]:
+    """The finest grid that still shows most records, now that small cells are hidden."""
+    for grid in GRIDS:
+        cells, size = _grid(rows, lat, lng, color, grid)
+        if sum(cell["count"] for cell in cells) >= SHOWN * len(rows):
+            break
+    return cells, size
+
+
+def _grid(
+    rows: pd.DataFrame, lat: str, lng: str, color: str, grid: int
+) -> tuple[list[dict], float]:
     span = max(np.ptp(rows[lat]), np.ptp(rows[lng]), 1e-6)
-    size = float(span / GRID)
+    size = float(span / grid)
     keys = pd.DataFrame(
         {
             "row": np.floor((rows[lat] - rows[lat].min()) / size).astype(int),
             "col": np.floor((rows[lng] - rows[lng].min()) / size).astype(int),
-            "lat": rows[lat].to_numpy(),
-            "lng": rows[lng].to_numpy(),
         }
     )
     numeric = pd.api.types.is_numeric_dtype(rows[color])
     keys["value"] = rows[color].to_numpy(dtype=float) if numeric else np.nan
-    grouped = keys.groupby(["row", "col"]).agg(
-        lat=("lat", "mean"), lng=("lng", "mean"), count=("lat", "size"), value=("value", "mean")
+    grouped = keys.groupby(["row", "col"], as_index=False).agg(
+        count=("col", "size"), value=("value", "mean")
     )
+    grouped = grouped[grouped["count"] >= MIN_CELL_RECORDS]
     grouped = grouped.sort_values("count", ascending=False).head(MAX_CELLS)
     cells = [
         {
-            "lat": round(float(c.lat), 6),
-            "lng": round(float(c.lng), 6),
+            "lat": round(float(rows[lat].min() + (c.row + 0.5) * size), 6),
+            "lng": round(float(rows[lng].min() + (c.col + 0.5) * size), 6),
             "count": int(c.count),
             "value": None if np.isnan(c.value) else round(float(c.value), 6),
         }
@@ -94,6 +106,9 @@ def geo_map(data: Scored):
         groups.append({"name": str(name), "points": points})
 
     shown = "" if len(sample) == len(rows) else f" Points are a sample of {len(sample):,}."
+    left_out = len(rows) - sum(cell["count"] for cell in cells)
+    if left_out:
+        shown += f" {left_out:,} are in areas too small to show."
     return [
         {
             "type": "map",

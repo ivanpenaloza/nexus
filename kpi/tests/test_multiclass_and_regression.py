@@ -41,6 +41,9 @@ def test_multiclass_charts_show_every_class(classified):
         labels=["high", "low", "medium"],
     )
     assert recall["high"] == pytest.approx(expected_recall[0], abs=1e-6)
+    as_data = {c["class"]: c for c in report["classes"]}
+    assert as_data["high"]["recall"] == pytest.approx(expected_recall[0])
+    assert sum(c["records"] for c in report["classes"]) == len(classified)
     json.dumps(report, allow_nan=False)
 
 

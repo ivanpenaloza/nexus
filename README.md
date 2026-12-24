@@ -33,6 +33,8 @@ Changes to files under `portal/`, `api/` and `kpi/` show up without restarting. 
 
 To work inside a ready-made environment with Python, Node, Terraform and the AWS CLI, open the folder in VS Code and choose "Reopen in Container".
 
+The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev` or `production`. The database remembers the first answer for ever, and refuses sample data in production.
+
 ## First steps in the portal
 
 1. **New project.** A project groups the models of one use case and the people who work on them.
@@ -42,7 +44,7 @@ To work inside a ready-made environment with Python, Node, Terraform and the AWS
 5. **Compare** two or more evaluations of a model side by side.
 6. **Versions and stages.** Add a version for each retraining. A project owner moves versions between development, candidate, production and retired.
 
-Roles in a project: a viewer sees everything, an editor also registers models and runs evaluations, an owner also manages people and stages. Someone who is not a member cannot open the project. Every change is listed under the project's Activity tab.
+Roles in a project: a viewer sees everything except single records on the map, an editor also registers models and runs evaluations, an owner also manages people and stages. Someone who is not a member cannot open the project. Every change is listed under the project's Activity tab.
 
 ## Add a KPI, a chart or a model type
 

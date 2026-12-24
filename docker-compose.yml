@@ -4,7 +4,8 @@
 #   API      http://localhost:8180/api/docs
 #   Database localhost:5480 (user nexus, password nexus, database nexus)
 #
-# The ports are unusual on purpose, so Nexus can run beside other projects.
+# The ports are unusual on purpose, so Nexus can run beside other projects. No container may
+# use swap (memswap_limit equals mem_limit): one that needs too much fails alone.
 name: nexus
 
 services:
@@ -21,13 +22,16 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
-    mem_limit: 512m
+    mem_limit: 768m
+    memswap_limit: 768m
 
   api:
     build:
       context: .
       dockerfile: api/Dockerfile
     environment:
+      NEXUS_ENVIRONMENT: local
+      NEXUS_STORAGE_URL: file:///data
       NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
     # --reload restarts the API when a file under api/ or kpi/ changes.
     command: >
@@ -43,6 +47,7 @@ services:
       db:
         condition: service_healthy
     mem_limit: 1g
+    memswap_limit: 1g
 
   portal:
     image: node:24-slim
@@ -57,6 +62,7 @@ services:
       - portal_modules:/app/node_modules
     depends_on: [api]
     mem_limit: 1g
+    memswap_limit: 1g
 
 volumes:
   db:

@@ -4,16 +4,14 @@ import type { Theme } from 'baseui';
 import type { Typography } from 'baseui/themes';
 
 /**
- * Banamex-style look for Studio: deep teal primary, red accent, light teal surfaces,
- * rounded cards and pill buttons. Values come from the public banamex.com stylesheet.
- *
- * The brand's own typefaces are proprietary, so an open typeface with similar
- * proportions is used. The consuming app is responsible for loading it.
+ * The Nexus look: deep teal primary, red accent, light teal surfaces, rounded cards
+ * and pill buttons, in the open typeface Figtree (loaded by main.tsx).
  */
-export const BANAMEX_PALETTE = {
+export const NEXUS_PALETTE = {
   teal900: '#001E22',
   teal800: '#003746',
   teal700: '#005162',
+  teal600: '#00707F', // links: the lightest teal that is readable on every page background
   teal500: '#008294',
   teal200: '#A0D6E2',
   teal100: '#DAE9EE',
@@ -24,21 +22,21 @@ export const BANAMEX_PALETTE = {
   white: '#FFFFFF',
 } as const;
 
-export const BANAMEX_FONT_FAMILY =
+export const NEXUS_FONT_FAMILY =
   '"Figtree Variable", Figtree, system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif';
 
-const P = BANAMEX_PALETTE;
+const P = NEXUS_PALETTE;
 
 // Base Web stores the family on every typography level, so each one is overridden.
 const typography = Object.fromEntries(
   // cast: Object.keys widens to string[]; the keys are exactly the theme's typography levels
   (Object.keys(LightTheme.typography) as (keyof Typography)[]).map((level) => [
     level,
-    { fontFamily: BANAMEX_FONT_FAMILY },
+    { fontFamily: NEXUS_FONT_FAMILY },
   ])
 );
 
-export const BANAMEX_OVERRIDES = {
+export const NEXUS_OVERRIDES = {
   colors: {
     // Foundation colours: Base Web derives its semantic tokens from these.
     primaryA: P.teal800,
@@ -62,8 +60,8 @@ export const BANAMEX_OVERRIDES = {
     buttonSecondaryHover: P.teal100,
     buttonSecondaryActive: P.teal200,
 
-    linkText: P.teal500,
-    linkVisited: P.teal500,
+    linkText: P.teal600,
+    linkVisited: P.teal600,
     linkHover: P.teal800,
     linkActive: P.teal900,
 

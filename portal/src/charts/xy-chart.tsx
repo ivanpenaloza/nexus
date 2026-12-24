@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { BANAMEX_FONT_FAMILY } from '../theme/banamex-theme';
+import { NEXUS_FONT_FAMILY } from '../theme/nexus-theme';
 import { GRID, REFERENCE_LINE, SERIES, TEXT, TEXT_MUTED } from '../theme/chart-colors';
 
 import type { XyChart as XyChartSpec } from '../api/types';
@@ -66,7 +66,7 @@ export function XyChart({ chart }: { chart: XyChartSpec }) {
         {
           height: HEIGHT,
           margin: { t: 8, r: 12, b: 44, l: 52 },
-          font: { family: BANAMEX_FONT_FAMILY, color: TEXT },
+          font: { family: NEXUS_FONT_FAMILY, color: TEXT },
           paper_bgcolor: 'rgba(0,0,0,0)',
           plot_bgcolor: 'rgba(0,0,0,0)',
           showlegend: chart.series.length > 1,

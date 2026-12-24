@@ -62,17 +62,34 @@ def test_unknown_model_type_is_explained(scored):
         evaluate(scored, "ranking", BINARY)
 
 
-def test_map_counts_every_record_and_samples_points(scored):
+def test_map_counts_the_records_and_samples_points(scored):
     report = evaluate(scored, "binary", {**BINARY, **GEO})
     chart = next(c for c in report["charts"] if c["type"] == "map")
 
     assert chart["records"] == 3000
-    assert sum(cell["count"] for cell in chart["cells"]) == 3000
+    shown = sum(cell["count"] for cell in chart["cells"])
+    assert 2700 <= shown < 3000
+    assert f"{3000 - shown:,} are in areas too small to show." in chart["description"]
+    assert min(cell["count"] for cell in chart["cells"]) >= 5
     assert sum(len(g["points"]) for g in chart["groups"]) == 2000
     point = chart["groups"][0]["points"][0]
     assert point["id"].startswith("C")
     assert set(point["details"]) == {"defaulted", "score", "region"}
     assert all(0 <= cell["value"] <= 1 for cell in chart["cells"])
+
+
+def test_a_customer_living_alone_is_not_on_the_map(scored):
+    scored.loc[0, ["lat", "lng"]] = [25.7, -100.3]  # far from everyone else
+    chart = next(
+        c for c in evaluate(scored, "binary", {**BINARY, **GEO})["charts"] if c["type"] == "map"
+    )
+    assert all(cell["lat"] < 25 for cell in chart["cells"])
+
+
+def test_every_state_of_mexico_gets_its_own_segment(scored):
+    scored["state"] = [f"{i % 32 + 1:02d}" for i in range(len(scored))]
+    report = evaluate(scored, "binary", BINARY, segments=["state"])
+    assert len(report["segments"]) == 32
 
 
 def test_map_ignores_impossible_coordinates(scored):

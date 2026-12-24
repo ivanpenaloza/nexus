@@ -51,6 +51,6 @@ def test_passwords_are_stored_hashed_and_tokens_as_digests(client):
 
 
 def test_nothing_but_sign_up_log_in_and_health_works_without_a_session(client):
-    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/api/health").json()["status"] == "ok"
     for path in ("/api/projects", "/api/catalog", "/api/accounts/session"):
         assert client.get(path).status_code == 401

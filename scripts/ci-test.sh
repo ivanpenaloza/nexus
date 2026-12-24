@@ -1,46 +1,73 @@
 #!/usr/bin/env bash
 # Every check that must pass before a pull request can merge or a pipeline can deploy.
-# Runs the same way on a laptop and in CodeBuild.
+# Runs the same way on a laptop and in CodeBuild. The parts do not depend on each other,
+# so they run at the same time; each prints its output when it ends.
 # Needs: python 3.11 or newer with uv, node 22 or newer with npm, and terraform.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VENV=${NEXUS_VENV:-$ROOT/.venv}
+LOGS=$(mktemp -d)
+trap 'rm -rf "$LOGS"' EXIT
 
-step() { printf '\n== %s\n' "$*"; }
-
-step "Python environment"
-[ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
-uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]"
-
-for package in kpi api; do
-  step "$package: lint, format and tests"
-  cd "$ROOT/$package"
+python_package() {
+  cd "$ROOT/$1"
   "$VENV/bin/ruff" check .
   "$VENV/bin/ruff" format --check .
   "$VENV/bin/python" -m pytest -q -p no:cacheprovider
+}
+kpi() { python_package kpi; }
+api() { python_package api; }
+
+portal() {
+  cd "$ROOT/portal"
+  npm ci --no-audit --no-fund --silent
+  npm run --silent lint
+  npm run --silent typecheck
+  npm run --silent format
+  npm run --silent test
+  npm run --silent build
+}
+
+terraform_stacks() {
+  cd "$ROOT/infra/terraform"
+  terraform fmt -check -recursive .
+  local stack
+  for stack in bootstrap stacks/shared envs/dev envs/prod; do
+    cd "$ROOT/infra/terraform/$stack"
+    terraform init -backend=false -input=false >/dev/null
+    terraform validate
+  done
+}
+
+local_files() {
+  if command -v docker >/dev/null; then
+    docker compose -f "$ROOT/docker-compose.yml" config --quiet
+  fi
+  bash -n "$ROOT/scripts/dev.sh"
+}
+
+printf '== Python environment\n'
+[ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
+uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]"
+
+PARTS=(kpi api portal terraform_stacks local_files)
+declare -A RUNNING
+for part in "${PARTS[@]}"; do
+  # A new shell, because `set -e` is ignored inside a function whose result is tested.
+  (set -e; "$part") >"$LOGS/$part" 2>&1 &
+  RUNNING[$part]=$!
 done
 
-step "Portal: lint, types, format, tests and build"
-cd "$ROOT/portal"
-npm ci --no-audit --no-fund --silent
-npm run --silent lint
-npm run --silent typecheck
-npm run --silent format
-npm run --silent test
-npm run --silent build
-
-step "Terraform: format and validate"
-cd "$ROOT/infra/terraform"
-terraform fmt -check -recursive .
-for stack in bootstrap stacks/shared envs/dev envs/prod; do
-  (cd "$stack" && terraform init -backend=false -input=false >/dev/null && terraform validate)
+FAILED=()
+for part in "${PARTS[@]}"; do
+  if wait "${RUNNING[$part]}"; then result=passed; else result=FAILED; FAILED+=("$part"); fi
+  printf '\n== %s: %s\n' "$part" "$result"
+  cat "$LOGS/$part"
 done
 
-step "Local environment files"
-if command -v docker >/dev/null; then
-  docker compose -f "$ROOT/docker-compose.yml" config --quiet
+if [ ${#FAILED[@]} -gt 0 ]; then
+  printf '\nFailed: %s\n' "${FAILED[*]}"
+  exit 1
 fi
-bash -n "$ROOT/scripts/dev.sh"
-
 printf '\nAll checks passed.\n'

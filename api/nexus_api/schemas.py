@@ -49,6 +49,7 @@ class ProjectOut(Out):
     role: Role | None = None
     models: int = 0
     evaluations: int = 0
+    is_sample: bool = False
 
 
 class MemberIn(BaseModel):

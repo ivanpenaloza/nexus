@@ -7,7 +7,7 @@ from sqlalchemy import select
 from nexus_api import audit, runner, storage
 from nexus_api.config import get_settings
 from nexus_api.deps import Caller, Db, Editable, Viewable, fail
-from nexus_api.models import Evaluation, Project, Upload
+from nexus_api.models import Evaluation, Project, ProjectMember, Upload
 from nexus_api.routers.registry import find_model
 from nexus_api.schemas import EvaluationDetail, EvaluationIn, EvaluationOut, UploadOut
 
@@ -168,6 +168,16 @@ def _find(db, project: Project, evaluation_id: int) -> Evaluation:
     return evaluation
 
 
+def _without_records(report: dict) -> dict:
+    """The report with areas only on its maps: single records show where customers live."""
+    charts = [{**c, "groups": []} if c["type"] == "map" else c for c in report["charts"]]
+    return {**report, "charts": charts}
+
+
 @router.get("/evaluations/{evaluation_id}", response_model=EvaluationDetail)
-def get_evaluation(evaluation_id: int, project: Viewable, db: Db):
-    return _out(_find(db, project, evaluation_id), EvaluationDetail)
+def get_evaluation(evaluation_id: int, project: Viewable, db: Db, caller: Caller):
+    detail = _out(_find(db, project, evaluation_id), EvaluationDetail)
+    role = db.get(ProjectMember, (project.id, caller.id)).role
+    if role == "viewer" and detail.report:
+        detail.report = _without_records(detail.report)
+    return detail
