@@ -12,10 +12,13 @@ import type {
   Activity,
   AreaShape,
   Borders,
+  ComparisonSettings,
   Evaluation,
   EvaluationDetail,
   Health,
   Hexagons,
+  History,
+  Margins,
   Member,
   Model,
   ModelType,
@@ -28,10 +31,13 @@ import type {
   Records,
   Role,
   SavedAreaNumbers,
+  SavedComparison,
   Stage,
   StateBorders,
   Tool,
   ToolChange,
+  TrainingCurve,
+  TrainingRuns,
   Upload,
 } from './types';
 
@@ -358,6 +364,121 @@ export function useSavedAreas(project: string, tool: Tool, evaluation: number | 
     enabled: evaluation !== undefined && tool.settings.areas.length > 0,
     ...FINISHED,
   });
+}
+
+// --- Training runs and comparisons ------------------------------------------------------
+
+export function useTrainingRuns(project: string, model: string) {
+  const { api } = useApi();
+  return useQuery({
+    queryKey: ['projects', project, 'models', model, 'runs'],
+    queryFn: () => api.get<TrainingRuns>(`/projects/${project}/models/${model}/runs`),
+  });
+}
+
+/** How each measure moved while these runs were training, in the order given. */
+export function useTrainingCurves(project: string, model: string, runs: string[]) {
+  const { api } = useApi();
+  return useQueries({
+    queries: runs.map((run) => ({
+      queryKey: ['projects', project, 'models', model, 'runs', run, 'curves'],
+      queryFn: () =>
+        api.get<TrainingCurve[]>(`/projects/${project}/models/${model}/runs/${run}/curves`),
+    })),
+  });
+}
+
+/** Says which training run made a version; null takes the link away. */
+export function useSetTrainingRun(project: string, model: string) {
+  const { api } = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ version, run }: { version: number; run: string | null }) =>
+      api.send<ModelVersion>(
+        'PUT',
+        `/projects/${project}/models/${model}/versions/${version}/training-run`,
+        { run }
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['projects', project] }),
+  });
+}
+
+/** Every finished evaluation of a model, in the order of the days of its records. */
+export function useHistory(project: string, model: string) {
+  const { api } = useApi();
+  return useQuery({
+    queryKey: ['projects', project, 'models', model, 'history'],
+    queryFn: () => api.get<History>(`/projects/${project}/models/${model}/history`),
+  });
+}
+
+/** The luck in each evaluation's difference with the baseline. Slow, so one after another. */
+export function useMargins(project: string, evaluations: number[], baseline: number) {
+  const { api } = useApi();
+  const client = useQueryClient();
+  const keys = evaluations.map((id) => ['projects', project, 'margins', id, baseline]);
+  const next = keys.findIndex((k) => (client.getQueryState(k)?.status ?? 'pending') === 'pending');
+  return useQueries({
+    queries: evaluations.map((id, index) => ({
+      queryKey: keys[index],
+      queryFn: () =>
+        api.get<Margins>(`/projects/${project}/evaluations/${id}/margins?against=${baseline}`),
+      enabled: next === -1 || index <= next,
+      staleTime: Infinity,
+    })),
+  });
+}
+
+export function useComparisons(project: string) {
+  const { api } = useApi();
+  return useQuery({
+    queryKey: ['projects', project, 'comparisons'],
+    queryFn: () => api.get<SavedComparison[]>(`/projects/${project}/comparisons`),
+  });
+}
+
+export function useComparison(project: string, id: number | undefined) {
+  const { api } = useApi();
+  return useQuery({
+    queryKey: ['projects', project, 'comparisons', id],
+    queryFn: () => api.get<SavedComparison>(`/projects/${project}/comparisons/${id}`),
+    enabled: id !== undefined,
+  });
+}
+
+/** Saves, changes and removes the comparisons of a project. */
+export function useComparisonChanges(project: string) {
+  const { api } = useApi();
+  const client = useQueryClient();
+  const path = `/projects/${project}/comparisons`;
+  const key = ['projects', project, 'comparisons'];
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: key, exact: true }),
+      client.invalidateQueries({ queryKey: ['projects', project, 'activity'], exact: true }),
+    ]);
+  const onSuccess = (saved: SavedComparison) => {
+    client.setQueryData([...key, saved.id], saved);
+    return refresh();
+  };
+  const save = useMutation({
+    mutationFn: (body: { name: string; settings: ComparisonSettings }) =>
+      api.send<SavedComparison>('POST', path, body),
+    onSuccess,
+  });
+  const change = useMutation({
+    mutationFn: ({ id, ...body }: { id: number; name?: string; settings?: ComparisonSettings }) =>
+      api.send<SavedComparison>('PATCH', `${path}/${id}`, body),
+    onSuccess,
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api.send<void>('DELETE', `${path}/${id}`),
+    onSuccess: (_, id) => {
+      client.removeQueries({ queryKey: [...key, id] });
+      return refresh();
+    },
+  });
+  return { save, change, remove };
 }
 
 export function useStartEvaluation(project: string) {

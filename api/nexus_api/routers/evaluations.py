@@ -7,7 +7,7 @@ from sqlalchemy import select
 from nexus_api import audit, runner, storage
 from nexus_api.config import get_settings
 from nexus_api.deps import Caller, Db, Editable, Viewable, fail
-from nexus_api.models import Evaluation, Project, ProjectMember, Upload
+from nexus_api.models import Evaluation, Model, Project, ProjectMember, Upload
 from nexus_api.routers.registry import find_model
 from nexus_api.schemas import EvaluationDetail, EvaluationIn, EvaluationOut, PlacesOut, UploadOut
 
@@ -187,13 +187,12 @@ def get_evaluation(evaluation_id: int, project: Viewable, db: Db, caller: Caller
     return detail
 
 
-@router.get("/models/{model_key}/places", response_model=PlacesOut)
-def model_by_place(model_key: str, project: Viewable, db: Db):
-    """The KPIs of a model in each state, for every evaluation that has them.
+def latest_evaluations(db, model: Model, *, by_state: bool = False) -> list[Evaluation]:
+    """The finished evaluations of a model, in order of the days of their records.
 
     When the same version was evaluated twice on the same days, only the last one counts.
+    ``by_state`` leaves out those without KPIs for each state.
     """
-    model = find_model(db, project, model_key)
     found = db.scalars(
         select(Evaluation)
         .where(Evaluation.model_id == model.id, Evaluation.status == "succeeded")
@@ -201,16 +200,23 @@ def model_by_place(model_key: str, project: Viewable, db: Db):
     )
     latest = {}
     for e in found:
-        if e.report.get("regions"):
-            same_days = (e.data_from, e.data_to) if e.data_from or e.data_to else e.id
-            latest[e.model_version_id, same_days] = e
-    chosen = sorted(
+        if by_state and not e.report.get("regions"):
+            continue
+        same_days = (e.data_from, e.data_to) if e.data_from or e.data_to else e.id
+        latest[e.model_version_id, same_days] = e
+    return sorted(
         latest.values(),
         key=lambda e: (
             e.data_from or e.data_to or e.created_at.date(),
             e.model_version.version if e.model_version else 0,
         ),
     )
+
+
+@router.get("/models/{model_key}/places", response_model=PlacesOut)
+def model_by_place(model_key: str, project: Viewable, db: Db):
+    """The KPIs of a model in each state, for every evaluation that has them."""
+    chosen = latest_evaluations(db, find_model(db, project, model_key), by_state=True)
     return {
         "kpis": chosen[-1].report["kpis"] if chosen else [],
         "evaluations": [

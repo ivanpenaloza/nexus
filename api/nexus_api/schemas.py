@@ -77,10 +77,15 @@ class StageIn(BaseModel):
     stage: Stage
 
 
+class TrainingRunIn(BaseModel):
+    run: str | None = Field(max_length=64)  # empty takes the link away
+
+
 class VersionOut(Out):
     version: int
     stage: Stage
     notes: str
+    training_run: str | None
     created_by: str
     created_at: datetime
 
@@ -309,6 +314,103 @@ class RecordOnMap(BaseModel):
 class RecordsOut(BaseModel):
     total: int
     records: list[RecordOnMap]
+
+
+class RunOut(BaseModel):
+    """One training run: how it was set up and how good it was."""
+
+    id: str
+    name: str
+    version: int | None
+    started_at: datetime | None
+    settings: dict[str, float | str]
+    results: dict[str, dict[str, float]]  # file it was measured on -> KPI -> value
+
+
+class RunsOut(BaseModel):
+    connected: bool  # whether this installation has a tool that records training
+    kpis: list[PlaceKpi]
+    runs: list[RunOut]
+
+
+class CurveOut(Out):
+    name: str
+    steps: list[int]
+    values: list[float]
+
+
+class HistoryEvaluation(BaseModel):
+    id: int
+    name: str
+    version: int | None
+    data_from: date | None
+    data_to: date | None
+    kpis: dict[str, float | None]
+    checks: list[dict[str, Any]]
+
+
+class HistoryOut(BaseModel):
+    kpis: list[PlaceKpi]
+    evaluations: list[HistoryEvaluation]
+
+
+class MarginsOut(BaseModel):
+    same_records: bool
+    rounds: int
+    confidence: int
+    ranges: dict[str, tuple[float, float]]
+
+
+# The charts of the Compare page. Each is in portal/src/compare/chart-kinds.tsx.
+ComparisonChart = Literal[
+    "kpis",
+    "curves",
+    "luck",
+    "settings",
+    "learning",
+    "recipe",
+    "history",
+    "parallel",
+    "scatter",
+    "confusion",
+    "table",
+]
+
+
+class ComparisonSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evaluations: list[int] = Field(min_length=2, max_length=8)
+    baseline: int
+    hidden: list[int] = []
+    charts: list[ComparisonChart] = Field(max_length=20)
+
+    @model_validator(mode="after")
+    def _makes_sense(self):
+        chosen = set(self.evaluations)
+        if len(chosen) < len(self.evaluations) or len(set(self.charts)) < len(self.charts):
+            raise ValueError("Something is in the comparison twice.")
+        if self.baseline not in chosen or not set(self.hidden) < chosen:
+            raise ValueError("The baseline and what is hidden must be part of the comparison.")
+        return self
+
+
+class ComparisonIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    settings: ComparisonSettings
+
+
+class ComparisonPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    settings: ComparisonSettings | None = None
+
+
+class ComparisonOut(Out):
+    id: int
+    name: str
+    settings: ComparisonSettings
+    created_by: str
+    created_at: datetime
 
 
 class ActivityOut(Out):

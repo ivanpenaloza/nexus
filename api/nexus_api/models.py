@@ -117,13 +117,20 @@ class Model(Base):
 
 class ModelVersion(Base):
     __tablename__ = "model_versions"
-    __table_args__ = (UniqueConstraint("model_id", "version"),)
+    __table_args__ = (
+        UniqueConstraint("model_id", "version"),
+        UniqueConstraint("model_id", "training_run", name="one_version_per_training_run"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     model_id: Mapped[int] = mapped_column(ForeignKey("models.id", ondelete="CASCADE"))
     version: Mapped[int] = mapped_column(Integer)
     stage: Mapped[str] = mapped_column(String(16), default="development")
     notes: Mapped[str] = mapped_column(Text, default="")
+    # The run that trained it, as the tracking tool calls it. See ``nexus_api.training``.
+    training_run: Mapped[str | None] = mapped_column(String(64))
+    # The stage MLflow was last told about; another value than ``stage`` is still to be sent.
+    mlflow_stage: Mapped[str | None] = mapped_column(String(16))
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -165,6 +172,8 @@ class Evaluation(Base):
     data_to: Mapped[date | None] = mapped_column(Date)
     report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     error: Mapped[str | None] = mapped_column(Text)
+    # Where MLflow keeps a copy of the KPIs; empty until they are sent.
+    mlflow_run_id: Mapped[str | None] = mapped_column(String(64))
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -188,6 +197,187 @@ class ProjectTool(Base):
     settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SavedComparison(Base):
+    """Evaluations that someone put side by side, with the charts they chose."""
+
+    __tablename__ = "saved_comparisons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Pipeline(Base):
+    """Blocks that run in order, by hand or at a time. Airflow runs them; it calls them a Dag."""
+
+    __tablename__ = "pipelines"
+    __table_args__ = (UniqueConstraint("project_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    model_id: Mapped[int | None] = mapped_column(ForeignKey("models.id", ondelete="SET NULL"))
+    key: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # What people asked for: on, pausing (when the run that is going ends) or paused.
+    # Airflow is made to match it, so it can be asked for while Airflow is down.
+    wanted: Mapped[str] = mapped_column(String(16), default="on")
+    paused_by: Mapped[str | None] = mapped_column(String(64))
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    on_since: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    project: Mapped[Project] = relationship()
+    model: Mapped[Model | None] = relationship()
+    versions: Mapped[list[PipelineVersion]] = relationship(
+        back_populates="pipeline",
+        cascade="all, delete-orphan",
+        order_by="PipelineVersion.number",
+    )
+
+    @property
+    def current(self) -> PipelineVersion:
+        return self.versions[-1]
+
+
+class PipelineVersion(Base):
+    """What Airflow runs. It never changes: another time or setting makes another version."""
+
+    __tablename__ = "pipeline_versions"
+    __table_args__ = (UniqueConstraint("pipeline_id", "number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pipeline_id: Mapped[int] = mapped_column(ForeignKey("pipelines.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)
+    definition: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # Version of the model -> the training run that has its file, fixed when published.
+    models: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    mode: Mapped[str] = mapped_column(String(16), default="manual")  # manual, trial, production
+    model_version: Mapped[int | None] = mapped_column(Integer)
+    schedule: Mapped[str | None] = mapped_column(String(60))
+    timezone: Mapped[str] = mapped_column(String(40))
+    finish_by: Mapped[str | None] = mapped_column(String(5))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Airflow only looks at times after this one, so publishing starts nothing by itself.
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What Airflow says about it: waiting (not read yet), ready or error.
+    ready: Mapped[str] = mapped_column(String(16), default="waiting")
+    ready_problem: Mapped[str | None] = mapped_column(Text)
+    in_engine: Mapped[str | None] = mapped_column(String(16))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    pipeline: Mapped[Pipeline] = relationship(back_populates="versions")
+
+    @property
+    def engine_id(self) -> str:
+        return f"nexus-d{self.id:06d}"
+
+
+class PastJob(Base):
+    """Past days that someone asked to run together, one after another."""
+
+    __tablename__ = "past_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pipeline_id: Mapped[int] = mapped_column(
+        ForeignKey("pipelines.id", ondelete="CASCADE"), index=True
+    )
+    first: Mapped[date] = mapped_column(Date)
+    last: Mapped[date] = mapped_column(Date)
+    which: Mapped[str] = mapped_column(String(16))
+    days: Mapped[int] = mapped_column(Integer)  # how many runs were asked for
+    state: Mapped[str] = mapped_column(String(16), default="running")
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    pipeline: Mapped[Pipeline] = relationship()
+
+
+class PipelineRun(Base):
+    """One run of a pipeline, kept here so its history is there when Airflow is not."""
+
+    __tablename__ = "pipeline_runs"
+    __table_args__ = (
+        UniqueConstraint("pipeline_id", "number"),
+        UniqueConstraint("engine_id", "engine_run_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pipeline_id: Mapped[int] = mapped_column(ForeignKey("pipelines.id", ondelete="CASCADE"))
+    version_id: Mapped[int] = mapped_column(ForeignKey("pipeline_versions.id", ondelete="CASCADE"))
+    past_job_id: Mapped[int | None] = mapped_column(ForeignKey("past_jobs.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)
+    engine_id: Mapped[str] = mapped_column(String(40))
+    engine_run_id: Mapped[str | None] = mapped_column(String(250))
+    trigger: Mapped[str] = mapped_column(String(16))  # schedule, manual, past or sample
+    as_of: Mapped[date] = mapped_column(Date)
+    expected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(String(16), default="requested", index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    requested_by: Mapped[str | None] = mapped_column(String(64))
+    stopped_by: Mapped[str | None] = mapped_column(String(64))
+    note: Mapped[str] = mapped_column(Text, default="")
+    # Settings for this run only: block -> setting -> value.
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # What people and the schedule did to it: at, user, text.
+    actions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # Whether its models and evaluations are already in Nexus.
+    is_collected: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    evaluation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("evaluations.id", ondelete="SET NULL")
+    )
+
+    pipeline: Mapped[Pipeline] = relationship()
+    version: Mapped[PipelineVersion] = relationship()
+    past_job: Mapped[PastJob | None] = relationship()
+    blocks: Mapped[list[BlockRun]] = relationship(
+        back_populates="run", cascade="all, delete-orphan", order_by="BlockRun.attempt"
+    )
+
+
+class BlockRun(Base):
+    """One try of one block in one run."""
+
+    __tablename__ = "block_runs"
+    __table_args__ = (UniqueConstraint("run_id", "block", "attempt"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("pipeline_runs.id", ondelete="CASCADE"))
+    block: Mapped[str] = mapped_column(String(40))
+    attempt: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the block wrote about itself; see ``nexus_blocks.step``.
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    message: Mapped[str | None] = mapped_column(Text)
+
+    run: Mapped[PipelineRun] = relationship(back_populates="blocks")
+
+
+class EnginePart(Base):
+    """A part of the engine and when it last answered: scheduler, reader, api or mlflow."""
+
+    __tablename__ = "engine_parts"
+
+    name: Mapped[str] = mapped_column(String(16), primary_key=True)
+    state: Mapped[str] = mapped_column(String(16))  # ok or down
+    last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class SeedProject(Base):

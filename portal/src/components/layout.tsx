@@ -39,13 +39,30 @@ export function PageHeader(props: { title: string; lead?: ReactNode; actions?: R
 }
 
 /** A titled block of a page. */
-export function Section(props: { title: string; lead?: ReactNode; children: ReactNode }) {
+export function Section(props: {
+  title: string;
+  lead?: ReactNode;
+  /** A button beside the title. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   const [css, theme] = useStyletron();
   return (
     <section className={css({ marginTop: theme.sizing.scale900 })}>
-      <HeadingXSmall as="h2" marginTop={0} marginBottom="scale200">
-        {props.title}
-      </HeadingXSmall>
+      <div
+        className={css({
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: theme.sizing.scale500,
+          marginBottom: theme.sizing.scale200,
+        })}
+      >
+        <HeadingXSmall as="h2" margin={0}>
+          {props.title}
+        </HeadingXSmall>
+        {props.action}
+      </div>
       {props.lead && (
         <ParagraphSmall marginTop={0} marginBottom="scale500" color="contentSecondary">
           {props.lead}

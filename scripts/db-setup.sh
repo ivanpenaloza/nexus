@@ -15,5 +15,6 @@ SQL
 }
 
 add mlflow "$MLFLOW_DB_PASSWORD"
+add airflow "$AIRFLOW_DB_PASSWORD"
 # The tools cannot open the Nexus database.
 psql -v ON_ERROR_STOP=1 -d postgres -qc 'REVOKE CONNECT ON DATABASE nexus FROM PUBLIC'

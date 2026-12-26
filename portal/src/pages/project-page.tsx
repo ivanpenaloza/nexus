@@ -19,12 +19,14 @@ import {
   useRemoveMember,
   useSetMember,
 } from '../api/hooks';
+import { SavedComparisons } from '../compare/saved-comparisons';
 import { DataTable } from '../components/data-table';
 import { FormDialog } from '../components/form-dialog';
 import { formatDate, KEY_PATTERN, toKey } from '../components/format';
 import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
 import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
+import { PipelinesTab } from '../pipelines/list/pipelines-tab';
 import { Trail } from '../shell/trail';
 import { MapsTab } from '../tools/maps/maps-tab';
 import { evaluationColumns } from './evaluation-columns';
@@ -33,7 +35,7 @@ import { useProjectKey } from './use-project-key';
 import type { Activity, Member, Model, Project, Role } from '../api/types';
 import type { Column } from '../components/data-table';
 
-const TABS = ['models', 'evaluations', 'map', 'people', 'activity'] as const;
+const TABS = ['models', 'evaluations', 'pipelines', 'map', 'people', 'activity'] as const;
 const ROLE_OPTIONS: { id: Role; label: string }[] = [
   { id: 'viewer', label: 'Viewer: can see everything except single records' },
   { id: 'editor', label: 'Editor: can register models and run evaluations' },
@@ -79,6 +81,9 @@ export function ProjectPage() {
               </Tab>
               <Tab key="evaluations" title={`Evaluations (${loaded.evaluations})`}>
                 <EvaluationsTab project={loaded} />
+              </Tab>
+              <Tab key="pipelines" title="Pipelines">
+                <PipelinesTab project={loaded} />
               </Tab>
               <Tab
                 key="map"
@@ -268,6 +273,7 @@ function EvaluationsTab({ project }: { project: Project }) {
       {(rows) =>
         rows.length ? (
           <>
+            <SavedComparisons project={project} />
             <TabActions>{start}</TabActions>
             <DataTable
               caption="Evaluations"
@@ -392,13 +398,33 @@ const ACTIONS: Record<string, string> = {
   'tool.changed': 'Changed the map',
   'tool.removed': 'Removed the map',
   'records.opened': 'Opened single records of',
+  'model.training-run-set': 'Chose the training run of',
+  'comparison.saved': 'Saved the comparison',
+  'comparison.changed': 'Changed the comparison',
+  'comparison.removed': 'Removed the comparison',
+  'pipeline.published': 'Published the pipeline',
+  'pipeline.paused': 'Paused the pipeline',
+  'pipeline.turned-on': 'Turned on the pipeline',
+  'pipeline.schedule-changed': 'Changed the time of',
+  'run.started': 'Started',
+  'run.succeeded': 'Run finished:',
+  'run.failed': 'Run failed:',
+  'run.stopped': 'Run ended, stopped:',
+  'run.stopped-by-hand': 'Stopped',
+  'run.again': 'Ran again',
+  'run.marked': 'Marked',
+  'past-days.started': 'Asked for',
+  'past-days.paused': 'Paused the past days of',
+  'past-days.resumed': 'Went on with the past days of',
+  'past-days.stopped': 'Stopped the past days of',
 };
 
 function describeDetail(line: Activity): string {
-  const { before, after, role, rows, areas } = line.detail;
+  const { before, after, role, rows, areas, run } = line.detail;
   if (before && after) return `${String(before)} → ${String(after)}`;
   if (role) return `to ${String(role)}`;
   if (rows) return `${Number(rows).toLocaleString('en-US')} rows`;
+  if (run) return `→ ${String(run)}`;
   if (areas) return `(areas: ${String(areas)})`;
   return '';
 }

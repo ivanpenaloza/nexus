@@ -26,6 +26,8 @@ export type ModelVersion = {
   version: number;
   stage: Stage;
   notes: string;
+  /** The training run that made it, when someone said which. */
+  training_run: string | null;
   created_by: string;
   created_at: string;
 };
@@ -283,6 +285,72 @@ export type PlacesEvaluation = PlaceValues & {
 };
 
 export type Places = { kpis: Omit<KpiInfo, 'needs'>[]; evaluations: PlacesEvaluation[] };
+
+/** A KPI without its value: how to name it, write it and read it. */
+export type KpiHead = Omit<KpiInfo, 'needs'>;
+
+/** One training run: how it was set up and how good it was. */
+export type TrainingRun = {
+  id: string;
+  name: string;
+  /** The version it made, if any. */
+  version: number | null;
+  started_at: string | null;
+  settings: Record<string, number | string>;
+  /** File it was measured on -> KPI -> value. */
+  results: Record<string, Record<string, number>>;
+};
+/** `connected` says whether this installation has a tool that records training. */
+export type TrainingRuns = { connected: boolean; kpis: KpiHead[]; runs: TrainingRun[] };
+export type TrainingCurve = { name: string; steps: number[]; values: number[] };
+
+export type HistoryEvaluation = {
+  id: number;
+  name: string;
+  version: number | null;
+  data_from: string | null;
+  data_to: string | null;
+  kpis: Record<string, number | null>;
+  checks: ReportCheck[];
+};
+export type History = { kpis: KpiHead[]; evaluations: HistoryEvaluation[] };
+
+/** How far the difference between two evaluations could move by luck, for each KPI. */
+export type Margins = {
+  same_records: boolean;
+  rounds: number;
+  confidence: number;
+  ranges: Record<string, [number, number]>;
+};
+
+/** The charts of the Compare page. Each is in src/compare/chart-kinds.tsx. */
+export type ComparisonChart =
+  | 'kpis'
+  | 'curves'
+  | 'luck'
+  | 'settings'
+  | 'learning'
+  | 'recipe'
+  | 'history'
+  | 'parallel'
+  | 'scatter'
+  | 'confusion'
+  | 'table';
+
+export type ComparisonSettings = {
+  evaluations: number[];
+  /** The evaluation that the others are compared against. */
+  baseline: number;
+  hidden: number[];
+  charts: ComparisonChart[];
+};
+export type SavedComparison = {
+  id: number;
+  name: string;
+  settings: ComparisonSettings;
+  created_by: string;
+  created_at: string;
+};
 
 export type Activity = {
   id: number;

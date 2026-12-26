@@ -15,12 +15,15 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "pydantic-settings>=2.4",
   "python-multipart>=0.0.9",
+  "httpx>=0.27",
+  "croniter>=6",
   "nexus-kpi",
+  "nexus-blocks",
 ]
 
 [project.optional-dependencies]
 # pgserver brings a real Postgres for the rules that live in the database itself.
-dev = ["pytest>=8", "httpx>=0.27", "pgserver>=0.1.4", "pytest-xdist>=3.6", "ruff>=0.6"]
+dev = ["pytest>=8", "pgserver>=0.1.4", "pytest-xdist>=3.6", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
 include = ["nexus_api*"]

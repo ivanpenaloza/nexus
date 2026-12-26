@@ -31,7 +31,7 @@ export function scale(share: number): string {
   return `rgb(${mix.join(', ')})`;
 }
 
-/** Whether white text is readable on a step of the scale. */
+/** Whether white is easier to read than black on a step of the scale. Either is above 4.5 to 1. */
 export function isDarkStep(share: number): boolean {
-  return share > 0.45;
+  return share > 0.62;
 }

@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,19 @@ class Settings(BaseSettings):
     max_upload_mb: int = 200
     # Evaluations run in the API process until the job runner exists.
     run_evaluations_inline: bool = False
+    # Where training runs are recorded. Without an address, Nexus works without them.
+    mlflow_url: str = ""
+    mlflow_user: str = ""
+    mlflow_password: SecretStr = SecretStr("")
+    # Airflow runs the pipelines. Without an address they can be seen but do not run.
+    airflow_url: str = ""
+    airflow_user: str = "nexus"
+    airflow_password: SecretStr = SecretStr("")
+    # Airflow's own screen, for whoever looks after the server; empty where nobody can open it.
+    airflow_screen: str = ""
+    # Where Nexus leaves the pipelines for Airflow to read.
+    dags_folder: str = "./dags"
+    timezone: str = "America/Mexico_City"
 
 
 @lru_cache

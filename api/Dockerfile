@@ -6,15 +6,18 @@ WORKDIR /app
 
 # Installed first and from the metadata only, so code changes do not reinstall dependencies.
 COPY kpi/pyproject.toml kpi/pyproject.toml
+COPY blocks/pyproject.toml blocks/pyproject.toml
 COPY api/pyproject.toml api/pyproject.toml
-RUN mkdir -p kpi/nexus_kpi api/nexus_api \
-    && touch kpi/nexus_kpi/__init__.py api/nexus_api/__init__.py \
-    && pip install -e ./kpi -e ./api
+RUN mkdir -p kpi/nexus_kpi blocks/nexus_blocks api/nexus_api \
+    && touch kpi/nexus_kpi/__init__.py blocks/nexus_blocks/__init__.py api/nexus_api/__init__.py \
+    && pip install -e ./kpi -e ./blocks -e ./api
 
 COPY kpi kpi
+COPY blocks blocks
 COPY api api
 
-RUN useradd --create-home nexus && mkdir -p /data && chown nexus /data
+# /dags is where Nexus leaves the pipelines for Airflow.
+RUN useradd --create-home nexus && mkdir -p /data /dags && chown nexus /data /dags
 USER nexus
 WORKDIR /app/api
 ENV NEXUS_STORAGE_URL=file:///data

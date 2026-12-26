@@ -16,6 +16,10 @@ export function DataTable<T>(props: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string | number;
+  /** The row under the pointer, to point at the same thing elsewhere. */
+  onPoint?: (row: T | undefined) => void;
+  /** Past this height the rows scroll, under a header that stays in view. */
+  maxHeight?: string;
 }) {
   const [css, theme] = useStyletron();
   const cell = {
@@ -27,6 +31,10 @@ export function DataTable<T>(props: {
     <div
       className={css({
         overflowX: 'auto',
+        overflowY: props.maxHeight ? 'auto' : undefined,
+        maxHeight: props.maxHeight,
+        // Moving with the keyboard never leaves a row behind the header.
+        scrollPaddingTop: props.maxHeight && '48px',
         border: `1px solid ${theme.colors.borderOpaque}`,
         borderRadius: theme.borders.radius400,
         backgroundColor: theme.colors.backgroundPrimary,
@@ -57,6 +65,13 @@ export function DataTable<T>(props: {
                   color: theme.colors.contentSecondary,
                   whiteSpace: 'nowrap',
                   width: column.narrow ? '1%' : undefined,
+                  ...(props.maxHeight && {
+                    position: 'sticky',
+                    top: 0,
+                    zIndex: 1,
+                    // The border of a collapsed table does not move with its cell.
+                    boxShadow: `inset 0 -1px 0 ${theme.colors.borderOpaque}`,
+                  }),
                 })}
               >
                 {column.header}
@@ -66,7 +81,15 @@ export function DataTable<T>(props: {
         </thead>
         <tbody>
           {props.rows.map((row) => (
-            <tr key={props.rowKey(row)}>
+            <tr
+              key={props.rowKey(row)}
+              onPointerEnter={() => props.onPoint?.(row)}
+              onPointerLeave={() => props.onPoint?.(undefined)}
+              className={
+                props.onPoint &&
+                css({ ':hover': { backgroundColor: theme.colors.backgroundSecondary } })
+              }
+            >
               {props.columns.map((column) => (
                 <td
                   key={column.header}

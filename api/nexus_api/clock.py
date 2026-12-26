@@ -18,6 +18,11 @@ def now() -> datetime:
     return _pretended.get() or datetime.now(UTC)
 
 
+def aware(moment: datetime) -> datetime:
+    """SQLite, used in tests, gives times back without their zone; they are in UTC."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 @contextmanager
 def pretend(at: datetime) -> Iterator[None]:
     """Make ``now`` answer ``at``. Refused in production, where dates are evidence."""

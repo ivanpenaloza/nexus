@@ -1,3 +1,4 @@
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
@@ -8,16 +9,31 @@ from nexus_api import installation
 from nexus_api.config import get_settings
 from nexus_api.db import new_session
 from nexus_api.deps import Caller
-from nexus_api.routers import accounts, evaluations, maps, projects, registry, tools
+from nexus_api.pipelines import sync
+from nexus_api.routers import (
+    accounts,
+    comparisons,
+    evaluations,
+    maps,
+    pipelines,
+    projects,
+    registry,
+    runs,
+    tools,
+)
 
 api = APIRouter(prefix="/api")
 api.include_router(accounts.router)
 api.include_router(projects.router)
 api.include_router(registry.router)
 api.include_router(evaluations.router)
+api.include_router(runs.router)
+api.include_router(comparisons.router)
 api.include_router(tools.router)
 api.include_router(maps.router)
 api.include_router(maps.borders)
+api.include_router(pipelines.everywhere)
+api.include_router(pipelines.router)
 
 
 @api.get("/health", tags=["service"])
@@ -35,7 +51,13 @@ def model_type_catalog(caller: Caller):
 async def lifespan(_app: FastAPI):
     with new_session() as db:
         installation.confirm(db)
+    stop = threading.Event()
+    turning = threading.Thread(target=sync.loop, args=(stop,), name="pipelines", daemon=True)
+    turning.start()
     yield
+    stop.set()
+    sync.wake.set()
+    turning.join(timeout=15)
 
 
 app = FastAPI(

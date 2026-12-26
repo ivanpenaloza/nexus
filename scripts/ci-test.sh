@@ -18,6 +18,7 @@ python_package() {
 }
 kpi() { python_package kpi; }
 api() { python_package api; }
+blocks() { python_package blocks; }
 seed() { python_package seed; }
 
 portal() {
@@ -42,23 +43,36 @@ terraform_stacks() {
 }
 
 local_files() {
-  "$VENV/bin/ruff" check --config "$ROOT/api/pyproject.toml" "$ROOT/scripts"
-  "$VENV/bin/ruff" format --check --config "$ROOT/api/pyproject.toml" "$ROOT/scripts"
+  "$VENV/bin/ruff" check --config "$ROOT/api/pyproject.toml" "$ROOT/scripts" "$ROOT/orchestration"
+  "$VENV/bin/ruff" format --check --config "$ROOT/api/pyproject.toml" \
+    "$ROOT/scripts" "$ROOT/orchestration"
   if command -v docker >/dev/null; then
     NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
+      NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
       docker compose -f "$ROOT/docker-compose.yml" config --quiet
   fi
   local script
   for script in dev maps seed secrets; do bash -n "$ROOT/scripts/$script.sh"; done
   sh -n "$ROOT/scripts/db-setup.sh"
   sh -n "$ROOT/deploy/mlflow/start.sh"
+  bash -n "$ROOT/orchestration/init.sh"
+  bash -n "$ROOT/orchestration/api.sh"
+}
+
+orchestration() {
+  if docker image inspect nexus-airflow >/dev/null 2>&1; then
+    "$ROOT/orchestration/tests/run.sh"
+  else
+    echo "Skipped: the image nexus-airflow is not on this computer. scripts/dev.sh builds it."
+  fi
 }
 
 printf '== Python environment\n'
 [ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
-uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]" -e "$ROOT/seed[dev]"
+uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]" \
+  -e "$ROOT/blocks[dev]" -e "$ROOT/seed[dev]"
 
-PARTS=(kpi api seed portal terraform_stacks local_files)
+PARTS=(kpi api blocks seed orchestration portal terraform_stacks local_files)
 declare -A RUNNING
 for part in "${PARTS[@]}"; do
   # A new shell, because `set -e` is ignored inside a function whose result is tested.

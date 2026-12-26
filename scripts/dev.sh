@@ -24,6 +24,7 @@ fi
 echo "Portal   http://localhost:5180"
 echo "API      http://localhost:8180/api/docs"
 echo "MLflow   http://localhost:8281 (user nexus-service, password in .env)"
+echo "Airflow  http://localhost:8280 (user nexus, password in .env)"
 if [ "$SEED" = yes ]; then
   docker compose up --build --detach
   scripts/seed.sh

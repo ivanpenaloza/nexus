@@ -256,8 +256,8 @@ it('adds a map chosen by its picture and opens it', async () => {
   await userEvent.type(name, 'Losses in 3D');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Add map' }));
 
-  const added = await screen.findByRole('button', { name: 'Losses in 3D' });
-  expect(added.getAttribute('aria-current')).toBe('page');
+  // Its button appears first, and the map opens a moment later.
+  await screen.findByRole('button', { name: 'Losses in 3D', current: 'page' });
   expect(asked('/tools').find((c) => c.method === 'POST')?.body).toEqual({
     kind: 'column_map',
     name: 'Losses in 3D',

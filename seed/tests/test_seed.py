@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from nexus_seed import seed
 from nexus_seed.customers import FEATURES, customers
-from nexus_seed.story import PLANS, PROJECT, Story
+from nexus_seed.story import COMPARISONS, PLANS, PROJECT, Story
 
 PASSWORD = "sample people only"
 TODAY = date(2026, 12, 24)
@@ -138,6 +138,19 @@ def test_the_project_has_a_map_of_each_kind_that_a_viewer_can_open(nexus):
     assert sum(n["rows"] for n in regions[:4]) == last["rows"]  # the four regions are the country
     towns = f"/projects/{PROJECT}/evaluations/{last['id']}/municipalities?state=27"
     assert raul.call("GET", towns)[0]["code"] == "27004"  # Centro, where Villahermosa is
+
+
+def test_saved_comparisons_are_there_and_stay_removed_when_removed(nexus):
+    lucia = person("lucia.demo", PASSWORD)
+    saved = lucia.call("GET", f"/projects/{PROJECT}/comparisons")
+    assert [c["name"] for c in saved] == [c["name"] for c in COMPARISONS]
+    [older, newer] = saved[0]["settings"]["evaluations"]
+    found = {e["id"]: e for e in lucia.call("GET", f"/projects/{PROJECT}/evaluations")}
+    assert (found[older]["version"], found[newer]["version"]) == (2, 3)
+    assert found[older]["filename"] == found[newer]["filename"]
+    assert saved[0]["settings"]["baseline"] == older
+
+    assert seed.add_comparisons(nexus, PASSWORD) == []
 
 
 def test_looking_at_records_does_not_count_as_working_in_the_project(nexus):

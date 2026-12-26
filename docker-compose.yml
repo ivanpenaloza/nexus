@@ -3,11 +3,44 @@
 #   Portal   http://localhost:5180
 #   API      http://localhost:8180/api/docs
 #   MLflow   http://localhost:8281
+#   Airflow  http://localhost:8280
 #   Database localhost:5480 (user nexus, password nexus, database nexus)
 #
 # The ports are unusual on purpose, so Nexus can run beside other projects. No container may
 # use swap (memswap_limit equals mem_limit): one that needs too much fails alone.
 name: nexus
+
+x-airflow: &airflow
+  image: nexus-airflow
+  user: "1000:0" # the same user as the API, so both can write the shared files
+  environment: &airflow-settings
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/nexus/dags
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "nexus:admin"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /tmp/airflow-passwords.json
+    AIRFLOW__API_AUTH__JWT_SECRET: ${NEXUS_AIRFLOW_JWT_SECRET:?start Nexus with scripts/dev.sh}
+    AIRFLOW__API__SECRET_KEY: ${NEXUS_AIRFLOW_JWT_SECRET}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${NEXUS_AIRFLOW_DB_PASSWORD:?start Nexus with scripts/dev.sh}@db:5432/airflow
+    AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_SIZE: "3"
+    # Look for new pipelines every 5 seconds; left alone, Airflow does it every 5 minutes.
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "5"
+    AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL: "30"
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # A block that died with its scheduler gives its place back after 2 minutes, not 5.
+    AIRFLOW__SCHEDULER__TASK_INSTANCE_HEARTBEAT_TIMEOUT: "120"
+    NEXUS_ENVIRONMENT: local
+    NEXUS_STORAGE_URL: file:///data
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    MLFLOW_TRACKING_USERNAME: nexus-service
+    MLFLOW_TRACKING_PASSWORD: ${NEXUS_MLFLOW_ADMIN_PASSWORD}
+  depends_on:
+    airflow-setup:
+      condition: service_completed_successfully
 
 services:
   db:
@@ -34,6 +67,7 @@ services:
       PGUSER: nexus
       PGPASSWORD: nexus
       MLFLOW_DB_PASSWORD: ${NEXUS_MLFLOW_DB_PASSWORD:?start Nexus with scripts/dev.sh}
+      AIRFLOW_DB_PASSWORD: ${NEXUS_AIRFLOW_DB_PASSWORD}
     volumes: ["./scripts/db-setup.sh:/db-setup.sh:ro"]
     command: sh /db-setup.sh
     depends_on:
@@ -77,6 +111,64 @@ services:
     mem_limit: 768m
     memswap_limit: 768m
 
+  # Brings Airflow's tables up to date, then ends.
+  airflow-setup:
+    <<: *airflow
+    build:
+      context: .
+      dockerfile: orchestration/Dockerfile
+    command: bash /opt/nexus/init.sh
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  # Airflow runs the pipelines in three processes. This one takes orders from Nexus.
+  airflow-api:
+    <<: *airflow
+    environment:
+      <<: *airflow-settings
+      NEXUS_AIRFLOW_PASSWORD: ${NEXUS_AIRFLOW_PASSWORD:?start Nexus with scripts/dev.sh}
+    command: bash /opt/nexus/api.sh
+    ports: ["127.0.0.1:8280:8080"]
+    volumes: ["airflow_logs:/opt/airflow/logs"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    mem_limit: 640m
+    memswap_limit: 640m
+
+  # Reads the pipelines that Nexus publishes.
+  airflow-reader:
+    <<: *airflow
+    command: dag-processor
+    volumes: ["dags:/opt/nexus/dags:ro", "airflow_logs:/opt/airflow/logs"]
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  # Starts each block at its time. The blocks run inside this container.
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    volumes:
+      - dags:/opt/nexus/dags:ro
+      - airflow_logs:/opt/airflow/logs
+      - files:/data
+      - ./blocks:/opt/nexus/src/blocks:ro
+      - ./kpi:/opt/nexus/src/kpi:ro
+      - ./seed:/opt/nexus/src/seed:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8974/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    cpus: 4
+    mem_limit: 2560m
+    memswap_limit: 2560m
+
   api:
     build:
       context: .
@@ -85,6 +177,13 @@ services:
       NEXUS_ENVIRONMENT: local
       NEXUS_STORAGE_URL: file:///data
       NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
+      NEXUS_MLFLOW_URL: http://mlflow:5000
+      NEXUS_MLFLOW_USER: nexus-service
+      NEXUS_MLFLOW_PASSWORD: ${NEXUS_MLFLOW_ADMIN_PASSWORD}
+      NEXUS_AIRFLOW_URL: http://airflow-api:8080
+      NEXUS_AIRFLOW_PASSWORD: ${NEXUS_AIRFLOW_PASSWORD}
+      NEXUS_AIRFLOW_SCREEN: http://localhost:8280
+      NEXUS_DAGS_FOLDER: /dags
       WATCHFILES_FORCE_POLLING: "true"
     # --reload restarts the API when a file under api/ or kpi/ changes.
     # Files shared by Docker Desktop do not announce their changes, so it looks for them.
@@ -93,11 +192,14 @@ services:
       - -c
       - alembic upgrade head && exec uvicorn nexus_api.main:app --host 0.0.0.0 --port 8000
         --reload --reload-dir /app/api/nexus_api --reload-dir /app/kpi/nexus_kpi
+        --reload-dir /app/blocks/nexus_blocks
     ports: ["127.0.0.1:8180:8000"]
     volumes:
       - ./api:/app/api
       - ./kpi:/app/kpi
+      - ./blocks:/app/blocks
       - files:/data
+      - dags:/dags
     depends_on:
       db:
         condition: service_healthy
@@ -143,6 +245,8 @@ services:
     memswap_limit: 1536m
 
 volumes:
+  airflow_logs:
+  dags:
   db:
   files:
   mlflow_files:

@@ -10,12 +10,18 @@ from nexus_api.main import app
 from nexus_api.models import (
     Account,
     AuditRecord,
+    BlockRun,
     Evaluation,
     Model,
     ModelVersion,
+    PastJob,
+    Pipeline,
+    PipelineRun,
+    PipelineVersion,
     Project,
     ProjectMember,
     ProjectTool,
+    SavedComparison,
     SeedProject,
     Upload,
 )
@@ -24,7 +30,18 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from nexus_seed.customers import TARGET
-from nexus_seed.story import CHECKS, CUT, MAPS, MODEL, PLANS, PROJECT, Story, at
+from nexus_seed.story import (
+    CHECKS,
+    COMPARISONS,
+    CUT,
+    MAPS,
+    MODEL,
+    PLANS,
+    PROJECT,
+    Story,
+    at,
+    file_of,
+)
 
 OWNER, TRAINER, EVALUATOR, VIEWER = (
     name + SAMPLE_SUFFIX for name in ("lucia", "diego", "marta", "raul")
@@ -87,9 +104,11 @@ def find(db: Session) -> tuple[Project | None, SeedProject | None]:
 
 
 def last_line(db: Session, project: Project) -> int:
-    """The last change; looking at records is written down too, but changes nothing."""
+    """The last change by a person: looking at records and the schedule do not count."""
     lines = select(func.max(AuditRecord.id)).where(
-        AuditRecord.project_id == project.id, AuditRecord.action != "records.opened"
+        AuditRecord.project_id == project.id,
+        AuditRecord.action != "records.opened",
+        AuditRecord.user_name != "Schedule",
     )
     return db.scalar(lines) or 0
 
@@ -107,8 +126,18 @@ def remove(db: Session) -> bool:
     if used_by_people(db, project, seeded):
         raise Refused("Someone has worked in the sample project, so it was not removed.")
     models = select(Model.id).where(Model.project_id == project.id)
+    pipelines = select(Pipeline.id).where(Pipeline.project_id == project.id)
+    versions = select(PipelineVersion.id).where(PipelineVersion.pipeline_id.in_(pipelines))
+    runs = select(PipelineRun.id).where(PipelineRun.pipeline_id.in_(pipelines))
+    folders = [f"nexus-d{number:06d}*" for number in db.scalars(versions)]
     for table, condition in (
         (AuditRecord, AuditRecord.project_id == project.id),
+        (SavedComparison, SavedComparison.project_id == project.id),
+        (BlockRun, BlockRun.run_id.in_(runs)),
+        (PipelineRun, PipelineRun.pipeline_id.in_(pipelines)),
+        (PastJob, PastJob.pipeline_id.in_(pipelines)),
+        (PipelineVersion, PipelineVersion.pipeline_id.in_(pipelines)),
+        (Pipeline, Pipeline.project_id == project.id),
         (Evaluation, Evaluation.project_id == project.id),
         (Upload, Upload.project_id == project.id),
         (ModelVersion, ModelVersion.model_id.in_(models)),
@@ -122,6 +151,9 @@ def remove(db: Session) -> bool:
     db.commit()
     db.expire_all()
     shutil.rmtree(storage.folder() / PROJECT, ignore_errors=True)
+    for pattern in folders:
+        for folder in (storage.folder() / "runs").glob(pattern):
+            shutil.rmtree(folder, ignore_errors=True)
     return True
 
 
@@ -205,9 +237,10 @@ def _add_map(_db, _story, _owner, _trainer, evaluator, what) -> str:
 def _evaluate(_db, story, _owner, _trainer, evaluator, what) -> str:
     back, month = what
     content = story.scored(back, month).to_csv(index=False).encode()
-    name = f"card-default-{month.first:%Y-%m}.csv"
     upload = evaluator.call(
-        "POST", f"/projects/{PROJECT}/uploads", files={"file": (name, content, "text/csv")}
+        "POST",
+        f"/projects/{PROJECT}/uploads",
+        files={"file": (file_of(month), content, "text/csv")},
     )
     said = []
     for plan in story.evaluated(back):
@@ -238,6 +271,46 @@ def _evaluate(_db, story, _owner, _trainer, evaluator, what) -> str:
             raise RuntimeError(f"{month}, version {plan.version}: {result['error']}")
         said.append(f"version {plan.version}")
     return f"{month} evaluated with " + " and ".join(said)
+
+
+def link_runs(db: Session, runs: dict[int, str]) -> None:
+    """Write down which training run made each version, where a person did not."""
+    versions = db.scalars(
+        select(ModelVersion)
+        .join(Model)
+        .join(Project)
+        .where(Project.key == PROJECT, Model.key == MODEL, ModelVersion.training_run.is_(None))
+    )
+    ours = {plan.version for plan in PLANS}
+    for version in versions:
+        if version.version in ours:
+            version.training_run = runs.get(version.version)
+    db.commit()
+
+
+def add_comparisons(db: Session, password: str) -> list[str]:
+    """Save the sample comparisons, once: what people remove afterwards stays removed."""
+    project, seeded = find(db)
+    saved = AuditRecord.action == "comparison.saved"
+    if db.scalar(select(AuditRecord.id).where(AuditRecord.project_id == project.id, saved)):
+        return []
+    untouched = not used_by_people(db, project, seeded)
+    story = Story(seeded.as_of)
+    months = dict(story.months())
+    evaluator = Person(TestClient(app), EVALUATOR, password)
+    evaluations = {
+        (e["version"], e["name"]): e["id"]
+        for e in reversed(evaluator.call("GET", f"/projects/{PROJECT}/evaluations"))
+    }
+    for sample in reversed(COMPARISONS):  # the list shows the newest first
+        ids = [evaluations[version, str(months[back])] for version, back in sample["evaluations"]]
+        settings = {"evaluations": ids, "baseline": ids[0], "charts": sample["charts"]}
+        body = {"name": sample["name"], "settings": settings}
+        evaluator.call("POST", f"/projects/{PROJECT}/comparisons", json=body)
+    if untouched and seeded.last_audit_id is not None:
+        seeded.last_audit_id = last_line(db, project)
+        db.commit()
+    return [sample["name"] for sample in COMPARISONS]
 
 
 def add_owners(db: Session, users: list[str] | None, password: str) -> list[str]:
@@ -285,6 +358,8 @@ def seed(
         create(db, password, as_of or datetime.now(UTC).date(), say)
     else:
         say("The project 'Credit card default' is already there.")
+    for name in add_comparisons(db, password):
+        say(f"  the comparison '{name}' is saved")
     new = add_owners(db, users, password)
     if new:
         say("Added to the project: " + ", ".join(new))

@@ -9,6 +9,7 @@ description = "Sample projects for local and dev: invented customers, really tra
 requires-python = ">=3.12"
 dependencies = [
   "nexus-api",
+  "nexus-blocks",
   "httpx>=0.27",
   # The same version as the server in deploy/mlflow/Dockerfile.
   "mlflow-skinny==3.19.0",

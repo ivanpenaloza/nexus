@@ -1,6 +1,9 @@
 """Rules that live in the database itself, on a real Postgres."""
 
 import tempfile
+import threading
+import time
+from datetime import date
 
 import pgserver
 import pytest
@@ -8,12 +11,13 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from nexus_api import config, db, installation
 from nexus_api.db import Base
-from nexus_api.models import Project
+from nexus_api.models import Pipeline, PipelineRun, PipelineVersion, Project
+from nexus_api.pipelines import actions, sync
 
 
 @pytest.fixture(scope="module")
@@ -100,3 +104,54 @@ def test_migrations_match_the_code_and_can_go_back(start):
     assert compare_metadata(MigrationContext.configure(session.connection()), Base.metadata) == []
     session.close()
     command.downgrade(Config("alembic.ini"), "base")
+
+
+def test_two_people_asking_for_the_same_past_days_run_them_once(start, monkeypatch):
+    session = start()
+    pipeline = Pipeline(
+        project=sample(is_sample=False), key="daily", name="Daily", created_by="ada"
+    )
+    pipeline.versions.append(
+        PipelineVersion(number=1, definition={}, mode="manual", timezone="UTC", created_by="ada")
+    )
+    session.add(pipeline)
+    session.commit()
+    first, last = date(2026, 11, 2), date(2026, 11, 4)
+    choose = actions.past_days
+
+    def slowly(*asked):
+        found = choose(*asked)
+        time.sleep(0.4)  # the other one arrives now
+        return found
+
+    monkeypatch.setattr(actions, "past_days", slowly)
+    refused = []
+
+    def ask():
+        with db.new_session() as own:
+            try:
+                actions.run_past_days(own, own.get(Pipeline, 1), first, last, "empty", "ada")
+            except Exception as no:  # noqa: BLE001
+                refused.append(no)
+
+    both = [threading.Thread(target=ask) for _ in range(2)]
+    for one in both:
+        one.start()
+    for one in both:
+        one.join()
+    assert len(session.scalars(select(PipelineRun.id)).all()) == 3
+    assert [no.status_code for no in refused] == [409]
+
+
+def test_the_loop_takes_its_lock_again_when_postgres_closed_the_connection(start):
+    session = start()
+    with db.get_engine().connect() as lock:
+        assert sync._is_mine(lock)
+        with db.get_engine().connect() as other:
+            assert not sync._is_mine(other)
+        mine = "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory'"
+        session.execute(text(mine))
+        with pytest.raises(DBAPIError):
+            sync._is_mine(lock)
+    with db.get_engine().connect() as lock:
+        assert sync._is_mine(lock)

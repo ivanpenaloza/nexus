@@ -7,9 +7,11 @@ month evaluated is the last one whose 90 days have passed.
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
+import numpy as np
 import pandas as pd
+from nexus_kpi.evaluate import prepare, values_of
 
-from nexus_seed.customers import FEATURES, customers
+from nexus_seed.customers import FEATURES, TARGET, customers
 from nexus_seed.training import Trained, train
 
 PROJECT = "sample-credit-card-default"
@@ -19,6 +21,20 @@ MONTHS = 8
 CUSTOMERS_A_MONTH = 24_000
 CUT = 0.2  # from this probability on, the bank would review the customer
 # What the people of the project added to its maps: one of each kind.
+# Saved comparisons: (version, months back) of each evaluation, the first one being the baseline.
+COMPARISONS = [
+    {
+        "name": "Version 3 against version 2, last month",
+        "evaluations": [(2, 0), (3, 0)],
+        "charts": ["kpis", "luck", "recipe", "curves", "settings", "learning", "history", "table"],
+    },
+    {
+        "name": "Version 2, month after month",
+        "evaluations": [(2, -2), (2, -1), (2, 0)],
+        "charts": ["history", "kpis", "parallel", "scatter", "confusion", "table"],
+    },
+]
+
 MAPS = [
     {"kind": "street_map", "name": "Country to street"},
     {
@@ -121,6 +137,48 @@ PLANS = [
 ]
 
 
+EXAMPLES = 45
+LEARNED_FROM = PLANS[-1].trained_on  # the same months as the newest version
+
+
+@dataclass(frozen=True)
+class Example:
+    """A training run that tried other settings and did not become a version."""
+
+    number: int
+    customers: int
+    settings: dict
+
+
+def examples() -> list[Example]:
+    """Settings spread evenly over their ranges, so each one is tried from low to high."""
+    random = np.random.default_rng(7)
+
+    def spread() -> np.ndarray:
+        return (random.permutation(EXAMPLES) + random.random(EXAMPLES)) / EXAMPLES
+
+    depth, rate, rows, columns, leaf, penalty, size = (spread() for _ in range(7))
+    return [
+        Example(
+            number=n + 1,
+            customers=[3_000, 6_000, 12_000][int(size[n] * 3)],
+            settings={
+                "max_depth": int(1 + depth[n] * 8),
+                "eta": round(float(0.015 * (0.35 / 0.015) ** rate[n]), 3),
+                "subsample": round(float(0.5 + 0.5 * rows[n]), 2),
+                "colsample_bytree": round(float(0.4 + 0.6 * columns[n]), 2),
+                "min_child_weight": int(1 + leaf[n] * 24),
+                "reg_lambda": round(float(penalty[n] * 10), 1),
+            },
+        )
+        for n in range(EXAMPLES)
+    ]
+
+
+def file_of(month: "Month") -> str:
+    return f"card-default-{month.first:%Y-%m}.csv"
+
+
 @dataclass(frozen=True)
 class Month:
     first: date
@@ -160,6 +218,7 @@ class Story:
         self.last = last_month(as_of)
         self.steady_until = self.last.plus(-19).first
         self._trained: dict[int, Trained] = {}
+        self._last_customers: pd.DataFrame | None = None
 
     def training_months(self, plan: Plan) -> tuple[Month, Month]:
         return self.last.plus(plan.trained_on[0]), self.last.plus(plan.trained_on[1])
@@ -174,6 +233,24 @@ class Story:
             learned_from = customers(first.first, last.last, plan.customers, self.steady_until)
             self._trained[plan.version] = train(learned_from, plan.settings)
         return self._trained[plan.version]
+
+    def tried(self, example: Example) -> Trained:
+        first, last = (self.last.plus(back) for back in LEARNED_FROM)
+        learned_from = customers(first.first, last.last, example.customers, self.steady_until)
+        return train(learned_from, example.settings)
+
+    def measured(self, trained: Trained) -> dict[str, float]:
+        """Its KPIs on the last month: the same customers for every run, and in Nexus."""
+        if self._last_customers is None:
+            self._last_customers = customers(
+                self.last.first, self.last.last, CUSTOMERS_A_MONTH, self.steady_until
+            )
+        frame = self._last_customers[[TARGET]].assign(
+            score=trained.score(self._last_customers[FEATURES])
+        )
+        columns = {"prediction": "score", "target": TARGET}
+        found = values_of(prepare(frame, "binary", columns, {"threshold": CUT}), "binary")
+        return {name: value for name, value in found.items() if value is not None}
 
     def notes(self, plan: Plan) -> str:
         first, last = self.training_months(plan)

@@ -13,6 +13,8 @@ import {
   useModel,
   useProject,
   useSetStage,
+  useSetTrainingRun,
+  useTrainingRuns,
 } from '../api/hooks';
 import { DataTable } from '../components/data-table';
 import { FormDialog } from '../components/form-dialog';
@@ -23,7 +25,7 @@ import { Trail } from '../shell/trail';
 import { evaluationColumns } from './evaluation-columns';
 import { useProjectKey } from './use-project-key';
 
-import type { Evaluation, Model, ModelVersion, Stage } from '../api/types';
+import type { Evaluation, Model, ModelVersion, Stage, TrainingRun } from '../api/types';
 import type { Column } from '../components/data-table';
 
 const STAGE_OPTIONS = (Object.keys(STAGE_LABELS) as Stage[]).map((id) => ({
@@ -69,6 +71,9 @@ export function ModelPage() {
 function Versions(props: { project: string; model: Model; role: string }) {
   const { project, model, role } = props;
   const setStage = useSetStage(project, model.key);
+  const setRun = useSetTrainingRun(project, model.key);
+  const navigate = useNavigate();
+  const training = useTrainingRuns(project, model.key).data;
   const [isAdding, setIsAdding] = useState(false);
   const isOwner = role === 'owner';
 
@@ -98,6 +103,25 @@ function Versions(props: { project: string; model: Model; role: string }) {
         ),
     },
     { header: 'Notes', cell: (v) => v.notes || '—' },
+    // Without a tool that records training there is nothing to choose from.
+    ...(training?.connected
+      ? [
+          {
+            header: 'Training run',
+            cell: (v: ModelVersion) => (
+              <TrainingRunCell
+                version={v}
+                runs={training.runs}
+                onPick={
+                  role === 'viewer'
+                    ? undefined
+                    : (run) => setRun.mutate({ version: v.version, run })
+                }
+              />
+            ),
+          },
+        ]
+      : []),
     { header: 'Added by', cell: (v) => v.created_by, narrow: true },
     { header: 'Added', cell: (v) => formatDate(v.created_at), narrow: true },
   ];
@@ -112,23 +136,61 @@ function Versions(props: { project: string; model: Model; role: string }) {
       }
     >
       {setStage.error ? <Problem error={setStage.error} /> : null}
+      {setRun.error ? <Problem error={setRun.error} /> : null}
       <DataTable
         caption="Versions"
         columns={columns}
         rows={[...model.versions].reverse()}
         rowKey={(v) => v.version}
       />
-      {role !== 'viewer' && (
-        <div style={{ marginTop: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 16 }}>
+        {role !== 'viewer' && (
           <Button kind="secondary" onClick={() => setIsAdding(true)}>
             Add version
           </Button>
-        </div>
-      )}
+        )}
+        {training && training.runs.length > 0 && (
+          <Button
+            kind="secondary"
+            onClick={() => navigate(`/p/${project}/models/${model.key}/runs`)}
+          >
+            Find a good recipe in {training.runs.length} training runs
+          </Button>
+        )}
+      </div>
       {isAdding && (
         <AddVersionDialog project={project} model={model.key} onClose={() => setIsAdding(false)} />
       )}
     </Section>
+  );
+}
+
+/** The run that made a version. Editors choose among those that made no other version. */
+function TrainingRunCell(props: {
+  version: ModelVersion;
+  runs: TrainingRun[];
+  onPick: ((run: string | null) => void) | undefined;
+}) {
+  const { version, runs, onPick } = props;
+  const chosen = version.training_run;
+  const name = runs.find((run) => run.id === chosen)?.name ?? (chosen ? 'No longer there' : '—');
+  if (!onPick) return <>{name}</>;
+  const options = runs
+    .filter((run) => run.version === null || run.id === chosen)
+    .map((run) => ({ id: run.id, label: run.name }));
+  return (
+    <Select
+      aria-label={`Training run of version ${version.version}`}
+      size="compact"
+      options={options}
+      value={chosen ? [{ id: chosen, label: name }] : []}
+      placeholder="Choose a run"
+      onChange={({ value }) => {
+        const run = (value[0]?.id as string | undefined) ?? null;
+        if (run !== chosen) onPick(run);
+      }}
+      overrides={{ Root: { style: { minWidth: '160px', maxWidth: '240px' } } }}
+    />
   );
 }
 

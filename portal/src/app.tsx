@@ -16,6 +16,13 @@ import { ModelPage } from './pages/model-page';
 import { NewEvaluationPage } from './pages/new-evaluation-page';
 import { ProjectPage } from './pages/project-page';
 import { ProjectsPage } from './pages/projects-page';
+import { RunsPage } from './pages/runs-page';
+import { BlockPage } from './pipelines/block/block-page';
+import { ControlPage } from './pipelines/control/control-page';
+import { EnginePage } from './pipelines/engine/engine-page';
+import { PipelinesPage } from './pipelines/list/pipelines-page';
+import { PipelinePage } from './pipelines/one/pipeline-page';
+import { SchedulesPage } from './pipelines/schedules/schedules-page';
 import { AppShell } from './shell/app-shell';
 import { NEXUS_OVERRIDES } from './theme/nexus-theme';
 
@@ -53,9 +60,22 @@ export function App({ accounts = defaultAccounts }: { accounts?: AccountStore })
                     <Route path="/" element={<ProjectsPage />} />
                     <Route path="/p/:project" element={<ProjectPage />} />
                     <Route path="/p/:project/models/:model" element={<ModelPage />} />
+                    <Route path="/p/:project/models/:model/runs" element={<RunsPage />} />
                     <Route path="/p/:project/evaluations/new" element={<NewEvaluationPage />} />
                     <Route path="/p/:project/evaluations/:id" element={<EvaluationPage />} />
                     <Route path="/p/:project/compare" element={<ComparePage />} />
+                    <Route path="/pipelines" element={<PipelinesPage />} />
+                    <Route path="/schedules" element={<SchedulesPage />} />
+                    <Route path="/engine" element={<EnginePage />} />
+                    <Route path="/p/:project/pipelines/:pipeline" element={<PipelinePage />} />
+                    <Route
+                      path="/p/:project/pipelines/:pipeline/control"
+                      element={<ControlPage />}
+                    />
+                    <Route
+                      path="/p/:project/pipelines/:pipeline/runs/:run/:block"
+                      element={<BlockPage />}
+                    />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </AppShell>

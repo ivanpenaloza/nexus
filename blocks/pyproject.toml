@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-blocks"
+version = "1.0.0"
+description = "The blocks pipelines are made of: extract, prepare, train, score, evaluate, check"
+requires-python = ">=3.11"
+dependencies = ["nexus-kpi", "pydantic>=2.7"]
+
+[project.optional-dependencies]
+# What the blocks need when they run. The API only reads the catalogue, which needs none of it.
+run = [
+  "nexus-seed",
+  # The same version as the server in deploy/mlflow/Dockerfile.
+  "mlflow-skinny==3.19.0",
+  "xgboost-cpu==3.5.0",
+]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+include = ["nexus_blocks*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "BLE"]

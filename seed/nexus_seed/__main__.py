@@ -4,7 +4,7 @@ import sys
 
 from nexus_api.db import new_session
 
-from nexus_seed import seed, tracking
+from nexus_seed import pipelines, seed, tracking
 from nexus_seed.story import Story
 
 
@@ -41,8 +41,16 @@ def main() -> int:
         except seed.Refused as why:
             print(why)
             return 1
-    _in_mlflow(tracking.remove if as_of is None else lambda: tracking.record(Story(as_of)))
+        if as_of is None:
+            _in_mlflow(tracking.remove)
+        else:
+            _in_mlflow(lambda: _models(db, Story(as_of)))
     return 0
+
+
+def _models(db, story: Story) -> None:
+    seed.link_runs(db, tracking.record(story))
+    pipelines.add(db, story)  # they score with the models that MLflow has
 
 
 def _in_mlflow(step) -> None:

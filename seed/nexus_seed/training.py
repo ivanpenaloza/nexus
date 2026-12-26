@@ -8,6 +8,8 @@ import xgboost as xgb
 from nexus_seed.customers import FEATURES, TARGET
 
 STOP_AFTER = 20  # rounds without improvement on the customers held back
+# What XGBoost does when nothing is said. Said here so that every run records every setting.
+DEFAULTS = {"subsample": 1, "colsample_bytree": 1, "min_child_weight": 1, "reg_lambda": 1}
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,8 @@ def train(customers: pd.DataFrame, settings: dict, rounds: int = 400) -> Trained
         "eval_metric": ["logloss", "auc"],
         "seed": 1,
         "nthread": 2,
-    } | settings
+    }
+    params |= DEFAULTS | settings
     held_back = customers.sample(frac=0.2, random_state=1).index
     rest = customers.drop(held_back)
     train_data = xgb.DMatrix(rest[FEATURES], rest[TARGET])

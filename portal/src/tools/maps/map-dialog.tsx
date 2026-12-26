@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { useStyletron } from 'baseui';
 import { FormControl } from 'baseui/form-control';
 import { Input } from 'baseui/input';
 import { Select } from 'baseui/select';
 
 import { FormDialog } from '../../components/form-dialog';
+import { Photo, PictureChoice } from '../../components/picture-choice';
 import { KIND_LIST, MAP_KINDS } from './map-kinds';
-import { CHOSEN_COLOR } from './marks';
 import { STATE_CODES, STATE_NAMES } from './states';
 
 import type { MapKind, Tool } from '../../api/types';
@@ -27,7 +26,6 @@ export function MapDialog(props: {
   onSave: (choice: MapChoice) => void;
   onClose: () => void;
 }) {
-  const [css, theme] = useStyletron();
   const { tool } = props;
   const [kind, setKind] = useState<MapKind>(tool?.kind ?? 'street_map');
   const [typedName, setName] = useState(tool?.name);
@@ -52,74 +50,18 @@ export function MapDialog(props: {
       }
       onClose={props.onClose}
     >
-      <fieldset className={css({ margin: '0 0 20px', padding: 0, borderWidth: 0 })}>
-        <legend className={css({ ...theme.typography.LabelMedium, marginBottom: '10px' })}>
-          Kind of map
-        </legend>
-        <div
-          className={css({
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-            gap: '14px',
-          })}
-        >
-          {KIND_LIST.map((id) => {
-            const { label, answers, picture } = MAP_KINDS[id];
-            const isOn = id === kind;
-            return (
-              <label
-                key={id}
-                className={css({
-                  position: 'relative',
-                  display: 'block',
-                  overflow: 'hidden',
-                  borderRadius: '14px',
-                  cursor: 'pointer',
-                  backgroundColor: theme.colors.backgroundPrimary,
-                  boxShadow: `0 0 0 ${isOn ? `3px ${CHOSEN_COLOR}` : '1px #BCD2D9'}`,
-                  ':hover': { boxShadow: `0 0 0 ${isOn ? '3px' : '2px'} ${CHOSEN_COLOR}` },
-                  ':focus-within': { outline: `3px solid ${CHOSEN_COLOR}`, outlineOffset: '4px' },
-                })}
-              >
-                <input
-                  type="radio"
-                  name="map-kind"
-                  value={id}
-                  checked={isOn}
-                  aria-label={label}
-                  aria-describedby={`map-kind-${id}`}
-                  onChange={() => setKind(id)}
-                  className={css({ position: 'absolute', opacity: 0 })}
-                />
-                <img
-                  src={picture}
-                  alt=""
-                  width="480"
-                  height="270"
-                  className={css({ display: 'block', width: '100%', height: 'auto' })}
-                />
-                <span className={css({ display: 'block', padding: '12px 14px 14px' })}>
-                  <span className={css({ ...theme.typography.LabelMedium, fontWeight: 700 })}>
-                    {label}
-                  </span>
-                  <span
-                    id={`map-kind-${id}`}
-                    className={css({
-                      display: 'block',
-                      marginTop: '2px',
-                      fontSize: '14px',
-                      lineHeight: '20px',
-                      color: '#3D5C65',
-                    })}
-                  >
-                    {answers}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      <PictureChoice
+        name="map-kind"
+        legend="Kind of map"
+        value={kind}
+        options={KIND_LIST.map((id) => ({
+          id,
+          label: MAP_KINDS[id].label,
+          answers: MAP_KINDS[id].answers,
+          picture: <Photo src={MAP_KINDS[id].picture} />,
+        }))}
+        onPick={setKind}
+      />
       <FormControl label="Name">
         <Input
           id="map-name"
