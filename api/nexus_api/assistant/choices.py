@@ -20,6 +20,7 @@ from nexus_api.config import get_settings
 
 logger = logging.getLogger(__name__)
 
+MOST_REMEMBERED = 100  # each one is read, and paid for, again with every question
 SECONDS_KEPT = 300  # a change is noticed in this time
 SECONDS_TO_TRY_AGAIN = 30  # after the place did not answer
 NOTHING = "none"  # Parameter Store does not keep empty texts
@@ -42,6 +43,8 @@ class Choices:
     second_model: str = ""  # answers when the first one declines
     region: str = "us-west-2"
     daily_questions: int = 100  # of each person
+    # Of the open chat, questions and answers, that are read again with each question. 0 is none.
+    remembered_messages: int = 30
     speech: bool = False
     speech_vocabulary: tuple[str, ...] = ()  # lists of technical terms kept in the service
 
@@ -56,6 +59,12 @@ def _limit(text: str) -> int:
     return int(text)
 
 
+def _remembered(text: str) -> int:
+    if (number := _limit(text)) > MOST_REMEMBERED:
+        raise ValueError(f"it can be {MOST_REMEMBERED} at most")
+    return number
+
+
 def _yes_or_no(text: str) -> bool:
     if text.lower() not in ("true", "false"):
         raise ValueError("it has to be true or false")
@@ -67,6 +76,7 @@ READ_AS: dict[str, Callable[[str], object]] = {
     "second-model": str,
     "region": str,
     "daily-questions": _limit,
+    "remembered-messages": _remembered,
     "speech": _yes_or_no,
     "speech-vocabulary": _list,
 }
@@ -79,6 +89,7 @@ def from_settings() -> Choices:
         second_model=settings.assistant_second_model,
         region=settings.assistant_region,
         daily_questions=settings.assistant_daily_questions,
+        remembered_messages=min(settings.assistant_remembered_messages, MOST_REMEMBERED),
         speech=settings.speech,
         speech_vocabulary=_list(settings.speech_vocabulary),
     )

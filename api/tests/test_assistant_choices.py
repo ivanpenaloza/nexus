@@ -87,6 +87,7 @@ def test_the_choices_are_understood():
         "model": f" {SONNET} ",
         "second-model": "none",
         "daily-questions": "40",
+        "remembered-messages": "12",
         "speech": "true",
         "speech-vocabulary": "nexus-es, nexus-en",
         "something-else": "1",
@@ -96,6 +97,7 @@ def test_the_choices_are_understood():
         model=SONNET,
         second_model="",
         daily_questions=40,
+        remembered_messages=12,
         speech=True,
         speech_vocabulary=("nexus-es", "nexus-en"),
     )
@@ -103,6 +105,7 @@ def test_the_choices_are_understood():
 
 def test_one_written_wrongly_leaves_the_one_there_was(caplog):
     kept = {"model": SONNET, "daily-questions": "many", "speech": "maybe"}
+    kept["remembered-messages"] = "5000"  # each one is paid for with every question
     found = choices.understood(kept, Choices(daily_questions=70, speech=True))
     assert found == Choices(model=SONNET, daily_questions=70, speech=True)
     assert "daily-questions" in caplog.text and "speech" in caplog.text

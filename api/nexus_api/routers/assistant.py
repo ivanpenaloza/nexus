@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from nexus_api.assistant import agents, chats, proposals, words
+from nexus_api.assistant import agents, chats, ideas, proposals, words
 from nexus_api.assistant.choices import get_choices
 from nexus_api.assistant.model import ChatModel, get_model
 from nexus_api.assistant.speech import RATE, SpeechDown, SpeechToText, get_speech
@@ -42,6 +42,8 @@ LIVE = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
 
 Model = Annotated[ChatModel | None, Depends(get_model)]
 Speech = Annotated[SpeechToText | None, Depends(get_speech)]
+Path = Annotated[str, Field(max_length=400)]
+Search = Annotated[str, Field(max_length=1000)]
 
 
 def _mine(chat_id: int, db: Db, caller: Caller) -> Chat:
@@ -63,8 +65,15 @@ def assistant(db: Db, caller: Caller, model: Model, speech: Speech):
         "questions_left": chats.questions_left(db, caller),
         "questions_a_day": get_choices().daily_questions,
         "most_chats": chats.MOST_CHATS,
+        "remembered_messages": get_choices().remembered_messages,
         "place": None if x is None or y is None else {"x": x, "y": y},
     }
+
+
+@router.get("/ideas")
+def what_to_ask(db: Db, caller: Caller, path: Path = "/", search: Search = ""):
+    """What the person could ask about the screen they have open. The AI is not used."""
+    return ideas.for_screen(db, caller, path, search)
 
 
 class SymbolPlace(BaseModel):
@@ -120,8 +129,8 @@ def delete_chat(chat: Mine, db: Db):
 class QuestionIn(BaseModel):
     text: str = Field(min_length=1, max_length=chats.MOST_LETTERS, pattern=r"\S")
     # What the person has in front of them: the address of the portal, in two parts.
-    path: str = Field(default="/", max_length=400)
-    search: str = Field(default="", max_length=1000)
+    path: Path = "/"
+    search: Search = ""
 
 
 @router.post("/chats/{chat_id}/questions")
@@ -129,7 +138,7 @@ def ask(body: QuestionIn, chat: Mine, db: Db, caller: Caller, model: Model):
     """Answers a question while it is written, as server-sent events. Closing it stops it."""
     if model is None:
         raise fail(503, "not-connected", "The assistant is not connected in this installation.")
-    question, before = chats.ask(db, chat, caller, body.text.strip())
+    question, memory = chats.ask(db, chat, caller, body.text.strip())
     first = {
         "type": "asked",
         "chat": chats.chat_out(chat),
@@ -140,7 +149,7 @@ def ask(body: QuestionIn, chat: Mine, db: Db, caller: Caller, model: Model):
         account_id=caller.id,
         chat_id=chat.id,
         question=question.text,
-        before=before,
+        memory=memory,
         path=body.path,
         search=body.search,
         emit=lambda event: None,

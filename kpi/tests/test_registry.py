@@ -1,6 +1,7 @@
 """Adding a model type, a KPI or a graphic needs one new file and no edits elsewhere."""
 
 import importlib
+import subprocess
 import sys
 import textwrap
 
@@ -87,3 +88,28 @@ def test_the_same_name_cannot_be_registered_twice():
     registry.discover()
     with pytest.raises(ValueError, match="KPI 'auc' is already registered"):
         registry.kpi("auc", label="AUC", model_types=("binary",))(lambda data: 0.0)
+
+
+def test_two_evaluations_that_start_together_find_every_model_type():
+    """In a new process, because the registries are filled only once."""
+    script = """
+import time
+from concurrent.futures import ThreadPoolExecutor
+from nexus_kpi import registry
+
+slowly = registry.importlib.import_module
+def import_module(name):
+    time.sleep(0.01)
+    return slowly(name)
+registry.importlib.import_module = import_module
+
+def known(_):
+    registry.discover()
+    return len(registry.MODEL_TYPES), len(registry.KPIS)
+
+with ThreadPoolExecutor(4) as pool:
+    found = set(pool.map(known, range(4)))
+assert len(found) == 1 and (0, 0) not in found, found
+"""
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

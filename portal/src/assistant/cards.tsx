@@ -7,9 +7,12 @@ import { Problem } from '../components/layout';
 import { TextLink } from '../components/text-link';
 import { SERIES } from '../theme/chart-colors';
 import { NEXUS_PALETTE } from '../theme/nexus-theme';
+import { Frame, Quiet } from './card-frame';
 import { useDecide } from './hooks';
+import { Idea } from './idea';
+import { OverTime } from './over-time';
+import { shortNames } from './version-names';
 
-import type { ReactNode } from 'react';
 import type { Unit } from '../api/types';
 import type { Card, ComparisonCard, Proposal, RankingCard } from './types';
 
@@ -20,15 +23,20 @@ export function AnswerCard(props: {
   /** The answer is still being written. */
   isLive: boolean;
   onPrint: (to: string) => void;
+  onChoose?: (answer: string) => void;
 }) {
-  const { card } = props;
+  const { card, onChoose } = props;
   switch (card.kind) {
     case 'ranking':
       return <Ranking card={card} />;
     case 'comparison':
       return <Comparison card={card} />;
+    case 'over_time':
+      return <OverTime card={card} />;
     case 'proposal':
       return <Change proposal={card.proposal} chatId={props.chatId} isLive={props.isLive} />;
+    case 'choices':
+      return onChoose ? <Choices options={card.options} onChoose={onChoose} /> : null;
     case 'print':
       return <Paper title={card.title} onPrint={() => props.onPrint(card.to)} />;
     case 'go':
@@ -42,33 +50,14 @@ export function AnswerCard(props: {
   }
 }
 
-function Frame({ title, children }: { title: string; children: ReactNode }) {
-  const [css, theme] = useStyletron();
+/** Answers to what the assistant asked. The person can also write another one. */
+function Choices(props: { options: string[]; onChoose: (answer: string) => void }) {
+  const [css] = useStyletron();
   return (
-    <section
-      aria-label={title}
-      className={css({
-        display: 'grid',
-        gap: '12px',
-        padding: '16px',
-        border: '1px solid #C4D9DF',
-        borderRadius: '14px',
-        backgroundColor: theme.colors.backgroundPrimary,
-        fontSize: '15px',
-        lineHeight: 1.4,
-      })}
-    >
-      <div className={css({ fontWeight: 600, overflowWrap: 'anywhere' })}>{title}</div>
-      {children}
-    </section>
-  );
-}
-
-function Quiet({ children }: { children: ReactNode }) {
-  const [css, theme] = useStyletron();
-  return (
-    <div className={css({ fontSize: '14px', color: theme.colors.contentSecondary })}>
-      {children}
+    <div role="group" aria-label="Answers" className={css({ display: 'grid', gap: '8px' })}>
+      {props.options.map((option) => (
+        <Idea key={option} text={option} onPress={() => props.onChoose(option)} />
+      ))}
     </div>
   );
 }
@@ -116,13 +105,6 @@ function onRecords({ records, records_from: from, records_to: to }: Dated): stri
   const first = from ?? to;
   const days = first ? `, ${formatPeriod(first, to ?? first)}` : '';
   return `${formatCount(records)} records of test data${days}`;
-}
-
-/** The part of the names that tells the bars apart: only the versions, when the model is one. */
-function shortNames(names: string[]): string[] {
-  const parts = names.map((name) => /^(.*) v(\d+)$/.exec(name));
-  const isOneModel = parts.every((part) => part && part[1] === parts[0]?.[1]);
-  return isOneModel ? parts.map((part) => `Version ${part?.[2]}`) : names;
 }
 
 function Ranking({ card }: { card: RankingCard }) {

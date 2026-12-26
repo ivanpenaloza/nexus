@@ -115,6 +115,7 @@ def tools_of(*who: str) -> list[Tool]:
         changes,
         going,
         measures,
+        over_time,
         pipelines,
         training,
     )

@@ -9,6 +9,7 @@ import pytest
 from nexus_api import db
 from nexus_api.assistant import agents, chats
 from nexus_api.assistant import speech as speech_port
+from nexus_api.assistant.memory import Memory
 from nexus_api.assistant.model import ModelDown, ModelRefused, Reply
 from nexus_api.models import Account, AssistantDay
 from nexus_api.routers import assistant as routes
@@ -145,6 +146,13 @@ def test_the_chat_is_remembered_and_the_screen_is_known(ada, model, evaluated):
     }
 
 
+def test_the_project_is_known_before_anything_is_chosen(ada, model, evaluated):
+    model.script = ["Hola."]
+    ask(ada, chat_of(ada), "compare", "/p/retail-risk/compare")
+    seen = json.loads(model.talks[-1].heard[-1].split("\n")[1])["on_their_screen"]
+    assert (seen["screen"], seen["project"]) == ("compare", "retail-risk")
+
+
 def test_the_screen_of_a_project_you_are_not_in_says_nothing(ada, grace, model, evaluated):
     model.script = ["Hola."]
     ask(grace, chat_of(grace), "¿qué es esto?", "/p/retail-risk/evaluations/1")
@@ -233,7 +241,7 @@ def job(model, person: str = "ada", text: str = "hola") -> agents.Job:
         chat = chats.create(session, caller)
         chats.ask(session, chat, caller, text)
         events: list[dict] = []
-        made = agents.Job(model, caller.id, chat.id, text, [], "/", "", events.append)
+        made = agents.Job(model, caller.id, chat.id, text, Memory(), "/", "", events.append)
         made.events = events
         return made
 

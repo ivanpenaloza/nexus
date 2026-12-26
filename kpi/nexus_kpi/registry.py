@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
@@ -157,14 +158,25 @@ def unregister(*names: str) -> None:
 
 
 _discovered = False
+_discovering = threading.RLock()
 
 
 def discover() -> None:
-    """Import every built-in module, then any installed plug-in package."""
+    """Import every built-in module, then any installed plug-in package.
+
+    Two evaluations can start at the same time: the second one waits for the first to end, or it
+    would find the registries half empty.
+    """
     global _discovered
     if _discovered:
         return
-    _discovered = True
+    with _discovering:
+        if not _discovered:
+            _import_all()
+            _discovered = True
+
+
+def _import_all() -> None:
     for package_name in ("nexus_kpi.model_types", "nexus_kpi.kpis", "nexus_kpi.charts"):
         package = importlib.import_module(package_name)
         for info in pkgutil.iter_modules(package.__path__):

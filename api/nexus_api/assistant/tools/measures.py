@@ -136,7 +136,11 @@ class Choice(InProject):
 
     model: str | None = Field(None, description="Key of the model; empty for every model")
     versions: list[int] | None = Field(None, description="Numbers of the versions")
-    made_in_year: int | None = Field(None, description="Versions made in this year, as in 2026")
+    made_in_year: int | None = Field(
+        None,
+        description="Only versions that were made or registered in this year. An older version can "
+        "have evaluations of this year: for those, use records_from and records_to",
+    )
     stage: Stage | None = None
     records_from: date | None = Field(None, description="Only records of this day or later")
     records_to: date | None = Field(None, description="Only records of this day or earlier")
@@ -282,9 +286,10 @@ def evaluation_by_state(work: Work, asked: ByPlace) -> Any:
 
 @tool(
     "models",
-    """Chooses the evaluations to compare some versions, as in the ones made in 2026 or versions 1
-    and 3. It takes one evaluation for each version, all on the same records when there are any.
-    Use it before compare_evaluations and before opening Compare.""",
+    """Chooses the evaluations to put some versions side by side, as in versions 1 and 3. It takes
+    only one evaluation for each version, all on the same records when there are any, and leaves
+    the other months out: for all of them, use compare_over_time. Use it before
+    compare_evaluations and before opening Compare.""",
     "Choosing evaluations of {project}",
 )
 def choose_evaluations(work: Work, asked: Choice) -> Any:
@@ -294,15 +299,18 @@ def choose_evaluations(work: Work, asked: Choice) -> Any:
     others = {rank._which(one): one for one in found if rank._which(one) not in here}
     return {
         "on_the_same_records": [brief(one) for one in group],
+        "evaluations_that_fit": len(found),
         "not_on_those_records": [
             brief(newest)
             | {"measured_on": [one.name for one in found if rank._which(one) == which]}
             for which, newest in others.items()
         ],
         "versions_never_evaluated": _never_measured(work, asked, found),
-        "note": "A version that is not on those records can still share older ones with some of "
-        "the others: choose again with only those versions. "
-        f"Compare takes up to {MOST_COMPARED} evaluations; with more, ask which ones.",
+        "note": f"This is {len(group)} of the {len(found)} evaluations that fit. If they asked for "
+        "all of them, or for a period, use compare_over_time instead. A version that is not on "
+        "those records can still share older ones with some of the others: choose again with only "
+        f"those versions. Compare takes up to {MOST_COMPARED} evaluations; with more, ask which "
+        "ones.",
     }
 
 
@@ -314,8 +322,9 @@ class Compared(InProject):
 @tool(
     "models",
     """Compares 2 to 8 evaluations: their KPIs side by side, and whether the differences with the
-    first one could be luck. The chat shows bars of its first four KPIs; curves, such as ROC, are
-    only on the screen compare, so open it when they ask for one.""",
+    first one could be luck. For more, or for a whole period, use compare_over_time. The chat
+    shows bars of its first four KPIs; curves, such as ROC, are only on the screen compare, so
+    open it when they ask for one.""",
     "Comparing evaluations of {project}",
 )
 def compare_evaluations(work: Work, asked: Compared) -> Any:

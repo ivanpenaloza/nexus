@@ -83,12 +83,13 @@ resource "aws_iam_role_policy" "assistant" {
 # assistant changes them in AWS, and Terraform leaves what they wrote. They are not secrets.
 resource "aws_ssm_parameter" "choices" {
   for_each = {
-    model             = { value = "us.${var.model}", what = "The Claude model that answers" }
-    second-model      = { value = "none", what = "Answers when the first one declines, or none" }
-    region            = { value = var.region, what = "Where Bedrock and Transcribe are used" }
-    daily-questions   = { value = "100", what = "The most questions of each person in a day" }
-    speech            = { value = "true", what = "Whether the microphone is on: true or false" }
-    speech-vocabulary = { value = join(",", sort([for each in aws_transcribe_vocabulary.words : each.vocabulary_name])), what = "Lists of technical terms of Transcribe" }
+    model               = { value = "us.${var.model}", what = "The Claude model that answers" }
+    second-model        = { value = "none", what = "Answers when the first one declines, or none" }
+    region              = { value = var.region, what = "Where Bedrock and Transcribe are used" }
+    daily-questions     = { value = "100", what = "The most questions of each person in a day" }
+    remembered-messages = { value = "30", what = "How many messages of a chat it reads again with each question, up to 100" }
+    speech              = { value = "true", what = "Whether the microphone is on: true or false" }
+    speech-vocabulary   = { value = join(",", sort([for each in aws_transcribe_vocabulary.words : each.vocabulary_name])), what = "Lists of technical terms of Transcribe" }
   }
   name        = "${local.path}/${each.key}"
   description = each.value.what

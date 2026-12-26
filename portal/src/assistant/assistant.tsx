@@ -89,6 +89,7 @@ function Ready({ state }: { state: AssistantState }) {
         <ChatWindow
           state={state}
           conversation={conversation}
+          where={{ path: pathname, search }}
           at={at}
           onBack={way?.to === here ? () => navigate(way.from) : undefined}
           onPrint={print}

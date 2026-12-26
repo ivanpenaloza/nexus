@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     assistant_second_model: str = ""
     assistant_region: str = "us-west-2"
     # What one person can ask in a day, because every question is paid.
+    assistant_remembered_messages: int = 30  # of a chat, read again with each question
     assistant_daily_questions: int = 100
     # Writing down what people say to the assistant, in the same region.
     speech: bool = False

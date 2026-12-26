@@ -10,6 +10,8 @@ import type { FormEvent, RefObject } from 'react';
 const MOST_LETTERS = 4000;
 const TALLEST = 132;
 
+const hasTouchKeyboard = () => window.matchMedia('(pointer: coarse)').matches;
+
 /** Where the person writes or says a question: the microphone, then the arrow that sends it. */
 export function QuestionBox(props: {
   boxRef: RefObject<HTMLTextAreaElement>;
@@ -79,7 +81,12 @@ export function QuestionBox(props: {
           disabled={!isConnected}
           maxLength={MOST_LETTERS}
           value={draft}
-          onChange={(event) => onDraft(event.target.value)}
+          onChange={(event) => {
+            // Whoever starts to write has finished speaking: nothing heard later may replace it.
+            if (isSpeaking) cancel();
+            onDraft(event.target.value);
+          }}
+          onCompositionStart={cancel} // an accent, before its letter is there
           onKeyDown={(event) => {
             // Enter sends; with Shift it is a new line. Not while an accent is being composed.
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -111,9 +118,11 @@ export function QuestionBox(props: {
             isDisabled={!isConnected || isAnswering || microphone.state === 'ending'}
             colour={isSpeaking ? '#E4002B' : undefined}
             onPress={() => {
-              if (!isSpeaking) return void microphone.start(draft);
-              microphone.stop();
-              boxRef.current?.focus(); // to correct what was heard, or send it with Enter
+              if (isSpeaking) microphone.stop();
+              else void microphone.start(draft);
+              // To write at any moment, which ends the recording. On a phone it would open the
+              // keyboard over the chat, so there it waits until they have finished speaking.
+              if (isSpeaking || !hasTouchKeyboard()) boxRef.current?.focus();
             }}
           />
         )}

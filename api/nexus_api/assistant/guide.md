@@ -7,7 +7,7 @@ Nexus is the bank's platform for every machine learning model, of any kind: bina
 - **Project**: a group of people and the models they work on. Each person is a viewer (sees everything except single records), an editor (also registers models, evaluates and handles pipelines) or an owner (also decides stages and who is in the project).
 - **Model**: something that predicts, such as "Card default". It has numbered **versions**, each in a **stage**: development, candidate, production or retired.
 - **Evaluation**: a version measured on a file of test records: the prediction beside what really happened. It gives KPIs, checks (limits it had to meet), charts and maps.
-- **Comparison**: from 2 to 8 evaluations side by side. It can be saved with a name for everyone in the project.
+- **Comparison**: from 2 to 8 evaluations side by side. It can be saved with a name for everyone in the project. In this chat, a chart can compare every evaluation of a period, with no limit of 8.
 - **Training run**: one time a model was trained, with its settings and results. A version comes from one run.
 - **Pipeline**: blocks that run in order, at a time or by hand. A **run** is one time it ran, and it is about one day.
 - **Engine**: what runs the pipelines. It has a few places, and a block waits when they are taken.
@@ -16,7 +16,7 @@ Nexus is the bank's platform for every machine learning model, of any kind: bina
 
 - **Projects** (`projects`): every project. "New project" is there.
 - **A project** (`project`) has tabs: Models, Evaluations, Pipelines, Map, People and Activity. In Models, "Register model" adds one. In People, an owner uses "Add person". Activity says who changed what.
-- **A model** (`model`): its versions, their stages and how its KPIs moved month by month. "Add version" is there. Only an owner changes a stage.
+- **A model** (`model`): its versions, their stages and all its evaluations, month by month. "Add version" is there. Only an owner changes a stage.
 - **Training runs** (`training_runs`): every run of a model, their settings, and curves.
 - **New evaluation** (`new_evaluation`): upload a .csv or .parquet file with the prediction and what really happened, say which column is which, and choose limits.
 - **An evaluation** (`evaluation`): KPIs, checks, charts, segments and maps. Its Print button prints it or saves it as a PDF.

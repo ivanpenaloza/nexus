@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 
 from nexus_api import db
 from nexus_api.assistant import privacy, screens
-from nexus_api.assistant.tools import as_text, tools_of, training
+from nexus_api.assistant.tools import as_text, over_time, tools_of, training
 from nexus_api.models import BlockRun, Evaluation, ModelVersion, PipelineRun
 from tests.conftest import TODAY, turn
 from tests.test_assistant import ask, chat_of
@@ -167,6 +167,136 @@ def test_comparing_shows_a_chart_with_its_link(ada, model, evaluated):
     assert said.startswith("It was not used.")
 
 
+YEAR = {"records_from": "2026-01-01", "records_to": "2026-12-31"}
+
+
+def test_all_the_evaluations_of_a_year_are_compared(ada, model, evaluated):
+    """Also those of a version that was made in another year."""
+    with db.new_session() as session:
+        old = session.scalar(select(ModelVersion).where(ModelVersion.version == 1))
+        old.created_at = old.created_at.replace(year=2024)
+        session.commit()
+    found, shown = use(ada, model, "compare_over_time", **RISK, **YEAR)
+    assert found["evaluations_compared"] == 5
+    assert {e["evaluation"] for e in found["evaluations"]} == {1, 2, 3, 4, 5}
+    assert [(v["version"][-2:], v["evaluations"]) for v in found["each_version"]] == [
+        ("v1", 2),
+        ("v2", 2),
+        ("v3", 1),
+    ]
+    assert found["left_out"] == []
+    card = shown[0]["card"]
+    assert (card["kind"], card["title"]) == ("over_time", "5 evaluations of Card default")
+    assert sorted(e["id"] for e in card["evaluations"]) == [1, 2, 3, 4, 5]
+    assert {len(kpi["values"]) for kpi in card["kpis"]} == {5}
+    assert "event_rate" not in {kpi["name"] for kpi in card["kpis"]}
+    for kpi in card["kpis"]:  # each value beside its own evaluation
+        for one, value in zip(card["evaluations"], kpi["values"], strict=True):
+            report = ada.get(f"/projects/retail-risk/evaluations/{one['id']}").json()["report"]
+            assert value == next(k["value"] for k in report["kpis"] if k["name"] == kpi["name"])
+
+
+def test_two_versions_are_compared_only_on_the_same_records(ada, model, evaluated):
+    with db.new_session() as session:
+        session.delete(session.get(Evaluation, 3))  # version 1 on the records of August
+        session.commit()
+    found, _ = use(ada, model, "compare_over_time", **RISK, **YEAR, kpis=["ks"])
+    against = found["versions_against_each_other"]
+    pairs = [(p["version"][-2:], p["against"][-2:]) for p in against["newest_first"]]
+    assert pairs == [("v3", "v2"), ("v2", "v1")]
+    newest, other = against["newest_first"]
+    assert newest["on_the_same_records"] == ["August 2026"]
+    assert (newest["kpis"]["ks"]["better_in"], newest["kpis"]["ks"]["of"]) == (1, 1)
+    assert (newest["luck"]["only_in"], other["luck"]["only_in"]) == ("August 2026", "July 2026")
+    assert newest["luck"]["kpis"]["ks"]["could_be_luck"] is False
+    assert other["luck"]["kpis"]["ks"]["could_be_luck"] is True
+    assert other["on_the_same_records"] == ["July 2026"]
+    assert other["kpis"]["ks"] == {
+        "better_in": 0,
+        "worse_in": 0,
+        "of": 1,
+        "average_difference": 0.0,
+    }
+    assert against["never_measured_on_the_same_records"] == ["Card default v3 and Card default v1"]
+
+
+def test_what_is_not_in_the_chart_is_said(ada, model, evaluated):
+    with db.new_session() as session:
+        session.get(Evaluation, 5).data_from = session.get(Evaluation, 5).data_to = None
+        session.commit()
+    asked = {"records_from": "2026-07-10", "records_to": "2026-12-31"}
+    found, shown = use(ada, model, "compare_over_time", **RISK, **asked)
+    assert "nothing to follow over time" in found["problem"]
+    assert shown == []
+    why = {one["evaluation"]: one["why"] for one in found["left_out"]}
+    part = "only a part of its records is of this period"
+    assert why == {1: part, 2: part, 5: "it does not say the days of its records"}
+
+    found, shown = use(ada, model, "compare_over_time", **RISK)  # of any time
+    assert found["evaluations_compared"] == 4
+    assert [one["version"] for one in shown[0]["card"]["left_out"]] == ["Card default v3"]
+
+
+def test_more_than_eight_are_compared_and_open_their_model(ada, model, evaluated):
+    with db.new_session() as session:
+        some = session.get(Evaluation, 5)
+        columns = [c.name for c in Evaluation.__table__.columns if c.name != "id"]
+        given = {name: getattr(some, name) for name in columns}
+        for month in range(1, 7):
+            days = {"data_from": date(2026, month, 1), "data_to": date(2026, month, 28)}
+            session.add(Evaluation(**given | days | {"name": f"Month {month}"}))
+        session.commit()
+    found, shown = use(ada, model, "compare_over_time", **RISK, **YEAR)
+    assert found["evaluations_compared"] == 11
+    card = shown[0]["card"]
+    assert len(card["evaluations"]) == 11
+    assert (card["to"], card["opens"]) == ("/p/retail-risk/models/card-default", "Card default")
+    assert "cannot open with these 11" in found["screen_compare"]
+    chosen, _ = use(ada, model, "choose_evaluations", **RISK, **YEAR)
+    assert chosen["evaluations_that_fit"] == 11
+    assert "use compare_over_time" in chosen["note"]
+
+
+def test_a_version_is_not_called_better_in_every_kpi_when_it_is_not(ada, model, evaluated):
+    """The real model once said so after it read only the main four."""
+    found, shown = use(ada, model, "compare_over_time", **RISK, **YEAR)
+    newest = found["versions_against_each_other"]["newest_first"][0]
+    assert set(newest["kpis"]) == {kpi["name"] for kpi in shown[0]["card"]["kpis"]}
+    worse = [name for name, kpi in newest["kpis"].items() if kpi["worse_in"]]
+    assert newest["kpis_where_it_was_worse_some_time"] == worse
+
+
+def test_a_period_without_evaluations_says_which_ones_there_are(ada, model, evaluated):
+    asked = {"records_from": "2025-01-01", "records_to": "2025-12-31"}
+    found, shown = use(ada, model, "compare_over_time", **RISK, **asked)
+    assert found["problem"].startswith("No evaluation fits")
+    assert found["this_project_has"] == [
+        {
+            "model": "Card default",
+            "evaluations_from": "2026-07-01",
+            "evaluations_to": "2026-08-31",
+        }
+    ]
+    assert shown == []
+
+
+def test_luck_that_was_not_calculated_is_said(ada, model, evaluated, monkeypatch):
+    monkeypatch.setattr(over_time, "MOST_LUCK", 1)
+    found, _ = use(ada, model, "compare_over_time", **RISK, **YEAR)
+    first, *others = found["versions_against_each_other"]["newest_first"]
+    assert first["luck"]["only_in"] == "August 2026"
+    assert len(others) == 2
+    assert all(one["luck"].startswith("Not calculated") for one in others)
+
+
+def test_comparing_only_some_over_time(ada, model, evaluated):
+    found, shown = use(ada, model, "compare_over_time", **RISK, evaluations=[2, 4])
+    assert found["evaluations_compared"] == 2
+    assert shown[0]["card"]["to"] == "/p/retail-risk/compare?ids=2,4"
+    said, _ = use(ada, model, "compare_over_time", **RISK, kpis=["nope"])
+    assert said.startswith("There is no KPI called nope. There are: ")
+
+
 def test_every_reading_tool_answers(ada, model, evaluated, daily, airflow):
     number = start(ada, daily)
     turn(airflow, 2)
@@ -179,6 +309,7 @@ def test_every_reading_tool_answers(ada, model, evaluated, daily, airflow):
         "evaluation_by_state": RISK | {"evaluation": 5, "kpi": "ks"},
         "choose_evaluations": RISK,
         "compare_evaluations": RISK | {"evaluations": [4, 5]},
+        "compare_over_time": RISK,
         "best_version": RISK | {"kpi": "auc"},
         "training_runs": RISK | {"model": "card-default"},
         "pipelines": {},

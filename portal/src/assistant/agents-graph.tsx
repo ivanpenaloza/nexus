@@ -30,8 +30,7 @@ const HEIGHT = 36;
 const FIRST = { x: 1, width: 112 };
 const MIDDLE = { x: 154, width: 92 };
 const LAST = { x: 288, width: 83 };
-const ROWS = [0, 48, 96];
-const CENTRE = ROWS[1] + HEIGHT / 2 + 1;
+const ROW = HEIGHT + 12;
 
 /** Several agents of one kind are one box: it works while any of them does. */
 function stateOf(steps: AgentStep[], agent: AgentKind): State {
@@ -41,53 +40,50 @@ function stateOf(steps: AgentStep[], agent: AgentKind): State {
   return states.includes('done') ? 'done' : 'failed';
 }
 
-/** Who works on an answer now: the orchestrator, the specialists it asks, and the answer. */
+/**
+ * Who works on an answer now: the orchestrator, the specialists it asked, and the answer. An agent
+ * that was not asked is not drawn.
+ */
 export function AgentsGraph({ steps, answer }: { steps: AgentStep[]; answer: State }) {
   const first = stateOf(steps, 'orchestrator');
-  const specialists = SPECIALISTS.map((one) => ({ ...one, state: stateOf(steps, one.agent) }));
-  const isAlone = specialists.every(({ state }) => state === 'waiting');
+  const asked = SPECIALISTS.filter(({ agent }) => steps.some((step) => step.agent === agent)).map(
+    (one, row) => ({ ...one, state: stateOf(steps, one.agent), y: row * ROW + 1 })
+  );
+  const height = Math.max(0, asked.length - 1) * ROW + HEIGHT + 2;
+  const centre = height / 2;
+  const middle = centre - HEIGHT / 2;
   const words = [
     `Orchestrator ${WORDS[first]}`,
-    ...specialists
-      .filter(({ state }) => state !== 'waiting')
-      .map(({ name, state }) => `${name} ${WORDS[state]}`),
+    ...asked.map(({ name, state }) => `${name} ${WORDS[state]}`),
     `Answer ${WORDS[answer]}`,
   ];
   return (
     <svg
-      viewBox="0 0 372 144"
+      viewBox={`0 0 372 ${height}`}
       role="img"
       aria-label={`${words.join(', ')}.`}
       style={{ display: 'block', width: '100%', maxWidth: '440px', margin: '0 auto' }}
     >
-      {specialists.map(({ agent, state }, row) => {
-        const y = ROWS[row] + HEIGHT / 2 + 1;
-        const from = FIRST.x + FIRST.width;
-        const to = MIDDLE.x + MIDDLE.width;
+      {!asked.length && (
+        <Line path={`M${FIRST.x + FIRST.width} ${centre}H${LAST.x}`} state={answer} />
+      )}
+      {asked.map(({ agent, state, y }) => {
+        const own = y + HEIGHT / 2;
         return (
           <g key={agent}>
-            <Line path={curve(from, CENTRE, MIDDLE.x, y)} state={state} />
+            <Line path={curve(FIRST.x + FIRST.width, centre, MIDDLE.x, own)} state={state} />
             <Line
-              path={curve(to, y, LAST.x, CENTRE)}
+              path={curve(MIDDLE.x + MIDDLE.width, own, LAST.x, centre)}
               state={state === 'working' ? 'waiting' : state}
             />
           </g>
         );
       })}
-      {/* Nobody else was needed: the orchestrator writes the answer itself. */}
-      {isAlone && answer !== 'waiting' && (
-        <Line
-          path={`M57 ${CENTRE + HEIGHT / 2}V134Q57 141 64 141H322Q329 141 329 134V${
-            CENTRE + HEIGHT / 2
-          }`}
-          state={answer}
-        />
-      )}
-      <Box {...FIRST} y={ROWS[1] + 1} name="Orchestrator" state={first} />
-      {specialists.map(({ agent, name, state }, row) => (
-        <Box key={agent} {...MIDDLE} y={ROWS[row] + 1} name={name} state={state} />
+      <Box {...FIRST} y={middle} name="Orchestrator" state={first} />
+      {asked.map(({ agent, name, state, y }) => (
+        <Box key={agent} {...MIDDLE} y={y} name={name} state={state} />
       ))}
-      <Box {...LAST} y={ROWS[1] + 1} name="Answer" state={answer} />
+      <Box {...LAST} y={middle} name="Answer" state={answer} />
     </svg>
   );
 }

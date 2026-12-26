@@ -88,6 +88,7 @@ export function useMicrophone(onText: (text: string) => void) {
 
       const input = context.createMediaStreamSource(sound);
       line.onmessage = ({ data }) => {
+        if (isOver) return; // the person is already writing
         const event = JSON.parse(String(data)) as HeardEvent;
         if (event.type === 'ready') {
           if (timer) return;
@@ -119,7 +120,7 @@ export function useMicrophone(onText: (text: string) => void) {
     start,
     /** Ends, and waits for the last words. */
     stop: useCallback(() => session.current?.stop(), []),
-    /** Ends at once: the text was sent, or the window was closed. */
+    /** Ends at once, and hears nothing more: the person writes, sends or closes the window. */
     cancel: useCallback(() => session.current?.cancel(), []),
   };
 }

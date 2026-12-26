@@ -178,5 +178,20 @@ def seen(db: Session, caller: Account, path: str, search: str) -> dict[str, Any]
         place = Place.model_validate(values)
         title = link(db, caller, place).title
     except (ValueError, HTTPException):
-        return {}  # someone else's project, or an address that is not real
+        return _only_project(db, caller, name, values.get("project"))
     return place.model_dump(exclude_none=True) | {"title": title}
+
+
+def _only_project(
+    db: Session, caller: Account, name: str | None, key: str | None
+) -> dict[str, Any]:
+    """Compare before anything is chosen, or something that is gone: the project is still known.
+    Nothing is said of someone else's project."""
+    try:
+        project = ProjectAccess("viewer")(key, db, caller) if key else None
+    except HTTPException:
+        project = None
+    if project is None:
+        return {}
+    screen = "compare" if name == "compare" else "project"
+    return {"screen": screen, "project": project.key, "title": project.name}

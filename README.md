@@ -183,10 +183,12 @@ Ask by writing or with the microphone, which writes what you say in the box so y
 | The orchestrator and its specialists | `agents.py` |
 | What it can read | `tools/`, one file for each specialist |
 | What it can propose, and for whom | `proposals.py`, `ownership.py` |
+| The questions that the chat offers on each screen | `ideas.py` |
+| What it remembers of a chat | `memory.py` |
 | The screens it can open | `screens.py` |
 | What it knows about using Nexus | `guide.md` |
 
-Its screens are in `portal/src/assistant/`: `symbol.tsx`, `chat-window.tsx`, `agents-graph.tsx`, `cards.tsx` (rankings, comparisons, changes to confirm) and `use-microphone.ts`. `place.ts` keeps the symbol away from the edges and the scroll bar, with a margin that depends on the screen: 16 pixels on a phone, up to 36 on a large one. `voice.ts` tells a voice from noise, so the bars of the microphone move only when someone speaks: not with keys, a hum or music, and if no word is understood in 2 seconds they stop. `use-conversation.ts` holds the answer that is being written.
+Its screens are in `portal/src/assistant/`: `symbol.tsx`, `chat-window.tsx`, `agents-graph.tsx`, `cards.tsx` (rankings, comparisons, changes to confirm), `over-time.tsx` (every evaluation of a period) and `use-microphone.ts`. `place.ts` keeps the symbol away from the edges and the scroll bar, with a margin that depends on the screen: 16 pixels on a phone, up to 36 on a large one. `voice.ts` tells a voice from noise, so the bars of the microphone move only when someone speaks: not with keys, a hum or music, and if no word is understood in 2 seconds they stop. `use-conversation.ts` holds the answer that is being written.
 
 ### Connect it on your computer
 
@@ -218,6 +220,7 @@ They are in AWS Parameter Store, under `/nexus-poc/assistant`. Nexus reads them 
 | `second-model` | Answers when the first one declines, or `none` | `none` |
 | `region` | Where Bedrock and Transcribe are used | `us-west-2` |
 | `daily-questions` | The most questions of each person in a day | `100` |
+| `remembered-messages` | How many messages of the open chat, questions and answers, it reads again with each question: from 0 to 100. More of them cost more | `30` |
 | `speech` | Whether the microphone is on: `true` or `false` | `true` |
 | `speech-vocabulary` | The lists of technical terms of Transcribe | `nexus-en,nexus-es` |
 
@@ -228,11 +231,22 @@ aws ssm put-parameter --profile nexus-poc --region us-west-2 --overwrite \
 
 A new model also has to be in `models` of `stacks/assistant/variables.tf`, which is what the role allows. Terraform creates the parameters and then leaves the values that people write. If AWS does not answer, Nexus keeps the last values it read. A value written wrongly is not used, and the log of the API says so.
 
-Without `NEXUS_ASSISTANT_PARAMETERS`, or before the first answer of AWS, Nexus uses the settings of `.env`: `NEXUS_ASSISTANT_MODEL`, `NEXUS_ASSISTANT_SECOND_MODEL`, `NEXUS_ASSISTANT_DAILY_QUESTIONS`, `NEXUS_SPEECH` and `NEXUS_SPEECH_VOCABULARY`.
+Without `NEXUS_ASSISTANT_PARAMETERS`, or before the first answer of AWS, Nexus uses the settings of `.env`: `NEXUS_ASSISTANT_MODEL`, `NEXUS_ASSISTANT_SECOND_MODEL`, `NEXUS_ASSISTANT_DAILY_QUESTIONS`, `NEXUS_ASSISTANT_REMEMBERED_MESSAGES`, `NEXUS_SPEECH` and `NEXUS_SPEECH_VOCABULARY`.
+
+### How it talks
+
+- **It offers questions about the open screen**, and only ones that have an answer there: why a pipeline failed, if one did; the best version by KS, if two versions have it on the same records; how to register the first model, in an empty project. Nexus chooses them, not the AI, so they come at once and cost nothing.
+- **It asks back.** It works in steps (think, use a tool, look at the result, go on). When a question can mean several things, or something is missing, it looks for it first, and then asks one thing with buttons for the answers (`ask_person` in `agents.py`).
+- **It remembers the chat**: the last `remembered-messages`, the rankings and screens it showed, and whether a change was confirmed. A line in the chat shows from where it remembers. Each chat has its own memory.
+- **"All" means all.** For the evaluations of a year or of some months, `compare_over_time` takes every one of them, also of versions made before, and draws a line for each version. Two versions are compared only in the months that both were measured on the same records. What is left out is named, with the reason. Compare still holds 8, so with more the chart stays in the chat.
+- **Typing stops the microphone** at once. What was heard stays in the box, and nothing heard later replaces it.
+- **The diagram shows only the agents that were called.** A simple question has just the orchestrator and the answer.
 
 ### To extend it
 
-- **A card in the chat**: its type in `portal/src/assistant/types.ts`, a component in `cards.tsx`, and the tool that shows it with `work.show(...)`.
+- **A new screen**: its path in `screens.py`, and its questions with `@on(...)` in `ideas.py`. A test fails if one is missing.
+
+- **A card in the chat**: its type in `portal/src/assistant/types.ts`, a component in `cards.tsx`, the tool that shows it with `work.show(...)`, and how the chat remembers it, in `_in_words` of `memory.py`.
 - **A tool**: a function with `@tool(...)` in the file of its specialist. It finds the project with `work.project(...)`, which checks the person's role.
 - **A change**: a class with `@kind` in `proposals.py`. It must find things through `ownership.py`.
 - **Another AI or speech service**: a class with the methods of the port, chosen in `_connect`, that passes `api/tests/test_assistant_contract.py`.

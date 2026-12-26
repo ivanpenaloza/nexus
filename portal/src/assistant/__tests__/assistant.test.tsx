@@ -49,13 +49,16 @@ const CHANGE: Proposal = {
 };
 
 /** Nexus in memory: its chats, and an answer that the test writes piece by piece. */
-function startNexus(given: { connected?: boolean; chats?: Chat[]; messages?: Message[] } = {}) {
+function startNexus(
+  given: { connected?: boolean; chats?: Chat[]; messages?: Message[]; remembered?: number } = {}
+) {
   const state = {
     connected: given.connected ?? true,
     speech: true,
     questions_left: 100,
     questions_a_day: 100,
     most_chats: 10,
+    remembered_messages: given.remembered ?? 30,
     place: { x: 0.5, y: 0.5 } as { x: number; y: number } | null,
   };
   let chats = given.chats ?? [];
@@ -69,6 +72,10 @@ function startNexus(given: { connected?: boolean; chats?: Chat[]; messages?: Mes
     const [method, address] = key.split(' ');
     const id = Number(/chats\/(\d+)/.exec(address)?.[1]);
     if (address.endsWith('/assistant')) return state;
+    if (address.startsWith('/api/assistant/ideas?')) {
+      const path = new URLSearchParams(address.split('?')[1]).get('path');
+      return { title: `What do you need in ${path}?`, ideas: [`What is on ${path}?`] };
+    }
     if (address.endsWith('/place')) return Object.assign(state, { place: body }).place;
     if (key === 'GET /api/assistant/chats') return chats;
     if (key === 'POST /api/assistant/chats') {
@@ -262,6 +269,8 @@ describe('a question', () => {
       agent: stepOf('models', 'working', { doing: 'Reading the project risk' }),
     });
     expect(await within(chat).findByText(/Reading the project risk/)).toBeDefined();
+    const boxes = () => [...chat.querySelectorAll('g[data-state] text')].map((b) => b.textContent);
+    expect(boxes()).toEqual(['Orchestrator', 'Models', 'Answer']); // nobody who was not asked
     expect(
       within(chat).getByRole('img', {
         name: /Orchestrator working, Models working, Answer waiting/,
@@ -291,6 +300,20 @@ describe('a question', () => {
     );
     await userEvent.click(line);
     expect(within(chat).getByRole('img', { name: /Models done, Answer done/ })).toBeDefined();
+  });
+
+  it('draws only the agents that were called', async () => {
+    const nexus = startNexus();
+    const chat = await open();
+    await ask(nexus, 'Compare them');
+    const boxes = () => [...chat.querySelectorAll('g[data-state] text')].map((b) => b.textContent);
+    nexus.say({ type: 'agent', agent: stepOf('orchestrator', 'working', { doing: 'Thinking' }) });
+    await waitFor(() => expect(boxes()).toEqual(['Orchestrator', 'Answer']));
+    nexus.say({ type: 'agent', agent: stepOf('pipelines', 'working', { title: 'Pipelines' }) });
+    await waitFor(() => expect(boxes()).toEqual(['Orchestrator', 'Pipelines', 'Answer']));
+    nexus.say({ type: 'agent', agent: stepOf('models', 'working') });
+    nexus.say({ type: 'agent', agent: { ...stepOf('models', 'working'), id: 'models-2' } });
+    await waitFor(() => expect(boxes()).toEqual(['Orchestrator', 'Models', 'Pipelines', 'Answer']));
   });
 
   it('is stopped by the person, who keeps what was said', async () => {
@@ -434,6 +457,52 @@ describe('what the assistant shows', () => {
     const card = within(chat).getByRole('region', { name: 'Compare 2 evaluations' });
     expect(card.textContent).toContain('These evaluations use different records');
     expect(card.textContent).toMatch(/Version 2, July.*80\.0%.*Version 2, August.*n\/a/);
+  });
+
+  it('draws every evaluation of a period, with a line for each version', async () => {
+    const months = (version: number, first: number, last: number) =>
+      Array.from({ length: last - first + 1 }, (_, i) => ({
+        id: version * 100 + first + i,
+        name: `Month ${first + i}`,
+        version: `Card v${version}`,
+        records: 24_000,
+        records_from: `2026-0${first + i}-01`,
+        records_to: `2026-0${first + i}-28`,
+      }));
+    const evaluations = [...months(1, 1, 3), ...months(2, 1, 8), ...months(3, 6, 8)];
+    const kpi = { unit: 'ratio', higher_is_better: true } as const;
+    const { chat } = await showing({
+      kind: 'over_time',
+      title: '14 evaluations of Card',
+      to: '/p/risk/models/card',
+      opens: 'Card',
+      evaluations,
+      kpis: [
+        { name: 'ks', label: 'KS', ...kpi, values: evaluations.map((_, i) => 0.4 + i / 100) },
+        { name: 'auc', label: 'AUC', ...kpi, values: evaluations.map(() => 0.8) },
+      ],
+      left_out: [{ name: 'Old', version: 'Card v1', why: 'it does not say its days' }],
+    });
+    const card = within(chat).getByRole('region', { name: '14 evaluations of Card' });
+    const points = [...card.querySelectorAll('[data-version]')].map(
+      (line) => line.querySelectorAll('circle').length
+    );
+    expect(points).toEqual([3, 8, 3]); // not one of them is missing
+    expect(within(card).getAllByRole('row', { hidden: true })).toHaveLength(9);
+
+    const time = within(card).getByRole('slider', { name: 'KS over time' });
+    expect(time.getAttribute('aria-valuetext')).toBe(
+      '1 to 28 Aug 2026: Version 1 not measured, Version 2 50.0%, Version 3 53.0%'
+    );
+    time.focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(time.getAttribute('aria-valuetext')).toContain('1 to 28 Jul 2026');
+    await userEvent.selectOptions(within(card).getByRole('combobox', { name: 'KPI' }), 'AUC');
+    expect(card.textContent).toContain('Version 2 (8 evaluations)80.0%');
+    expect(card.textContent).toContain('Not here: Old of Card v1, because it does not say');
+    expect(within(card).getByRole('link', { name: 'Open Card' }).getAttribute('href')).toBe(
+      '/p/risk/models/card'
+    );
   });
 
   it('changes something only after the person confirms it, once', async () => {
@@ -647,11 +716,130 @@ describe('the microphone', () => {
     expect(await within(chat).findByRole('button', { name: 'Speak' })).toBeDefined();
   });
 
+  const listening = async (chat: HTMLElement) => {
+    await userEvent.click(within(chat).getByRole('button', { name: 'Speak' }));
+    await waitFor(() => expect(Line.last?.onmessage).toBeDefined());
+    act(() => Line.last.hear({ type: 'ready', seconds: 120 }));
+    await within(chat).findByRole('button', { name: 'Stop listening' });
+  };
+
+  it('stops at once when the person starts to type, and keeps what it heard', async () => {
+    startNexus();
+    allow(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack.mockReset() }] }));
+    const chat = await open();
+    await listening(chat);
+    act(() => Line.last.hear({ type: 'heard', id: '1', text: 'compare KS', is_final: false }));
+    expect(box().value).toBe('compare KS');
+    expect(document.activeElement).toBe(box()); // ready to type, without a click
+
+    await userEvent.keyboard(' b');
+    expect(stopTrack).toHaveBeenCalled();
+    expect(within(chat).getByRole('button', { name: 'Speak' })).toBeDefined();
+    act(() => Line.last.hear({ type: 'heard', id: '1', text: 'compare K S now', is_final: true }));
+    await userEvent.keyboard('y month');
+    expect(box().value).toBe('compare KS by month'); // what came later replaced nothing
+    expect(within(chat).queryByRole('alert')).toBeNull();
+  });
+
+  it('also stops when the person types while the last words are awaited', async () => {
+    startNexus();
+    allow(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack.mockReset() }] }));
+    const chat = await open();
+    await listening(chat);
+    act(() => Line.last.hear({ type: 'heard', id: '1', text: 'compare', is_final: false }));
+    await userEvent.click(within(chat).getByRole('button', { name: 'Stop listening' }));
+    fireEvent.compositionStart(box()); // an accent, before its letter
+    act(() => Line.last.hear({ type: 'heard', id: '1', text: 'compared', is_final: true }));
+    expect(box().value).toBe('compare');
+  });
+
   it('says what to do when the browser does not allow it', async () => {
     startNexus();
     allow(() => Promise.reject(new DOMException('', 'NotAllowedError')));
     const chat = await open();
     await userEvent.click(within(chat).getByRole('button', { name: 'Speak' }));
     expect((await within(chat).findByRole('alert')).textContent).toContain('Allow it');
+  });
+});
+
+describe('what the chat offers', () => {
+  it('changes with the screen that is open', async () => {
+    const nexus = startNexus();
+    const chat = await open();
+    expect(
+      await within(chat).findByRole('heading', { name: 'What do you need in /?' })
+    ).toBeDefined();
+    act(() => {
+      window.history.pushState({}, '', '/p/risk?tab=map');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    const idea = await within(chat).findByRole('button', { name: 'What is on /p/risk?' });
+    expect(within(chat).queryByText('What is on /?')).toBeNull();
+    expect(
+      nexus.calls.some(({ key }) => key.endsWith('?path=%2Fp%2Frisk&search=%3Ftab%3Dmap'))
+    ).toBe(true);
+    await userEvent.click(idea);
+    await waitFor(() =>
+      expect(nexus.calls.find(({ key }) => key.endsWith('/questions'))?.body).toMatchObject({
+        text: 'What is on /p/risk?',
+      })
+    );
+  });
+
+  it('still works when there is nothing to offer', async () => {
+    const nexus = startNexus();
+    nexus.errors.set('GET /api/assistant/ideas?path=%2F&search=', {
+      status: 500,
+      error: 'x',
+      message: 'x',
+    });
+    const chat = await open();
+    expect(await within(chat).findByText('What do you need from Nexus?')).toBeDefined();
+    await ask(nexus, 'hello');
+  });
+});
+
+describe('a question of the assistant', () => {
+  const asks: Partial<Message> = { cards: [{ kind: 'choices', options: ['By KS', 'By AUC'] }] };
+
+  it('is answered by pressing one of its buttons, once', async () => {
+    const nexus = startNexus();
+    const chat = await open();
+    await ask(nexus, 'the best one?');
+    nexus.say({ type: 'said', text: 'By which KPI?' });
+    nexus.say({ type: 'card', card: { kind: 'choices', options: ['By KS', 'By AUC'] } });
+    await within(chat).findByText('By which KPI?');
+    expect(within(chat).queryByRole('group', { name: 'Answers' })).toBeNull(); // not ended yet
+    nexus.say({ type: 'done', kept: said(101, 'assistant', 'By which KPI?', asks) });
+
+    await userEvent.click(await within(chat).findByRole('button', { name: 'By KS' }));
+    await waitFor(() =>
+      expect(nexus.calls.filter(({ key }) => key.endsWith('/questions'))).toHaveLength(2)
+    );
+    expect(nexus.calls.filter(({ key }) => key.endsWith('/questions'))[1].body).toMatchObject({
+      text: 'By KS',
+    });
+    expect(within(chat).queryByRole('group', { name: 'Answers' })).toBeNull();
+  });
+});
+
+describe('the memory of a chat', () => {
+  it('shows from where it remembers', async () => {
+    const messages = [
+      said(1, 'person', 'first'),
+      said(2, 'assistant', 'one'),
+      said(3, 'person', 'second'),
+      said(4, 'assistant', 'two'),
+    ];
+    startNexus({ chats: [chatOf(1)], messages, remembered: 2 });
+    const chat = await open();
+    await userEvent.click(within(chat).getByRole('button', { name: 'New chat', expanded: false }));
+    await userEvent.click(await within(chat).findByRole('button', { name: /^Chat 1/ }));
+    const line = await within(chat).findByText('Nexus remembers this chat from here on.');
+    const before = (text: string) =>
+      line.compareDocumentPosition(within(chat).getAllByText(text)[0]) &
+      Node.DOCUMENT_POSITION_PRECEDING;
+    expect(before('one')).toBeTruthy();
+    expect(before('second')).toBeFalsy();
   });
 });

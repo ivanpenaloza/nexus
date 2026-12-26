@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStyletron } from 'baseui';
 
 import { ApiError } from '../api/client';
 import { Loading, Problem } from '../components/layout';
 import { NEXUS_PALETTE } from '../theme/nexus-theme';
 import { ChatList, ChooseChat, nameOf } from './chat-list';
-import { useChat, useChats } from './hooks';
+import { useChat, useChats, useIdeas } from './hooks';
+import { Idea } from './idea';
 import { IconButton } from './icon-button';
 import { Icon } from './icons';
 import { Answered, Answering, Asked } from './messages';
@@ -19,18 +20,12 @@ import type { Conversation } from './use-conversation';
 const FEW_QUESTIONS = 10;
 const NEAR_THE_END = 80; // pixels: someone reading further up is not moved
 
-const IDEAS = [
-  'Which version is the best by KS?',
-  `Compare the versions made in ${new Date().getFullYear()}`,
-  'Did any pipeline fail last night?',
-  'What will run this week?',
-  'Print the newest evaluation',
-];
-
 /** The chat, beside the symbol. */
 export function ChatWindow(props: {
   state: AssistantState;
   conversation: Conversation;
+  /** The screen the person has open. */
+  where: { path: string; search: string };
   at: ReturnType<typeof besideSymbol>;
   /** After the assistant opened a screen: takes the person to the one before. */
   onBack: (() => void) | undefined;
@@ -52,6 +47,7 @@ export function ChatWindow(props: {
   const isEmpty = !isHere && (chatId === undefined || messages?.length === 0);
   const chatOf = (id: number | undefined) => chats.data?.find((one) => one.id === id);
   const openChat: Chat | undefined = chat.data ?? chatOf(chatId);
+  const ideas = useIdeas(props.where, isEmpty && state.connected);
   const isFull = problem?.error instanceof ApiError && problem.error.code === 'too-many-chats';
 
   useEffect(() => box.current?.focus({ preventScroll: true }), [chatId]);
@@ -189,7 +185,7 @@ export function ChatWindow(props: {
           gap: '16px',
         })}
       >
-        {isEmpty && (
+        {isEmpty && !ideas.isLoading && (
           <>
             <h2
               className={css({
@@ -200,11 +196,11 @@ export function ChatWindow(props: {
                 color: NEXUS_PALETTE.teal800,
               })}
             >
-              What do you need from Nexus?
+              {ideas.data?.title ?? 'What do you need from Nexus?'}
             </h2>
-            {state.connected && (
+            {ideas.data && (
               <div className={css({ display: 'grid', gap: '8px' })}>
-                {IDEAS.map((idea) => (
+                {ideas.data.ideas.map((idea) => (
                   <Idea key={idea} text={idea} onPress={() => send(idea)} />
                 ))}
               </div>
@@ -218,13 +214,22 @@ export function ChatWindow(props: {
             <Loading />
           )
         ) : null}
-        {messages?.map((message) =>
-          message.who === 'person' ? (
-            <Asked key={message.id} text={message.text} />
-          ) : (
-            <Answered key={message.id} message={message} chatId={chatId} onPrint={onPrint} />
-          )
-        )}
+        {messages?.map((message, i) => (
+          <Fragment key={message.id}>
+            {i > 0 && i === messages.length - state.remembered_messages && <Forgotten />}
+            {message.who === 'person' ? (
+              <Asked text={message.text} />
+            ) : (
+              <Answered
+                message={message}
+                chatId={chatId}
+                onPrint={onPrint}
+                // Only the question that waits for an answer has its buttons.
+                onChoose={message === last && !live ? send : undefined}
+              />
+            )}
+          </Fragment>
+        ))}
         {isHere && (
           <>
             <Asked text={live.asked} />
@@ -321,30 +326,21 @@ const HIDDEN = {
   whiteSpace: 'nowrap',
 } as const;
 
-function Idea({ text, onPress }: { text: string; onPress: () => void }) {
+/** Above this line the assistant does not remember the chat. */
+function Forgotten() {
   const [css, theme] = useStyletron();
   return (
-    <button
-      type="button"
-      onClick={onPress}
+    <p
       className={css({
-        minHeight: '44px',
-        padding: '10px 16px',
-        border: '1px solid #C4D9DF',
-        borderRadius: '14px',
-        backgroundColor: theme.colors.backgroundPrimary,
-        fontFamily: 'inherit',
-        fontSize: '15px',
-        lineHeight: 1.35,
-        textAlign: 'left',
-        color: 'inherit',
-        cursor: 'pointer',
-        ':hover': { backgroundColor: theme.colors.backgroundSecondary },
-        ':focus-visible': { outline: '3px solid #0B5CAD', outlineOffset: '2px' },
+        margin: 0,
+        paddingTop: '12px',
+        borderTop: '1px solid #C4D9DF',
+        fontSize: '14px',
+        color: theme.colors.contentSecondary,
       })}
     >
-      {text}
-    </button>
+      Nexus remembers this chat from here on.
+    </p>
   );
 }
 

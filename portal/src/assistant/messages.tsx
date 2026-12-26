@@ -31,7 +31,12 @@ export function Asked({ text }: { text: string }) {
   );
 }
 
-type Actions = { chatId: number | undefined; onPrint: (to: string) => void };
+type Actions = {
+  chatId: number | undefined;
+  onPrint: (to: string) => void;
+  /** Answers what the assistant asked. Without it, that question is over. */
+  onChoose?: (answer: string) => void;
+};
 
 /** An answer that has ended. Its agents are one line that can be opened again. */
 export function Answered({ message, ...actions }: { message: Message } & Actions) {

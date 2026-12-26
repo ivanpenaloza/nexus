@@ -8,9 +8,10 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from nexus_api.assistant import proposals
+from nexus_api.assistant import memory, proposals
 from nexus_api.assistant.choices import get_choices
-from nexus_api.assistant.model import Said, Tokens
+from nexus_api.assistant.memory import Memory
+from nexus_api.assistant.model import Tokens
 from nexus_api.clock import aware, now
 from nexus_api.config import get_settings
 from nexus_api.db import new_session
@@ -20,7 +21,6 @@ from nexus_api.pipelines import calendar, show
 
 MOST_CHATS = 10
 MOST_LETTERS = 4000  # of one question
-MOST_REMEMBERED = 30  # messages of the chat that the model reads again
 LONGEST_ANSWER = timedelta(minutes=6)  # after this, an answer that never ended is forgotten
 TITLE = 60
 
@@ -94,8 +94,8 @@ def questions_left(db: Session, caller: Account) -> int:
     return max(0, get_choices().daily_questions - (used.questions if used else 0))
 
 
-def ask(db: Session, chat: Chat, caller: Account, text: str) -> tuple[ChatMessage, list[Said]]:
-    """Writes the question down, and returns it with what was said before."""
+def ask(db: Session, chat: Chat, caller: Account, text: str) -> tuple[ChatMessage, Memory]:
+    """Writes the question down, and returns it with what is remembered of the chat."""
     _locked(db, caller)
     db.refresh(chat)
     if chat.answering_since and aware(chat.answering_since) > now() - LONGEST_ANSWER:
@@ -107,7 +107,7 @@ def ask(db: Session, chat: Chat, caller: Account, text: str) -> tuple[ChatMessag
         db.rollback()
         message = f"You have asked {most} questions today, which is the most. Come back tomorrow."
         raise fail(429, "too-many-questions", message)
-    before = [Said(m.who, m.text) for m in chat.messages[-MOST_REMEMBERED:] if m.text]
+    remembered = memory.of_chat(db, chat, get_choices().remembered_messages)
     day.questions += 1
     question = ChatMessage(chat_id=chat.id, who="person", text=text)
     db.add(question)
@@ -116,25 +116,12 @@ def ask(db: Session, chat: Chat, caller: Account, text: str) -> tuple[ChatMessag
         chat.title = _title(text)
     db.commit()
     db.refresh(chat)
-    return question, _in_pairs(before)
+    return question, remembered
 
 
 def _title(text: str) -> str:
     line = " ".join(text.split())
     return line if len(line) <= TITLE else line[:TITLE].rsplit(" ", 1)[0] + "…"
-
-
-def _in_pairs(said: list[Said]) -> list[Said]:
-    """Question, answer, question, answer: a question that got no answer is left out."""
-    kept: list[Said] = []
-    for one in said:
-        if one.who == "person" and kept and kept[-1].who == "person":
-            kept.pop()
-        if kept or one.who == "person":
-            kept.append(one)
-    if kept and kept[-1].who == "person":
-        kept.pop()
-    return kept
 
 
 def answer(

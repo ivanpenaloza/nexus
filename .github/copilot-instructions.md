@@ -68,8 +68,8 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 | A chart in Compare | A component in `portal/src/compare/`, plus `chart-kinds.tsx`, `chart-pictures.tsx`, and `ComparisonChart` in `types.ts` and `schemas.py` |
 | A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py` |
 | A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
-| A card in the chat | Its type in `portal/src/assistant/types.ts`, and a component in `cards.tsx` |
-| A screen | Its route in `portal/src/app.tsx`, and its path in `api/nexus_api/assistant/screens.py` |
+| A card in the chat | Its type in `portal/src/assistant/types.ts`, a component in `cards.tsx`, and `_in_words` in `memory.py` |
+| A screen | Its route in `portal/src/app.tsx`, its path in `api/nexus_api/assistant/screens.py`, and the questions the chat offers there, with `@on` in `ideas.py` |
 | Another pipeline engine | A class with the methods of `PipelineEngine`, chosen in `_connect`, that passes the contract tests |
 
 ## How screens should be
@@ -79,7 +79,10 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 - Always say whether a number of records is training data or test data.
 - Never open a page without a clear way back.
 - The assistant's symbol stays where each person left it: its position is saved in their account. It turns under the pointer, and has no arrows beside it. The title of the chat does not repeat it. It never touches the edge or the scroll bar: its margin depends on the screen (`marginOf` in `place.ts`).
-- The bars of the microphone move only when a person speaks, never with noise (`voice.ts`).
+- The chat offers only questions that have an answer on the open screen: never a KPI that the project does not have. When something is not clear, the assistant asks back with buttons (`ask_person`), and it remembers the chat (`memory.py`).
+- The bars of the microphone move only when a person speaks, never with noise (`voice.ts`). It stops at once when the person types, and nothing heard later replaces what is written.
+- When a person asks for "all" of something, the assistant uses every one, and says what was left out and why. The evaluations of a year are the ones on records of that year, whenever the version was made (`tools/over_time.py`).
+- The diagram of the agents shows only the ones that were called.
 - What is printed (`portal/src/print/`) waits for every chart. Mark what makes no sense on paper with `data-no-print`, and a chart that draws later with `data-chart`. All rules for paper go in `print.css`.
 - Every new screen comes with sample content in `seed/`, so it is not empty after signing in.
 

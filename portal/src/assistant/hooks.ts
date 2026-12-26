@@ -3,7 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../api/api-context';
 
 import type { QueryClient } from '@tanstack/react-query';
-import type { AssistantState, Chat, ChatWithMessages, Message, Place, Proposal } from './types';
+import type {
+  AssistantState,
+  Chat,
+  ChatWithMessages,
+  Ideas,
+  Message,
+  Place,
+  Proposal,
+} from './types';
 
 const STATE = ['assistant'];
 const CHATS = ['assistant', 'chats'];
@@ -16,6 +24,18 @@ export function useAssistantState() {
     queryKey: STATE,
     queryFn: () => api.get<AssistantState>('/assistant'),
     staleTime: Infinity,
+  });
+}
+
+/** What the person could ask on the screen they have open. It changes with the screen. */
+export function useIdeas(where: { path: string; search: string }, enabled: boolean) {
+  const { api } = useApi();
+  const query = new URLSearchParams(where).toString();
+  return useQuery({
+    queryKey: ['assistant', 'ideas', query],
+    queryFn: () => api.get<Ideas>(`/assistant/ideas?${query}`),
+    enabled,
+    retry: false, // the chat works without them
   });
 }
 

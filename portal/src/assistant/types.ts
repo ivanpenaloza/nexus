@@ -11,8 +11,13 @@ export type AssistantState = {
   questions_left: number;
   questions_a_day: number;
   most_chats: number;
+  /** Messages of a chat that the assistant reads again with each question. */
+  remembered_messages: number;
   place: Place | null;
 };
+
+/** What the person could ask on the screen they have open. */
+export type Ideas = { title: string; ideas: string[] };
 
 export type Chat = { id: number; title: string; created_at: string; used_at: string };
 
@@ -58,6 +63,19 @@ export type ComparisonCard = {
   kpis: (Kpi & { values: (number | null)[] })[];
 };
 
+/** Every evaluation of a period, with a line for each version. */
+export type OverTimeCard = {
+  kind: 'over_time';
+  title: string;
+  to: string;
+  /** The name of the screen the link opens. */
+  opens: string;
+  /** All of a version together, in order of their days. */
+  evaluations: Measured[];
+  kpis: (Kpi & { values: (number | null)[] })[];
+  left_out: { name: string; version: string; why: string }[];
+};
+
 /** A change that waits for the person to confirm it. */
 export type Proposal = {
   id: number;
@@ -70,10 +88,15 @@ export type Proposal = {
   expires_at: string;
 };
 
+/** Answers to what the assistant asked. */
+export type ChoicesCard = { kind: 'choices'; options: string[] };
+
 export type Card =
   | RankingCard
   | ComparisonCard
+  | OverTimeCard
   | { kind: 'proposal'; proposal: Proposal }
+  | ChoicesCard
   | { kind: 'go' | 'print'; to: string; title: string }
   | { kind: 'gone' };
 
@@ -94,7 +117,7 @@ export type AnswerEvent =
   | { type: 'asked'; chat: Chat; question: Message }
   | { type: 'said'; text: string }
   | { type: 'agent'; agent: AgentStep }
-  | { type: 'card'; card: RankingCard | ComparisonCard }
+  | { type: 'card'; card: RankingCard | ComparisonCard | OverTimeCard | ChoicesCard }
   | { type: 'proposal'; proposal: Proposal }
   | { type: 'go' | 'print'; to: string; title: string }
   | { type: 'done'; kept: Message | null }
