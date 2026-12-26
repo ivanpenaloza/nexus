@@ -58,7 +58,7 @@ SAMPLES = [
         "Card default daily",
         "Scores the customers of each day with version 3, beside version 2.",
         "0 9 * * *",
-        lambda story, _: templates.scoring(3, 2, extract=_steady(story)),
+        lambda story, _: templates.scoring(3, 2, extract=steady(story)),
         version=3,
         finish_by="09:30",
         days=30,
@@ -70,7 +70,7 @@ SAMPLES = [
         "Card default, production version",
         "Scores the customers of each day with version 2, the one in production.",
         "0 6 * * *",
-        lambda story, _: templates.scoring(2, extract=_steady(story)),
+        lambda story, _: templates.scoring(2, extract=steady(story)),
         mode="production",
         version=2,
         finish_by="07:00",
@@ -82,7 +82,7 @@ SAMPLES = [
         "Scores the applications that branches took the day before, with version 3.",
         "0 7 * * *",
         lambda story, last: templates.scoring(
-            3, extract=_steady(story) | {"rows": 2600, "gaps_on": [last]}
+            3, extract=steady(story) | {"rows": 2600, "gaps_on": [last]}
         ),
         version=3,
         finish_by="07:30",
@@ -94,14 +94,14 @@ SAMPLES = [
         "Card default training",
         "Trains a new version with the latest customers and evaluates it.",
         "0 2 1 * *",
-        lambda story, _: templates.training(learning=_steady(story)),
+        lambda story, _: templates.training(learning=steady(story)),
         mode="manual",
         paused_days=14,
     ),
 ]
 
 
-def _steady(story: Story) -> dict:
+def steady(story: Story) -> dict:
     return {"steady_until": story.steady_until.isoformat()}
 
 
@@ -114,7 +114,7 @@ def add(db: Session, story: Story, say=print) -> None:
     for sample in SAMPLES:
         if sample.key in known:
             continue
-        made = _add(db, project, model, story, sample)
+        made = make(db, project, model, story, sample)
         db.commit()
         say(f"  the pipeline '{sample.name}' is published" + (f", {made} past runs" * bool(made)))
     if untouched:
@@ -122,7 +122,16 @@ def add(db: Session, story: Story, say=print) -> None:
         db.commit()
 
 
-def _add(db: Session, project: Project, model: Model, story: Story, sample: Sample) -> int:
+def make(
+    db: Session,
+    project: Project,
+    model: Model,
+    story: Story,
+    sample: Sample,
+    by: str = seed.TRAINER,
+    paused_by: str = seed.EVALUATOR,
+) -> int:
+    """One pipeline with its past runs; the answer is how many."""
     now = datetime.now(UTC)
     zone = publish.get_settings().timezone
     times = calendar.between(sample.schedule, zone, now - timedelta(days=62), now)
@@ -136,7 +145,7 @@ def _add(db: Session, project: Project, model: Model, story: Story, sample: Samp
             key=sample.key,
             name=sample.name,
             description=sample.description,
-            created_by=seed.TRAINER,
+            created_by=by,
             on_since=now,
         )
         db.add(pipeline)
@@ -144,19 +153,19 @@ def _add(db: Session, project: Project, model: Model, story: Story, sample: Samp
             db,
             pipeline,
             sample.definition(story, last),
-            by=seed.TRAINER,
+            by=by,
             mode=sample.mode,
             model_version=sample.version,
             schedule=sample.schedule,
             finish_by=sample.finish_by,
         )
         version.starts_at = now
-        _said(db, project, seed.TRAINER, "pipeline.published", f"{sample.name}, version 1")
+        _said(db, project, by, "pipeline.published", f"{sample.name}, version 1")
     if sample.paused_days is not None:
         with clock.pretend(now - timedelta(days=sample.paused_days)):
-            pipeline.wanted, pipeline.paused_by = "paused", seed.EVALUATOR
+            pipeline.wanted, pipeline.paused_by = "paused", paused_by
             pipeline.paused_at = clock.now()
-            _said(db, project, seed.EVALUATOR, "pipeline.paused", sample.name)
+            _said(db, project, paused_by, "pipeline.paused", sample.name)
     for number, expected in enumerate(times, 1):
         _run(db, version, sample, number, expected, keeps=number > len(times) - WITH_TABLES)
     return len(times)

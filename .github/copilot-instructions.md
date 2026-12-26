@@ -10,14 +10,14 @@ People work only in Nexus. MLflow (the record of training runs and versions) and
 
 | Folder | What it is |
 |---|---|
-| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre |
-| `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/` |
+| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/` |
+| `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/`, the assistant in `nexus_api/assistant/` |
 | `kpi/` | KPI engine: one file per KPI, chart or model type |
 | `blocks/` | The steps a pipeline is made of, and the pipeline templates |
 | `orchestration/` | Airflow image, and the builder that turns a published pipeline into a DAG |
-| `seed/` | The sample project: invented customers, real XGBoost models, pipelines |
+| `seed/` | The sample project: invented customers, real XGBoost models, pipelines. Also a practice project in the name of each person (`practice.py`) |
 | `deploy/mlflow/` | The MLflow server |
-| `infra/terraform/` | AWS. Nothing is deployed now, and `envs/` still describes an older version |
+| `infra/terraform/` | AWS. Only `stacks/assistant` is deployed: the role, the choices (Parameter Store) and the lists of words of the assistant. `envs/` still describes an older version |
 
 ## Commands
 
@@ -40,12 +40,13 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 
 ## Rules that are never broken
 
-1. **Ports and adapters.** Nexus reaches Airflow, MLflow and any other outside tool only through an adapter. The ports are `PipelineEngine` (`api/nexus_api/pipelines/engine.py`), `Tracker` (`api/nexus_api/tracker.py`) and `RunSource` (`api/nexus_api/training.py`). Never call a tool from a router, from the background loop or from the portal. New behaviour goes first into the port, in the words of Nexus, then into the adapter, then into the shared tests in `api/tests/test_engine_contract.py` or `api/tests/test_tracker.py`.
+1. **Ports and adapters.** Nexus reaches Airflow, MLflow, the AI and any other outside tool only through an adapter. The ports are `PipelineEngine` (`api/nexus_api/pipelines/engine.py`), `Tracker` (`api/nexus_api/tracker.py`), `RunSource` (`api/nexus_api/training.py`), and `ChatModel`, `SpeechToText` and `ChoiceSource` (`model.py`, `speech.py` and `choices.py` in `api/nexus_api/assistant/`). The model and the limits of the assistant come from `get_choices()`, never from `get_settings()`. Never call a tool from a router, from the background loop or from the portal. New behaviour goes first into the port, in the words of Nexus, then into the adapter, then into the shared tests in `api/tests/test_engine_contract.py`, `test_tracker.py` or `test_assistant_contract.py`.
 2. **Everything is validated with tests.** Every change comes with tests, and they are run before saying that it is finished. Never remove or weaken a test to make it pass.
-3. **Customer data stays inside.** Never send records of customers to MLflow. Places with fewer than 5 records stay hidden. Single records are only for editors and owners. The sample project uses only invented customers.
+3. **Customer data stays inside.** Never send records of customers to MLflow or to the AI. Places with fewer than 5 records stay hidden. Single records are only for editors and owners. The sample project uses only invented customers.
 4. **No outside map servers.** Maps use our own copy of OpenStreetMap, and the credit "© OpenStreetMap" stays visible.
 5. **No secrets in git.** Passwords are in `.env`, which git ignores.
-6. **AWS.** Never run `terraform apply` or `terraform destroy` without showing the plan and getting a clear yes.
+6. **AWS.** Never run `terraform apply` or `terraform destroy` without showing the plan and getting a clear yes. Only the `nexus-poc` profile, in `us-west-2`.
+7. **The assistant changes only what the person who asks created**, and only after they confirm it. It never deletes, publishes, or touches people, roles or stages. This is enforced in `ownership.py` and `proposals.py`, never only in the instructions of the AI.
 
 ## How to write code here
 
@@ -53,7 +54,7 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 - TypeScript: file names in kebab-case, `import type` for types, single quotes, checked by eslint and prettier.
 - Protect endpoints with `ProjectAccess("viewer" | "editor" | "owner")` and return errors with `fail(...)`, both in `api/nexus_api/deps.py`.
 - Write every change that a person makes to the activity log, with `audit.record(...)` in the same transaction.
-- A change in `models.py` needs a new migration in `api/migrations/versions/`, numbered after the last one. Never edit a migration that is already committed. The API applies them when it starts.
+- A change in `models.py` needs a new migration in `api/migrations/versions/`, numbered after the last one. Never edit a migration that is already committed. The API applies them when it starts; if it is already running, `docker compose exec api alembic upgrade head`.
 - When a response changes, change `api/nexus_api/schemas.py` and the portal types (`portal/src/api/types.ts` or `portal/src/pipelines/types.ts`) together.
 - Take chart colours from `portal/src/theme/chart-colors.ts`, in their order.
 - Text on the screens is plain, short English, without jargon.
@@ -62,10 +63,13 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 
 | To add | Do this |
 |---|---|
-| A KPI, chart or model type | One new file in `kpi/nexus_kpi/`; nothing existing is edited |
+| A KPI, chart or model type | One new file in `kpi/nexus_kpi/`; nothing existing is edited. Then update the words of the assistant (`assistant/words.py` says how) |
 | A pipeline block | `@block(...)` in `blocks/nexus_blocks/`, then use it in `templates.py` |
 | A chart in Compare | A component in `portal/src/compare/`, plus `chart-kinds.tsx`, `chart-pictures.tsx`, and `ComparisonChart` in `types.ts` and `schemas.py` |
 | A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py` |
+| A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
+| A card in the chat | Its type in `portal/src/assistant/types.ts`, and a component in `cards.tsx` |
+| A screen | Its route in `portal/src/app.tsx`, and its path in `api/nexus_api/assistant/screens.py` |
 | Another pipeline engine | A class with the methods of `PipelineEngine`, chosen in `_connect`, that passes the contract tests |
 
 ## How screens should be
@@ -74,6 +78,9 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 - Compare with charts, never only with a table. Use plain titles, and do not write the results as sentences.
 - Always say whether a number of records is training data or test data.
 - Never open a page without a clear way back.
+- The assistant's symbol stays where each person left it: its position is saved in their account. It turns under the pointer, and has no arrows beside it. The title of the chat does not repeat it. It never touches the edge or the scroll bar: its margin depends on the screen (`marginOf` in `place.ts`).
+- The bars of the microphone move only when a person speaks, never with noise (`voice.ts`).
+- What is printed (`portal/src/print/`) waits for every chart. Mark what makes no sense on paper with `data-no-print`, and a chart that draws later with `data-chart`. All rules for paper go in `print.css`.
 - Every new screen comes with sample content in `seed/`, so it is not empty after signing in.
 
 ## Git

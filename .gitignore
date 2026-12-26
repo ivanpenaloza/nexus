@@ -244,3 +244,6 @@ node_modules/
 # The street map file, made by scripts/maps.sh
 /portal/public/maps/*.pmtiles
 /portal/public/maps/*.part
+
+# Keys of the assistant, made by scripts/dev.sh
+/.assistant-keys/

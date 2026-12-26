@@ -15,8 +15,19 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from nexus_api import config, db, installation
+from nexus_api.assistant import chats, proposals
 from nexus_api.db import Base
-from nexus_api.models import Pipeline, PipelineRun, PipelineVersion, Project
+from nexus_api.models import (
+    Account,
+    AssistantDay,
+    Chat,
+    ChatProposal,
+    Pipeline,
+    PipelineRun,
+    PipelineVersion,
+    Project,
+    ProjectMember,
+)
 from nexus_api.pipelines import actions, sync
 
 
@@ -155,3 +166,78 @@ def test_the_loop_takes_its_lock_again_when_postgres_closed_the_connection(start
             sync._is_mine(lock)
     with db.get_engine().connect() as lock:
         assert sync._is_mine(lock)
+
+
+# The assistant ----------------------------------------------------------------
+
+
+def at_once(call, times: int = 2) -> list[int]:
+    """Does something several times at the same moment. Returns the codes of what was refused."""
+    ready, refused = threading.Barrier(times), []
+
+    def one():
+        with db.new_session() as own:
+            caller = own.scalar(select(Account))
+            ready.wait()
+            try:
+                call(own, caller)
+            except Exception as no:  # noqa: BLE001
+                refused.append(getattr(no, "status_code", repr(no)))
+
+    all_of_them = [threading.Thread(target=one) for _ in range(times)]
+    for each in all_of_them:
+        each.start()
+    for each in all_of_them:
+        each.join(timeout=30)
+    return refused
+
+
+def person(session) -> Account:
+    ada = Account(user_key="ada", user_name="ada", password_hash="x")
+    session.add(ada)
+    session.commit()
+    return ada
+
+
+def test_two_tabs_cannot_make_the_eleventh_chat(start):
+    session = start()
+    ada = person(session)
+    session.add_all(Chat(account_id=ada.id) for _ in range(9))
+    session.commit()
+    assert at_once(chats.create, 4) == [409] * 3
+    assert len(session.scalars(select(Chat.id)).all()) == 10
+
+
+def test_two_questions_at_once_in_one_chat(start):
+    session = start()
+    session.add(Chat(account_id=person(session).id))
+    session.commit()
+
+    def ask(own, caller):
+        chats.ask(own, own.scalar(select(Chat)), caller, "hola")
+
+    assert at_once(ask) == [409]
+    assert session.scalar(select(AssistantDay.questions)) == 1
+
+
+def test_confirm_pressed_many_times_at_once_acts_once(start):
+    session = start()
+    ada = person(session)
+    project = sample(is_sample=False)
+    project.created_by = "ada"
+    project.members.append(ProjectMember(account_id=ada.id, role="owner"))
+    pipeline = Pipeline(project=project, key="daily", name="Daily", created_by="ada")
+    pipeline.versions.append(
+        PipelineVersion(number=1, definition={"steps": []}, timezone="UTC", created_by="ada")
+    )
+    session.add(pipeline)
+    session.commit()
+    change = proposals.StartRun(project=project.key, pipeline="daily")
+    number = proposals.write_down(session, ada, None, change).id
+
+    refused = at_once(lambda own, caller: proposals.confirm(own, caller, number, None), 4)
+    assert refused == [409] * 3
+    assert len(session.scalars(select(PipelineRun.id)).all()) == 1
+    session.expire_all()
+    done = session.get(ChatProposal, number)
+    assert (done.state, done.result) == ("confirmed", "Run 1 was asked for.")

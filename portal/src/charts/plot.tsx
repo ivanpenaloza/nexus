@@ -81,5 +81,13 @@ export function Plot(props: {
     };
   }, []);
 
-  return <div ref={host} role="img" aria-label={props.label} style={{ minHeight: CHART_HEIGHT }} />;
+  return (
+    <div
+      ref={host}
+      data-chart // printing waits until it is drawn
+      role="img"
+      aria-label={props.label}
+      style={{ minHeight: CHART_HEIGHT }}
+    />
+  );
 }

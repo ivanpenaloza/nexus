@@ -1,0 +1,38 @@
+Phrase	SoundsLike	IPA	DisplayAs
+A.U.C.			AUC
+Air-flow			Airflow
+F-one			F1
+F-uno			F1
+K.S.			KS
+Light-G.B.M.			LightGBM
+M.L.-flow			MLflow
+Nexus			Nexus
+P.S.I.			PSI
+R.O.C.			ROC
+X.G.-Boost			XGBoost
+accuracy			accuracy
+average-precision			average precision
+backtesting			backtesting
+baseline			baseline
+bias			bias
+calibration-error			calibration error
+dataset			dataset
+event-rate			event rate
+gini			gini
+learning-rate			learning rate
+lift			lift
+log-loss			log loss
+macro-precision			macro precision
+macro-recall			macro recall
+overfitting			overfitting
+pipeline			pipeline
+pipelines			pipelines
+precision			precision
+recall			recall
+retraining			retraining
+score			score
+scorecard			scorecard
+stage			stage
+threshold			threshold
+top-decile-capture			top decile capture
+top-decile-lift			top decile lift

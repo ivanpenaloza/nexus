@@ -4,7 +4,7 @@ import sys
 
 from nexus_api.db import new_session
 
-from nexus_seed import pipelines, seed, tracking
+from nexus_seed import pipelines, practice, seed, tracking
 from nexus_seed.story import Story
 
 
@@ -32,12 +32,15 @@ def main() -> int:
             seed.confirm_place(db, choices.profile)
             if choices.remove:
                 gone = seed.remove(db)
+                practice.remove(db)
                 print("The sample project is gone." if gone else "There was no sample project.")
                 as_of = None
             else:
                 if choices.refresh and seed.remove(db):
+                    practice.remove(db)
                     _in_mlflow(tracking.remove)
                 as_of = seed.seed(db, password=password, users=users)
+                practice.add(db, Story(as_of), users)
         except seed.Refused as why:
             print(why)
             return 1
@@ -49,8 +52,10 @@ def main() -> int:
 
 
 def _models(db, story: Story) -> None:
-    seed.link_runs(db, tracking.record(story))
+    runs = tracking.record(story)
+    seed.link_runs(db, runs)
     pipelines.add(db, story)  # they score with the models that MLflow has
+    practice.add_pipelines(db, story, runs)
 
 
 def _in_mlflow(step) -> None:

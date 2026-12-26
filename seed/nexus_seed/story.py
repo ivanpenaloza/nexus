@@ -215,6 +215,7 @@ class Story:
     """Trains and scores on demand; the same day always gives the same numbers."""
 
     def __init__(self, as_of: date) -> None:
+        self.as_of = as_of
         self.last = last_month(as_of)
         self.steady_until = self.last.plus(-19).first
         self._trained: dict[int, Trained] = {}

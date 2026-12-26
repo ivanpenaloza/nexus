@@ -17,6 +17,10 @@ dependencies = [
   "python-multipart>=0.0.9",
   "httpx>=0.27",
   "croniter>=6",
+  "anthropic[bedrock]>=2.25,<3",
+  "boto3>=1.40",
+  # A preview of Amazon's client, so its version is fixed. Only transcribe.py knows it.
+  "aws-sdk-transcribe-streaming[awscrt]==0.15.0",
   "nexus-kpi",
   "nexus-blocks",
 ]
@@ -27,6 +31,9 @@ dev = ["pytest>=8", "pgserver>=0.1.4", "pytest-xdist>=3.6", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
 include = ["nexus_api*"]
+
+[tool.setuptools.package-data]
+nexus_api = ["assistant/guide.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

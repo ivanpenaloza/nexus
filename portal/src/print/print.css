@@ -1,0 +1,75 @@
+/*
+ * How a report or a comparison looks on paper. The page is first drawn at the width of the
+ * paper on the screen, so that every chart draws itself again at its printed size.
+ * 960 pixels fit in A4 and in Letter, lying down.
+ */
+@page {
+  size: landscape;
+  margin: 12mm;
+}
+
+html[data-printing] #content {
+  box-sizing: border-box;
+  width: 960px;
+  max-width: none;
+  padding: 0;
+}
+
+@media print {
+  html,
+  body,
+  [data-shell] {
+    background: #fff !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* What can only be pressed says nothing on paper. In a table, buttons are also names. */
+  [data-no-print],
+  #content button:not(td button),
+  #content [role='tablist'] {
+    display: none !important;
+  }
+
+  #content {
+    padding: 0 !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  section > p {
+    break-after: avoid;
+  }
+
+  tr,
+  [data-chart],
+  [data-panel]:not(:has(table)) {
+    break-inside: avoid;
+  }
+
+  /* A table does not scroll on paper, so it shows every row, and wide ones get smaller text. */
+  [data-table] {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  [data-table] :is(th, td) {
+    padding: 5px 7px !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    position: static !important;
+  }
+
+  [data-table] th {
+    white-space: normal !important;
+  }
+
+  #content svg {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+}

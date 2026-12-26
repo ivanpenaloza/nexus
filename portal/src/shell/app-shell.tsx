@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { useApi } from '../api/api-context';
 import { useEnvironment } from '../api/hooks';
+import { Assistant } from '../assistant/assistant';
 import { NexusSymbol } from '../components/nexus-symbol';
 import { NEXUS_FONT_FAMILY, NEXUS_PALETTE } from '../theme/nexus-theme';
 
@@ -83,6 +84,7 @@ export function AppShell(props: { onSignOut: () => void; children: ReactNode }) 
   const badge = environment && ENVIRONMENT_LABELS[environment];
   return (
     <div
+      data-shell
       className={css({
         minHeight: '100vh',
         backgroundColor: '#F6FAFB',
@@ -91,6 +93,7 @@ export function AppShell(props: { onSignOut: () => void; children: ReactNode }) 
       })}
     >
       <a
+        data-no-print
         href="#content"
         className={css({
           position: 'absolute',
@@ -107,6 +110,7 @@ export function AppShell(props: { onSignOut: () => void; children: ReactNode }) 
         Skip to content
       </a>
       <header
+        data-no-print
         className={css({
           display: 'flex',
           alignItems: 'center',
@@ -182,6 +186,7 @@ export function AppShell(props: { onSignOut: () => void; children: ReactNode }) 
       >
         {props.children}
       </main>
+      <Assistant />
     </div>
   );
 }

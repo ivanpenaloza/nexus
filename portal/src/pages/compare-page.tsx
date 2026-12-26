@@ -7,6 +7,7 @@ import { useComparison, useProject } from '../api/hooks';
 import { Comparison } from '../compare/comparison';
 import { MAX_RUNS, toRuns } from '../compare/runs';
 import { EmptyState, Loading, PageHeader, Problem } from '../components/layout';
+import { PrintButton } from '../print/print-button';
 import { Trail } from '../shell/trail';
 import { useProjectKey } from './use-project-key';
 
@@ -60,6 +61,7 @@ export function ComparePage() {
             ? `Showing the first ${MAX_RUNS} of the ${ids.length} evaluations you chose.`
             : 'Point at an evaluation to follow it in every chart. Press it to hide it.'
         }
+        actions={runs && runs.length > 1 && <PrintButton />}
       />
       {error ? (
         <Problem error={error} />

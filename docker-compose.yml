@@ -184,6 +184,14 @@ services:
       NEXUS_AIRFLOW_PASSWORD: ${NEXUS_AIRFLOW_PASSWORD}
       NEXUS_AIRFLOW_SCREEN: http://localhost:8280
       NEXUS_DAGS_FOLDER: /dags
+      # The assistant. Without these lines in .env it says that it is not connected.
+      NEXUS_ASSISTANT_PARAMETERS: ${NEXUS_ASSISTANT_PARAMETERS:-}
+      NEXUS_ASSISTANT_MODEL: ${NEXUS_ASSISTANT_MODEL:-}
+      NEXUS_ASSISTANT_SECOND_MODEL: ${NEXUS_ASSISTANT_SECOND_MODEL:-}
+      NEXUS_SPEECH: ${NEXUS_SPEECH:-false}
+      NEXUS_SPEECH_VOCABULARY: ${NEXUS_SPEECH_VOCABULARY:-}
+      AWS_CONFIG_FILE: /aws/config
+      AWS_EC2_METADATA_DISABLED: "true"
       WATCHFILES_FORCE_POLLING: "true"
     # --reload restarts the API when a file under api/ or kpi/ changes.
     # Files shared by Docker Desktop do not announce their changes, so it looks for them.
@@ -200,6 +208,7 @@ services:
       - ./blocks:/app/blocks
       - files:/data
       - dags:/dags
+      - ./.assistant-keys:/aws:ro  # keys of one hour; see scripts/assistant-keys.sh
     depends_on:
       db:
         condition: service_healthy

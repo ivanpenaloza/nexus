@@ -55,6 +55,7 @@ export function VersionTable(props: {
         },
         {
           header: 'Report',
+          screenOnly: true,
           cell: (run) => <OpenReport run={run} onOpen={() => props.onOpen(run.id)} />,
         },
       ]}

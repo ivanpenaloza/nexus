@@ -51,7 +51,7 @@ The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev
 scripts/seed.sh
 ```
 
-In about two minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons and four pipelines with a month of runs. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
+In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons and four pipelines with a month of runs. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
 
 | Option | What it does |
 |---|---|
@@ -164,6 +164,79 @@ Nexus reads MLflow through its API; the browser never talks to MLflow, and the p
 - For the recipe finder, record the KPIs as `test/<name of the KPI>` (`test/auc`) and the file they were measured on in the tag `nexus.measured_on`. Runs are only compared when they were measured on the same file.
 
 Without `NEXUS_MLFLOW_URL` these charts say that there is no connection, and the rest works. For another tracking tool, write a class with the two methods of `RunSource` in `api/nexus_api/training.py` and choose it in `get_source`; no screen changes.
+
+## The assistant
+
+A chat that answers questions about what is in Nexus, opens screens, compares versions, finds the best one under a rule, prints reports and prepares changes. Press the Nexus symbol that floats on every screen to open it. Drag the symbol, or move it with the arrow keys: it stays where you left it, also after logging out and on another computer.
+
+Ask by writing or with the microphone, which writes what you say in the box so you can correct it. While it answers, a diagram shows which agents are working and what each one reads. The chat stays open while it opens screens, and gives you a way back.
+
+- **It reads Nexus live, as the person who asks.** Nothing is copied to another database. Chats are in Postgres, up to 10 for each person, and only their owner can read them.
+- **It changes nothing by itself.** The AI can only write a proposal. Nexus does it when the person confirms it, once, within 10 minutes, and the Activity tab says that it was through the assistant.
+- **It only changes what that person created**: both the project and the thing. An owner of someone else's project can read it here, and change it on the screens. Deleting, people, roles, stages, publishing, marking results and passwords are never possible.
+- **Records of customers never reach the AI**, nor places with fewer than 5 of them, nor the detail of an error in the code. Customer numbers, telephones and e-mails are also taken out of what people write in the chat; a name written by hand cannot be recognised, so do not write one.
+- **The best version is calculated by Nexus**, on the same test records for every version, and says whether the lead could be luck.
+
+| Part | File in `api/nexus_api/assistant/` |
+|---|---|
+| Ports, and their adapters | `model.py` with `bedrock.py` (Claude in Amazon Bedrock); `speech.py` with `transcribe.py` (Amazon Transcribe); `choices.py` with `parameter_store.py` (AWS Parameter Store) |
+| The orchestrator and its specialists | `agents.py` |
+| What it can read | `tools/`, one file for each specialist |
+| What it can propose, and for whom | `proposals.py`, `ownership.py` |
+| The screens it can open | `screens.py` |
+| What it knows about using Nexus | `guide.md` |
+
+Its screens are in `portal/src/assistant/`: `symbol.tsx`, `chat-window.tsx`, `agents-graph.tsx`, `cards.tsx` (rankings, comparisons, changes to confirm) and `use-microphone.ts`. `place.ts` keeps the symbol away from the edges and the scroll bar, with a margin that depends on the screen: 16 pixels on a phone, up to 36 on a large one. `voice.ts` tells a voice from noise, so the bars of the microphone move only when someone speaks: not with keys, a hum or music, and if no word is understood in 2 seconds they stop. `use-conversation.ts` holds the answer that is being written.
+
+### Connect it on your computer
+
+Without this it says that it is not connected, and the rest of Nexus works.
+
+1. In the AWS account of the proof of concept, accept the agreement of the Claude model in Amazon Bedrock. Today it is **Sonnet 4.6**, the strongest that suits it among those open in this account. New accounts have a limit of 0 tokens a minute for Opus 4.7, Sonnet 5 and later, which only AWS Sales can raise; `aws service-quotas list-service-quotas --service-code bedrock` shows it. Opus 5.6 also needs AWS to keep questions and answers for 30 days.
+2. Create what it needs, after reading the plan:
+
+   ```bash
+   cd infra/terraform/stacks/assistant
+   terraform init -backend-config=../../backend.hcl
+   terraform apply -var-file=../../terraform.tfvars
+   terraform output -raw env >> ../../../../.env
+   ```
+
+3. Run `scripts/dev.sh` again. The container gets keys that last an hour and only allow asking those models, writing down speech and reading its parameters. They are renewed only while `scripts/dev.sh` runs.
+
+The microphone works without that agreement. If a question is answered with "The AI service does not accept Nexus", the agreement or the limit is missing: the log of the API says why. With Sonnet 4.6, 65 real questions cost $3.36, about 5 cents each.
+
+A person can ask 100 questions a day and confirm 20 changes an hour.
+
+### Change its model or its limits
+
+They are in AWS Parameter Store, under `/nexus-poc/assistant`. Nexus reads them every five minutes, so nothing has to be started again.
+
+| Parameter | What it is | It starts with |
+|---|---|---|
+| `model` | The Claude model that answers | `us.anthropic.claude-sonnet-4-6` |
+| `second-model` | Answers when the first one declines, or `none` | `none` |
+| `region` | Where Bedrock and Transcribe are used | `us-west-2` |
+| `daily-questions` | The most questions of each person in a day | `100` |
+| `speech` | Whether the microphone is on: `true` or `false` | `true` |
+| `speech-vocabulary` | The lists of technical terms of Transcribe | `nexus-en,nexus-es` |
+
+```bash
+aws ssm put-parameter --profile nexus-poc --region us-west-2 --overwrite \
+  --name /nexus-poc/assistant/daily-questions --value 50
+```
+
+A new model also has to be in `models` of `stacks/assistant/variables.tf`, which is what the role allows. Terraform creates the parameters and then leaves the values that people write. If AWS does not answer, Nexus keeps the last values it read. A value written wrongly is not used, and the log of the API says so.
+
+Without `NEXUS_ASSISTANT_PARAMETERS`, or before the first answer of AWS, Nexus uses the settings of `.env`: `NEXUS_ASSISTANT_MODEL`, `NEXUS_ASSISTANT_SECOND_MODEL`, `NEXUS_ASSISTANT_DAILY_QUESTIONS`, `NEXUS_SPEECH` and `NEXUS_SPEECH_VOCABULARY`.
+
+### To extend it
+
+- **A card in the chat**: its type in `portal/src/assistant/types.ts`, a component in `cards.tsx`, and the tool that shows it with `work.show(...)`.
+- **A tool**: a function with `@tool(...)` in the file of its specialist. It finds the project with `work.project(...)`, which checks the person's role.
+- **A change**: a class with `@kind` in `proposals.py`. It must find things through `ownership.py`.
+- **Another AI or speech service**: a class with the methods of the port, chosen in `_connect`, that passes `api/tests/test_assistant_contract.py`.
+- **A new KPI** has to be understood when it is said: run `python -m nexus_api.assistant.words` as that file says. A term that the service writes as it sounds ("rock curve") is put right by `SOUNDS_LIKE`, in the same file.
 
 ## Add a KPI, a chart or a model type
 

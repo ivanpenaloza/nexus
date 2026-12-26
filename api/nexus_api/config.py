@@ -34,6 +34,20 @@ class Settings(BaseSettings):
     # Where Nexus leaves the pipelines for Airflow to read.
     dags_folder: str = "./dags"
     timezone: str = "America/Mexico_City"
+    # Where the choices of the assistant are kept in AWS Parameter Store, as in
+    # /nexus-poc/assistant. What it says there is used instead of the settings below.
+    assistant_parameters: str = ""
+    # The assistant. Without a model it says that it is not connected, and the rest works.
+    assistant_model: str = ""
+    # Answers when the first model declines a question; empty for none.
+    assistant_second_model: str = ""
+    assistant_region: str = "us-west-2"
+    # What one person can ask in a day, because every question is paid.
+    assistant_daily_questions: int = 100
+    # Writing down what people say to the assistant, in the same region.
+    speech: bool = False
+    # Lists of technical terms kept in the speech service, separated by commas.
+    speech_vocabulary: str = ""
 
 
 @lru_cache

@@ -17,60 +17,14 @@ from nexus_api.models import (
     BlockRun,
     Evaluation,
     Model,
-    ModelVersion,
     Pipeline,
     PipelineRun,
-    Project,
-    SeedProject,
 )
-from nexus_api.pipelines import actions, calendar, engine, publish, sync
-from tests.conftest import scored_csv
-from tests.fake_engine import FakeEngine
+from nexus_api.pipelines import actions, calendar, publish, sync
+from tests.conftest import TODAY, scored_csv, turn
 
 PLACE = "/projects/retail-risk/pipelines"
 CODE = Path(__file__).parents[1] / "nexus_api"
-TODAY = calendar.day_of(datetime.now(UTC), "America/Mexico_City")
-
-
-@pytest.fixture
-def airflow(monkeypatch):
-    """Not the real one: what Nexus sees through the port."""
-    fake = FakeEngine()
-    monkeypatch.setattr(engine, "_connect", lambda: fake)
-    return fake
-
-
-@pytest.fixture
-def daily(client, airflow, ada, project) -> str:
-    """A pipeline of a sample project that scores with version 1, at 09:00."""
-    body = {"key": "card-default", "name": "Card default", "model_type": "binary"}
-    ada.post(f"/projects/{project}/models", json=body)
-    with db.new_session() as session:
-        found = session.scalar(select(Project))
-        session.add(SeedProject(project_id=found.id, as_of=TODAY))
-        session.scalar(select(ModelVersion)).training_run = "run-of-version-1"
-        session.commit()
-    body = {
-        "name": "Card default daily",
-        "kind": "score",
-        "model": "card-default",
-        "version": 1,
-        "schedule": "0 9 * * *",
-        "finish_by": "09:30",
-    }
-    made = ada.post(f"/projects/{project}/pipelines", json=body)
-    assert made.status_code == 201, made.text
-    turn(airflow)
-    return f"{PLACE}/card-default-daily"
-
-
-def turn(fake, times: int = 1, steps: int = 1) -> None:
-    """The loop, and the engine doing one block after each turn."""
-    for _ in range(times):
-        with db.new_session() as session:
-            sync.Turn(session, fake).run()
-        for _ in range(steps):
-            fake.story.step()
 
 
 def start(ada, daily, **body) -> int:

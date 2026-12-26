@@ -12,6 +12,7 @@ from nexus_api.deps import Caller
 from nexus_api.pipelines import sync
 from nexus_api.routers import (
     accounts,
+    assistant,
     comparisons,
     evaluations,
     maps,
@@ -34,6 +35,7 @@ api.include_router(maps.router)
 api.include_router(maps.borders)
 api.include_router(pipelines.everywhere)
 api.include_router(pipelines.router)
+api.include_router(assistant.router)
 
 
 @api.get("/health", tags=["service"])

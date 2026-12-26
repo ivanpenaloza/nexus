@@ -95,11 +95,11 @@ def add_people(db: Session, password: str) -> None:
     db.commit()
 
 
-def find(db: Session) -> tuple[Project | None, SeedProject | None]:
-    project = db.scalar(select(Project).where(Project.key == PROJECT))
+def find(db: Session, key: str = PROJECT) -> tuple[Project | None, SeedProject | None]:
+    project = db.scalar(select(Project).where(Project.key == key))
     seeded = db.get(SeedProject, project.id) if project else None
     if project and seeded is None:
-        raise Refused(f"A person created a project called '{PROJECT}'. It was not touched.")
+        raise Refused(f"A person created a project called '{key}'. It was not touched.")
     return project, seeded
 
 
@@ -118,9 +118,9 @@ def used_by_people(db: Session, project: Project, seeded: SeedProject) -> bool:
     return finished and last_line(db, project) > seeded.last_audit_id
 
 
-def remove(db: Session) -> bool:
-    """Delete the sample project, unless a person has changed something in it."""
-    project, seeded = find(db)
+def remove(db: Session, key: str = PROJECT) -> bool:
+    """Delete a sample project, unless a person has changed something in it."""
+    project, seeded = find(db, key)
     if project is None:
         return False
     if used_by_people(db, project, seeded):
@@ -150,7 +150,7 @@ def remove(db: Session) -> bool:
         db.execute(delete(table).where(condition).execution_options(synchronize_session=False))
     db.commit()
     db.expire_all()
-    shutil.rmtree(storage.folder() / PROJECT, ignore_errors=True)
+    shutil.rmtree(storage.folder() / key, ignore_errors=True)
     for pattern in folders:
         for folder in (storage.folder() / "runs").glob(pattern):
             shutil.rmtree(folder, ignore_errors=True)
@@ -313,17 +313,25 @@ def add_comparisons(db: Session, password: str) -> list[str]:
     return [sample["name"] for sample in COMPARISONS]
 
 
+def accounts_of(db: Session, users: list[str] | None) -> list[Account]:
+    """The accounts of real people; ``None`` means all of them."""
+    accounts = db.scalars(
+        select(Account).where(Account.is_sample.is_(False)).order_by(Account.id)
+    ).all()
+    if users is None:
+        return list(accounts)
+    wanted = {user.lower() for user in users}
+    unknown = wanted - {a.user_key for a in accounts}
+    if unknown:
+        raise Refused("There is no account called " + ", ".join(sorted(unknown)) + ".")
+    return [a for a in accounts if a.user_key in wanted]
+
+
 def add_owners(db: Session, users: list[str] | None, password: str) -> list[str]:
     """Make people owners of the sample project; ``None`` means everyone with an account."""
     project, seeded = find(db)
     untouched = not used_by_people(db, project, seeded)
-    accounts = db.scalars(select(Account).where(Account.is_sample.is_(False))).all()
-    if users is not None:
-        wanted = {user.lower() for user in users}
-        accounts = [a for a in accounts if a.user_key in wanted]
-        unknown = wanted - {a.user_key for a in accounts}
-        if unknown:
-            raise Refused("There is no account called " + ", ".join(sorted(unknown)) + ".")
+    accounts = accounts_of(db, users)
     new = [a.user_name for a in accounts if db.get(ProjectMember, (project.id, a.id)) is None]
     if new:
         owner = Person(TestClient(app), OWNER, password)

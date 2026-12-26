@@ -78,6 +78,7 @@ export function Panel(props: { children: ReactNode; padded?: boolean }) {
   const [css, theme] = useStyletron();
   return (
     <div
+      data-panel // on paper it is not cut between two pages
       className={css({
         backgroundColor: theme.colors.backgroundPrimary,
         border: `1px solid ${theme.colors.borderOpaque}`,

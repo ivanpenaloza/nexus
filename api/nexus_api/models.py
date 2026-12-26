@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     SmallInteger,
@@ -51,6 +52,11 @@ class Account(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     # Invented data. No route sets this, and the database refuses it in production.
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Where the person left the assistant's symbol, as shares of the room it has: 0 is the left or
+    # top edge, 1 the right or bottom. It is kept here so that it is in the same place after
+    # signing in anywhere.
+    symbol_x: Mapped[float | None] = mapped_column(Float)
+    symbol_y: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -378,6 +384,87 @@ class EnginePart(Base):
     last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class Chat(Base):
+    """A conversation of one person with the assistant. Nobody else can read it."""
+
+    __tablename__ = "chats"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Set while an answer is being written, so that one chat never has two at once.
+    answering_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    messages: Mapped[list[ChatMessage]] = relationship(
+        back_populates="chat", cascade="all, delete-orphan", order_by="ChatMessage.id"
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    who: Mapped[str] = mapped_column(String(16))  # person or assistant
+    text: Mapped[str] = mapped_column(Text, default="")
+    state: Mapped[str] = mapped_column(String(16), default="done")  # done, stopped or failed
+    # What was shown with the text: rankings, comparisons, links and proposals.
+    cards: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # What each agent did, to draw the diagram again.
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    chat: Mapped[Chat] = relationship(back_populates="messages")
+
+
+class ChatProposal(Base):
+    """A change that the assistant wrote down. Nothing happens until the person confirms it."""
+
+    __tablename__ = "chat_proposals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    # It outlives its chat, so deleting chats does not reset the limit of changes.
+    chat_id: Mapped[int | None] = mapped_column(ForeignKey("chats.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(40))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # What the person read before confirming. If it is no longer true, it is not done.
+    title: Mapped[str] = mapped_column(String(200))
+    lines: Mapped[list[str]] = mapped_column(JSON)
+    button: Mapped[str] = mapped_column(String(40))
+    # open, confirmed, cancelled or failed. An open one also ends with time.
+    state: Mapped[str] = mapped_column(String(16), default="open")
+    result: Mapped[str] = mapped_column(Text, default="")
+    address: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AssistantDay(Base):
+    """What one person used of the assistant in one day. Only counts, never what was said."""
+
+    __tablename__ = "assistant_days"
+
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    questions: Mapped[int] = mapped_column(Integer, default=0)
+    # Tokens, which is how the model is paid.
+    tokens_new: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_kept: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_reused: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_written: Mapped[int] = mapped_column(Integer, default=0)
+    speech_seconds: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class SeedProject(Base):

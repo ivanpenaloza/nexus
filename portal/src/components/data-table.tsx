@@ -8,6 +8,8 @@ export type Column<T> = {
   align?: 'left' | 'right';
   /** Narrow columns keep to their content; the rest share the remaining width. */
   narrow?: boolean;
+  /** A column of things to press, left out on paper. */
+  screenOnly?: boolean;
 };
 
 /** A plain table: header row, one row per record, numbers aligned right. */
@@ -29,6 +31,7 @@ export function DataTable<T>(props: {
   };
   return (
     <div
+      data-table // on paper it shows every row, with smaller text
       className={css({
         overflowX: 'auto',
         overflowY: props.maxHeight ? 'auto' : undefined,
@@ -57,6 +60,7 @@ export function DataTable<T>(props: {
               <th
                 key={column.header}
                 scope="col"
+                data-no-print={column.screenOnly}
                 className={css({
                   ...cell,
                   ...theme.typography.LabelSmall,
@@ -93,6 +97,7 @@ export function DataTable<T>(props: {
               {props.columns.map((column) => (
                 <td
                   key={column.header}
+                  data-no-print={column.screenOnly}
                   className={css({
                     ...cell,
                     textAlign: column.align ?? 'left',

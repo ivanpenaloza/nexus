@@ -9,6 +9,7 @@ import { Loaded, Loading, PageHeader, Panel, Section } from '../components/layou
 import { ReportCharts, ReportChecks, ReportSegments } from '../components/report-sections';
 import { StatusTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
+import { PrintButton } from '../print/print-button';
 import { Trail } from '../shell/trail';
 import { useProjectKey } from './use-project-key';
 
@@ -43,7 +44,12 @@ export function EvaluationPage() {
                   {loaded.created_by} on {formatDate(loaded.created_at)}.{recordsPeriod(loaded)}
                 </>
               }
-              actions={<StatusTag status={loaded.status} />}
+              actions={
+                <>
+                  <StatusTag status={loaded.status} />
+                  {loaded.report && <PrintButton />}
+                </>
+              }
             />
             <Outcome evaluation={loaded} />
           </>

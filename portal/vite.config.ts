@@ -12,7 +12,10 @@ export default defineConfig({
     host: true,
     port: 5180,
     strictPort: true,
-    proxy: { '/api': apiTarget },
+    // A tab that the browser opens again must not come from its old copies of the files.
+    headers: { 'Cache-Control': 'no-store' },
+    // `ws` also forwards the line that carries the voice to the assistant.
+    proxy: { '/api': { target: apiTarget, ws: true } },
   },
   test: {
     environment: 'happy-dom',
