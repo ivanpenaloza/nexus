@@ -92,7 +92,7 @@ def test_viewers_open_comparisons_but_do_not_change_them(ada, grace, project, ev
     body = {"name": "Spring", "settings": settings(evaluations)}
     saved = ada.post(path, json=body).json()
     assert grace.get(path).status_code == 403
-    ada.put(f"/projects/{project}/members", json={"user": "grace", "role": "viewer"})
+    ada.put(f"/projects/{project}/members", json={"email": "grace@bank.com", "role": "viewer"})
     assert len(grace.get(path).json()) == 1
     assert grace.post(path, json=body).status_code == 403
     assert grace.delete(f"{path}/{saved['id']}").status_code == 403

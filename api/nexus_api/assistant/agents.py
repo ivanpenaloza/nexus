@@ -94,7 +94,8 @@ already said, nor whether you may read something. When the question is clear, an
 
 Every question to the person goes through the tool ask_person, also an offer such as opening a \
 screen: it writes the question and gives them buttons, so never write a question in your text. \
-Its options are the real things you read, by their names, or what they can do next. End with an \
+Its options are the real things you read, by their names, or what they can do next. To ask which \
+project, model, version or pipeline, read which ones they have first, and offer those. End with an \
 offer only when it is the obvious next step.
 
 Look at what there is before you speak of it. When something they ask for does not exist, such as \
@@ -318,7 +319,7 @@ class Job:
     def _with_screen(self, db, caller: Account) -> str:
         zone = get_settings().timezone
         self.about = {
-            "person": caller.user_name,
+            "person": caller.email,
             "today": f"{chats.today():%A %Y-%m-%d}",
             "time": f"{now().astimezone(ZoneInfo(zone)):%H:%M} in {zone}",
             "on_their_screen": screens.seen(db, caller, self.path, self.search),

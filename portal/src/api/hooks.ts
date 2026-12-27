@@ -99,7 +99,7 @@ export function useSetMember(project: string) {
   const { api } = useApi();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { user: string; role: Role }) =>
+    mutationFn: (body: { email: string; role: Role }) =>
       api.send<Member>('PUT', `/projects/${project}/members`, body),
     onSuccess: () => client.invalidateQueries({ queryKey: ['projects', project] }),
   });
@@ -109,8 +109,8 @@ export function useRemoveMember(project: string) {
   const { api } = useApi();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (user: string) =>
-      api.send<void>('DELETE', `/projects/${project}/members/${encodeURIComponent(user)}`),
+    mutationFn: (email: string) =>
+      api.send<void>('DELETE', `/projects/${project}/members/${encodeURIComponent(email)}`),
     onSuccess: () => client.invalidateQueries({ queryKey: ['projects', project] }),
   });
 }
@@ -278,8 +278,14 @@ export function useMunicipalityNames() {
   });
 }
 
-// A finished evaluation never changes, so its numbers are asked for once.
-const FINISHED = { staleTime: Infinity, placeholderData: keepPreviousData };
+/**
+ * A finished evaluation never changes, so its numbers are asked for once. The ones before stay
+ * while others arrive, but not when there is no evaluation, since then none arrive.
+ */
+const finished = (evaluation: number | undefined) => ({
+  staleTime: Infinity,
+  placeholderData: evaluation === undefined ? undefined : keepPreviousData,
+});
 
 export function useMunicipalities(
   project: string,
@@ -312,7 +318,7 @@ export function useHexagons(
         `/projects/${project}/evaluations/${evaluation}/hexagons?${view}&level=${level}`
       ),
     enabled: evaluation !== undefined && view !== undefined,
-    ...FINISHED,
+    ...finished(evaluation),
   });
 }
 
@@ -328,7 +334,7 @@ export function useRecords(
     queryFn: () =>
       api.get<Records>(`/projects/${project}/evaluations/${evaluation}/records?${view}`),
     enabled: evaluation !== undefined && view !== undefined,
-    ...FINISHED,
+    ...finished(evaluation),
   });
 }
 
@@ -348,7 +354,7 @@ export function useAreaNumbers(
         shape
       ),
     enabled: evaluation !== undefined && shape !== undefined,
-    ...FINISHED,
+    ...finished(evaluation),
   });
 }
 
@@ -362,7 +368,7 @@ export function useSavedAreas(project: string, tool: Tool, evaluation: number | 
         `/projects/${project}/tools/${tool.id}/areas?evaluation=${evaluation}`
       ),
     enabled: evaluation !== undefined && tool.settings.areas.length > 0,
-    ...FINISHED,
+    ...finished(evaluation),
   });
 }
 

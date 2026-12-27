@@ -13,6 +13,18 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./nexus.db"
     # Which installation this is. Unset counts as production, the strictest one.
     environment: Literal["local", "dev", "production"] = "production"
+    # The emails that can have an account, separated by commas, as in "bank.com". Unset, nobody can
+    # sign up.
+    email_domains: str = ""
+    # Mail. Without a sender nothing is sent, and only a local installation lets people sign up.
+    mail_from: str = ""
+    mail_region: str = "us-west-2"
+    # The AWS profile that can send it; empty where the machine itself is allowed to.
+    mail_profile: str = ""
+    # Where people open Nexus, for the links in the messages.
+    portal_url: str = "http://localhost:5180"
+    # Whether an owner can let anyone with the link open what they share, without an account.
+    open_links: bool = True
     # Where files are kept: file:///folder. s3:// arrives with the AWS step.
     storage_url: str = "file:./data"
     session_hours: int = 12

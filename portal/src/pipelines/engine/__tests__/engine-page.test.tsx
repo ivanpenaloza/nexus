@@ -35,7 +35,7 @@ const stopped = (name: EnginePart['name'], from: string): EnginePart[] =>
 beforeEach(() => {
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'lucia.demo', token: 'session-token' })
+    JSON.stringify({ email: 'lucia@nexus.example', token: 'session-token' })
   );
 });
 afterEach(() => {

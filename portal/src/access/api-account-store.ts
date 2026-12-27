@@ -1,13 +1,13 @@
-import type { AccessFailure, AccessResult, AccountStore } from './types';
+import { UNREACHABLE } from './constants';
 
-const KNOWN_FAILURES: readonly AccessFailure[] = [
-  'user-taken',
-  'wrong-credentials',
-  'invalid-user',
-  'invalid-password',
-];
+import type { AccessResult, AccountStore } from './types';
 
-type Reply = { user?: string; token?: string; detail?: { error?: string } };
+type Reply = {
+  email?: string;
+  token?: string;
+  code_sent?: boolean;
+  detail?: { message?: string };
+};
 
 /**
  * Accounts kept by the Nexus API in its database. To move to single sign-on, write
@@ -15,28 +15,31 @@ type Reply = { user?: string; token?: string; detail?: { error?: string } };
  * app in place of this one; the access screen needs no other change.
  */
 export function createApiAccountStore(basePath = '/api/accounts'): AccountStore {
-  async function open(path: string, user: string, password: string): Promise<AccessResult> {
+  async function ask(path: string, body: Record<string, string>): Promise<AccessResult> {
     let reply: Reply;
     try {
       const response = await fetch(`${basePath}/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user, password }),
+        body: JSON.stringify(body),
       });
       reply = (await response.json()) as Reply;
     } catch {
-      return { ok: false, reason: 'unavailable' };
+      return { state: 'refused', message: UNREACHABLE };
     }
-    if (reply.user && reply.token) return { ok: true, user: reply.user, token: reply.token };
-    const reason = KNOWN_FAILURES.find((failure) => failure === reply.detail?.error);
-    return { ok: false, reason: reason ?? 'unavailable' };
+    if (reply.email && reply.token) {
+      return { state: 'signed-in', email: reply.email, token: reply.token };
+    }
+    if (reply.code_sent) return { state: 'code-sent' };
+    return { state: 'refused', message: reply.detail?.message ?? UNREACHABLE };
   }
 
   const authorised = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   return {
-    signUp: (user, password) => open('sign-up', user, password),
-    logIn: (user, password) => open('log-in', user, password),
+    signUp: (email, password) => ask('sign-up', { email, password }),
+    confirm: (email, password, code) => ask('confirm', { email, password, code }),
+    logIn: (email, password) => ask('log-in', { email, password }),
 
     async isSessionEnded(token) {
       try {

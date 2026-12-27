@@ -33,6 +33,8 @@ export function DataTable<T>(props: {
     <div
       data-table // on paper it shows every row, with smaller text
       className={css({
+        // The header stays in view over the rows, and never over a window of the page.
+        isolation: 'isolate',
         overflowX: 'auto',
         overflowY: props.maxHeight ? 'auto' : undefined,
         maxHeight: props.maxHeight,

@@ -5,6 +5,7 @@ import { HeadingXSmall, ParagraphSmall } from 'baseui/typography';
 
 import { DataTable } from '../../components/data-table';
 import { EmptyState, Panel } from '../../components/layout';
+import { useOpenShare } from '../../sharing/open-share';
 import { PickOne } from '../../tools/maps/map-filters';
 import { canBeBetter } from '../runs';
 import {
@@ -45,6 +46,7 @@ export function RecipeFinder(props: {
   /** The version to point at, from another chart. */
   version?: number | null;
 }) {
+  const share = useOpenShare();
   const files = useMemo(
     () => filesOf(props.runs).filter((file) => file.runs >= FEWEST_RUNS),
     [props.runs]
@@ -71,7 +73,11 @@ export function RecipeFinder(props: {
     return (
       <EmptyState title="Not enough training runs yet">
         The recipe finder needs {FEWEST_RUNS} or more training runs, with different settings and
-        measured on the same file. Record them in MLflow, in the experiment of this model.
+        measured on the same file.{' '}
+        {!share
+          ? 'Record them in MLflow, in the experiment of this model.'
+          : share.kind === 'comparison' &&
+            'Only the ones of the versions in this comparison were shared.'}
       </EmptyState>
     );
   }

@@ -51,27 +51,33 @@ export function readEvents(text: string): { events: unknown[]; left: string } {
   return { events, left };
 }
 
+/** The response, once it is known that the API did what was asked. */
+export async function reachApi(path: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, init);
+  } catch {
+    throw new ApiError(0, 'unavailable', UNREACHABLE);
+  }
+  if (!response.ok) {
+    throw describe(response.status, (await response.json().catch(() => ({}))) as Problem);
+  }
+  return response;
+}
+
 /**
  * Calls the Nexus API as the signed-in person. `onSessionEnded` runs when the API
  * says the session is over, so the app can return to the log in screen.
  */
 export function createApiClient(token: string, onSessionEnded: () => void): ApiClient {
-  /** The response, once it is known that the API did what was asked. */
   async function reach(path: string, init: RequestInit): Promise<Response> {
-    let response: Response;
+    const headers = { ...init.headers, Authorization: `Bearer ${token}` };
     try {
-      response = await fetch(`/api${path}`, {
-        ...init,
-        headers: { ...init.headers, Authorization: `Bearer ${token}` },
-      });
-    } catch {
-      throw new ApiError(0, 'unavailable', UNREACHABLE);
+      return await reachApi(path, { ...init, headers });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onSessionEnded();
+      throw error;
     }
-    if (response.status === 401) onSessionEnded();
-    if (!response.ok) {
-      throw describe(response.status, (await response.json().catch(() => ({}))) as Problem);
-    }
-    return response;
   }
 
   async function call<T>(path: string, init: RequestInit): Promise<T> {

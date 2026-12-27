@@ -44,7 +44,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/');
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'ana', token: 'session-token' })
+    JSON.stringify({ email: 'ana@bank.com', token: 'session-token' })
   );
 });
 
@@ -63,7 +63,7 @@ it('shows the landing page to someone who is not signed in', () => {
 
 it('lists the projects of the signed-in person', async () => {
   stubApi({
-    'GET /api/accounts/session': { body: { user: 'ana' } },
+    'GET /api/accounts/session': { body: { email: 'ana@bank.com' } },
     'GET /api/projects': { body: [PROJECT] },
   });
   render(<App />);
@@ -72,12 +72,12 @@ it('lists the projects of the signed-in person', async () => {
   expect(link.getAttribute('href')).toBe('/p/retail-credit-risk');
   const row = link.closest('tr')!;
   expect(within(row).getByText('Owner')).toBeDefined();
-  expect(screen.getByText('ana')).toBeDefined();
+  expect(screen.getByText('ana@bank.com')).toBeDefined();
 });
 
 it('shows which installation this is and marks sample projects', async () => {
   stubApi({
-    'GET /api/accounts/session': { body: { user: 'ana' } },
+    'GET /api/accounts/session': { body: { email: 'ana@bank.com' } },
     'GET /api/health': { body: { status: 'ok', environment: 'local' } },
     'GET /api/projects': { body: [PROJECT, { ...PROJECT, key: 'demo', is_sample: true }] },
   });
@@ -89,7 +89,7 @@ it('shows which installation this is and marks sample projects', async () => {
 
 it('explains what to do when there are no projects, and creates one', async () => {
   const calls = stubApi({
-    'GET /api/accounts/session': { body: { user: 'ana' } },
+    'GET /api/accounts/session': { body: { email: 'ana@bank.com' } },
     'GET /api/projects': { body: [] },
     'POST /api/projects': { status: 201, body: { ...PROJECT, models: 0, evaluations: 0 } },
     'GET /api/projects/retail-credit-risk': { body: { ...PROJECT, models: 0, evaluations: 0 } },

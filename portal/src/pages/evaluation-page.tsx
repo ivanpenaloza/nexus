@@ -10,6 +10,7 @@ import { ReportCharts, ReportChecks, ReportSegments } from '../components/report
 import { StatusTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 import { PrintButton } from '../print/print-button';
+import { ShareButton } from '../sharing/share-button';
 import { Trail } from '../shell/trail';
 import { useProjectKey } from './use-project-key';
 
@@ -40,14 +41,27 @@ export function EvaluationPage() {
                   <TextLink to={`/p/${projectKey}/models/${loaded.model}`}>
                     {loaded.model_name}
                   </TextLink>
-                  {loaded.version ? ` v${loaded.version}` : ''} on {loaded.filename}, started by{' '}
-                  {loaded.created_by} on {formatDate(loaded.created_at)}.{recordsPeriod(loaded)}
+                  {loaded.version ? ` v${loaded.version}` : ''} on {loaded.filename}, started{' '}
+                  {loaded.created_by && `by ${loaded.created_by} `}on{' '}
+                  {formatDate(loaded.created_at)}.{recordsPeriod(loaded)}
                 </>
               }
               actions={
                 <>
                   <StatusTag status={loaded.status} />
                   {loaded.report && <PrintButton />}
+                  {loaded.report && (
+                    <ShareButton
+                      project={project.data}
+                      what={{
+                        kind: 'evaluation',
+                        id: loaded.id,
+                        name: loaded.name,
+                        about:
+                          loaded.model_name + (loaded.version ? `, version ${loaded.version}` : ''),
+                      }}
+                    />
+                  )}
                 </>
               }
             />
@@ -69,7 +83,7 @@ function Outcome({ evaluation }: { evaluation: EvaluationDetail }) {
   if (evaluation.status === 'failed') {
     return (
       <Notification kind="negative" overrides={{ Body: { style: { width: 'auto' } } }}>
-        This evaluation could not be completed: {evaluation.error}
+        {`This evaluation could not be completed${evaluation.error ? `: ${evaluation.error}` : '.'}`}
       </Notification>
     );
   }

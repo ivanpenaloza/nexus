@@ -27,6 +27,9 @@ import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
 import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 import { PipelinesTab } from '../pipelines/list/pipelines-tab';
+import { useOpenShare } from '../sharing/open-share';
+import { ShareButton } from '../sharing/share-button';
+import { SharedFromProject } from '../sharing/shared-from-project';
 import { Trail } from '../shell/trail';
 import { MapsTab } from '../tools/maps/maps-tab';
 import { evaluationColumns } from './evaluation-columns';
@@ -36,6 +39,8 @@ import type { Activity, Member, Model, Project, Role } from '../api/types';
 import type { Column } from '../components/data-table';
 
 const TABS = ['models', 'evaluations', 'pipelines', 'map', 'people', 'activity'] as const;
+/** These stay private when a project is shared. */
+const PRIVATE_TABS = ['pipelines', 'people', 'activity'];
 const ROLE_OPTIONS: { id: Role; label: string }[] = [
   { id: 'viewer', label: 'Viewer: can see everything except single records' },
   { id: 'editor', label: 'Editor: can register models and run evaluations' },
@@ -58,7 +63,9 @@ export function ProjectPage() {
   const key = useProjectKey();
   const project = useProject(key);
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t === params.get('tab')) ?? 'models';
+  const isShared = useOpenShare() !== undefined;
+  const tabs = isShared ? TABS.filter((t) => !PRIVATE_TABS.includes(t)) : TABS;
+  const tab = tabs.find((t) => t === params.get('tab')) ?? 'models';
 
   return (
     <>
@@ -69,7 +76,16 @@ export function ProjectPage() {
             <PageHeader
               title={loaded.name}
               lead={loaded.description || undefined}
-              actions={loaded.is_sample ? <SampleTag /> : undefined}
+              actions={
+                <>
+                  {loaded.is_sample && <SampleTag />}
+                  <ShareButton
+                    label="Share project"
+                    project={loaded}
+                    what={{ kind: 'project', name: loaded.name, about: '' }}
+                  />
+                </>
+              }
             />
             <Tabs
               activeKey={tab}
@@ -82,9 +98,11 @@ export function ProjectPage() {
               <Tab key="evaluations" title={`Evaluations (${loaded.evaluations})`}>
                 <EvaluationsTab project={loaded} />
               </Tab>
-              <Tab key="pipelines" title="Pipelines">
-                <PipelinesTab project={loaded} />
-              </Tab>
+              {!isShared && (
+                <Tab key="pipelines" title="Pipelines">
+                  <PipelinesTab project={loaded} />
+                </Tab>
+              )}
               <Tab
                 key="map"
                 title="Maps"
@@ -92,12 +110,16 @@ export function ProjectPage() {
               >
                 <MapsTab project={loaded} />
               </Tab>
-              <Tab key="people" title="People">
-                <PeopleTab project={loaded} />
-              </Tab>
-              <Tab key="activity" title="Activity">
-                <ActivityTab project={loaded} />
-              </Tab>
+              {!isShared && (
+                <Tab key="people" title="People">
+                  <PeopleTab project={loaded} />
+                </Tab>
+              )}
+              {!isShared && (
+                <Tab key="activity" title="Activity">
+                  <ActivityTab project={loaded} />
+                </Tab>
+              )}
             </Tabs>
           </>
         )}
@@ -297,14 +319,14 @@ function EvaluationsTab({ project }: { project: Project }) {
 // --- People -----------------------------------------------------------------------------
 
 function PeopleTab({ project }: { project: Project }) {
-  const { user: me } = useApi();
+  const { email: me } = useApi();
   const members = useMembers(project.key);
   const remove = useRemoveMember(project.key);
   const [isAdding, setIsAdding] = useState(false);
   const isOwner = project.role === 'owner';
 
   const columns: Column<Member>[] = [
-    { header: 'User', cell: (m) => (m.user === me ? `${m.user} (you)` : m.user) },
+    { header: 'Email', cell: (m) => (m.email === me ? `${m.email} (you)` : m.email) },
     { header: 'Role', cell: (m) => ROLE_LABELS[m.role] },
     ...(isOwner
       ? [
@@ -315,8 +337,8 @@ function PeopleTab({ project }: { project: Project }) {
               <Button
                 kind="tertiary"
                 size="mini"
-                onClick={() => remove.mutate(m.user)}
-                aria-label={`Remove ${m.user}`}
+                onClick={() => remove.mutate(m.email)}
+                aria-label={`Remove ${m.email}`}
               >
                 Remove
               </Button>
@@ -336,9 +358,10 @@ function PeopleTab({ project }: { project: Project }) {
       {remove.error ? <Problem error={remove.error} /> : null}
       <Loaded query={members}>
         {(rows) => (
-          <DataTable caption="People" columns={columns} rows={rows} rowKey={(m) => m.user} />
+          <DataTable caption="People" columns={columns} rows={rows} rowKey={(m) => m.email} />
         )}
       </Loaded>
+      {isOwner && <SharedFromProject project={project.key} />}
       {isAdding && <AddPersonDialog project={project.key} onClose={() => setIsAdding(false)} />}
     </>
   );
@@ -346,7 +369,7 @@ function PeopleTab({ project }: { project: Project }) {
 
 function AddPersonDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const setMember = useSetMember(project);
-  const [user, setUser] = useState('');
+  const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('viewer');
   return (
     <FormDialog
@@ -354,15 +377,16 @@ function AddPersonDialog({ project, onClose }: { project: string; onClose: () =>
       submitLabel="Add person"
       isSaving={setMember.isPending}
       error={setMember.error}
-      canSubmit={Boolean(user.trim())}
-      onSubmit={() => setMember.mutate({ user: user.trim(), role }, { onSuccess: onClose })}
+      canSubmit={Boolean(email.trim())}
+      onSubmit={() => setMember.mutate({ email: email.trim(), role }, { onSuccess: onClose })}
       onClose={onClose}
     >
-      <FormControl label="User" caption="The name they log in with. They need an account first.">
+      <FormControl label="Email" caption="The one they log in with. They need an account first.">
         <Input
-          id="member-user"
-          value={user}
-          onChange={(event) => setUser(event.currentTarget.value)}
+          id="member-email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.currentTarget.value)}
           autoFocus
         />
       </FormControl>
@@ -417,12 +441,21 @@ const ACTIONS: Record<string, string> = {
   'past-days.paused': 'Paused the past days of',
   'past-days.resumed': 'Went on with the past days of',
   'past-days.stopped': 'Stopped the past days of',
+  'share.started': 'Made a link to share',
+  'share.link-on': 'Let anyone with the link see',
+  'share.link-off': 'Let only the chosen people see',
+  'share.updated': 'Shared the changes of',
+  'share.link-replaced': 'Made a new link to',
+  'share.person-added': 'Shared',
+  'share.person-removed': 'Stopped sharing',
+  'share.stopped': 'Stopped sharing',
 };
 
 function describeDetail(line: Activity): string {
-  const { before, after, role, rows, areas, run } = line.detail;
+  const { before, after, role, rows, areas, run, email } = line.detail;
   if (before && after) return `${String(before)} → ${String(after)}`;
   if (role) return `to ${String(role)}`;
+  if (email) return `with ${String(email)}`;
   if (rows) return `${Number(rows).toLocaleString('en-US')} rows`;
   if (run) return `→ ${String(run)}`;
   if (areas) return `(areas: ${String(areas)})`;

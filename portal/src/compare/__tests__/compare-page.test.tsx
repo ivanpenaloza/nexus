@@ -119,7 +119,7 @@ function open(
   const project = '/api/projects/cards';
   const model = `${project}/models/default`;
   const bodies: Record<string, unknown> = {
-    '/api/accounts/session': { user: 'ana' },
+    '/api/accounts/session': { email: 'ana@bank.com' },
     '/api/health': { status: 'ok', environment: 'local' },
     [project]: { key: 'cards', name: 'Cards', role },
     [`${model}/runs`]: { connected: true, kpis: HEADS, runs: RUNS },
@@ -168,7 +168,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'ana', token: 'session-token' })
+    JSON.stringify({ email: 'ana@bank.com', token: 'session-token' })
   );
 });
 
@@ -311,6 +311,22 @@ it('follows a KPI over time, with its limit', async () => {
       'July 2026 (v3)',
     ])
   );
+});
+
+it.each(['2026-08-01', null])('draws no history when all are of %s', async (data_from) => {
+  const august = HISTORY.evaluations.map((e) => ({ ...e, data_from }));
+  const history = { ...HISTORY, evaluations: august };
+  open([V2, V3], { extra: { '/api/projects/cards/models/default/history': history } });
+  expect(
+    await screen.findByText(/needs evaluations on records of two or more dates/)
+  ).toBeDefined();
+  expect(screen.queryByRole('img', { name: /over time/ })).toBeNull();
+});
+
+it('keeps the header of a table under the windows of the page', async () => {
+  open([V2, V3]);
+  const table = await screen.findByRole('table', { name: 'Versions being compared' });
+  expect(getComputedStyle(table.parentElement!).isolation).toBe('isolate');
 });
 
 it('finds what the good runs have in common', async () => {

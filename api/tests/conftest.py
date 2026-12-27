@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from nexus_api import config, db
+from nexus_api import mail as mail_port
 from nexus_api import models as _tables  # noqa: F401 - registers the tables
 from nexus_api.assistant import model as model_port
 from nexus_api.assistant import speech as speech_port
@@ -16,6 +17,7 @@ from nexus_api.models import ModelVersion, Project, SeedProject
 from nexus_api.pipelines import calendar, engine, sync
 from tests.fake_assistant import FakeModel, FakeSpeech
 from tests.fake_engine import FakeEngine
+from tests.fake_mail import FakeMailer
 
 TODAY = calendar.day_of(datetime.now(UTC), "America/Mexico_City")
 
@@ -28,6 +30,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("NEXUS_STORAGE_URL", f"file://{tmp_path}/data")
     monkeypatch.setenv("NEXUS_PASSWORD_ITERATIONS", "1000")
     monkeypatch.setenv("NEXUS_RUN_EVALUATIONS_INLINE", "true")
+    monkeypatch.setenv("NEXUS_EMAIL_DOMAINS", "bank.com")
     for cached in (config.get_settings, db.get_engine, db._session_factory):
         cached.cache_clear()
     Base.metadata.create_all(db.get_engine())
@@ -42,11 +45,10 @@ def client(tmp_path, monkeypatch):
 class Person:
     """Someone signed in, calling the API as themselves."""
 
-    def __init__(self, client: TestClient, user: str) -> None:
-        self.client, self.user = client, user
-        answer = client.post(
-            "/api/accounts/sign-up", json={"user": user, "password": "correct horse"}
-        )
+    def __init__(self, client: TestClient, name: str) -> None:
+        self.client, self.email = client, f"{name}@bank.com"
+        body = {"email": self.email, "password": "correct horse"}
+        answer = client.post("/api/accounts/sign-up", json=body)
         assert answer.status_code == 201, answer.text
         self.token = answer.json()["token"]
 
@@ -227,4 +229,12 @@ def model(monkeypatch):
 def speech(monkeypatch):
     fake = FakeSpeech()
     monkeypatch.setattr(speech_port, "_connect", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    """The service that sends mail; here the letters stay in a list."""
+    fake = FakeMailer()
+    monkeypatch.setattr(mail_port, "_connect", lambda: fake)
     return fake

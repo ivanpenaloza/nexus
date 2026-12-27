@@ -121,14 +121,18 @@ def test_the_portal_gets_exactly_the_fields_it_was_promised(daily, airflow, ada,
 def test_a_run_asked_for_by_a_person_goes_to_its_end(daily, airflow, ada):
     number = start(ada, daily, note="Month end", settings={"extract": {"max_no_state": 8}})
     run = ada.get(f"{daily}/runs/{number}").json()
-    assert (run["state"], run["requested_by"], run["note"]) == ("requested", "ada", "Month end")
+    assert (run["state"], run["requested_by"], run["note"]) == (
+        "requested",
+        "ada@bank.com",
+        "Month end",
+    )
     finish(airflow)
     run = ada.get(f"{daily}/runs/{number}").json()
     assert run["state"] == "succeeded"
     assert set(states(run).values()) == {"succeeded"}
     [asked] = [told["request"] for told in airflow.story.runs.values()]
     assert asked.settings == {"extract": {"max_no_state": 8}}
-    assert (asked.as_of, asked.requested_by) == (TODAY, "ada")
+    assert (asked.as_of, asked.requested_by) == (TODAY, "ada@bank.com")
 
 
 @pytest.mark.parametrize(
@@ -154,7 +158,7 @@ def test_a_viewer_sees_and_changes_nothing_and_others_see_nothing(
     hidden = grace.get("/engine").json()["waiting"]
     assert hidden and {block["pipeline_name"] for block in hidden} == {None}
 
-    ada.put(f"/projects/{project}/members", json={"user": "grace", "role": "viewer"})
+    ada.put(f"/projects/{project}/members", json={"email": "grace@bank.com", "role": "viewer"})
     assert grace.get(daily).json()["role"] == "viewer"
     for method, path, body in (
         ("PUT", "/wanted", {"wanted": "paused"}),
@@ -233,7 +237,11 @@ def test_pausing_waits_for_the_run_that_is_going(daily, airflow, ada):
     airflow.story.wanted["nexus-d000001"] = "paused"  # as Airflow does when the run ends
     turn(airflow)
     found = ada.get(daily).json()
-    assert (found["wanted"], found["paused_by"], found["next_runs"]) == ("paused", "ada", [])
+    assert (found["wanted"], found["paused_by"], found["next_runs"]) == (
+        "paused",
+        "ada@bank.com",
+        [],
+    )
     assert ada.put(f"{daily}/wanted", json={"wanted": "on"}).json()["paused_by"] is None
     turn(airflow)
     assert airflow.story.wanted["nexus-d000001"] == "on"

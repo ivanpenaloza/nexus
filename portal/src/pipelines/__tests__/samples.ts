@@ -266,7 +266,7 @@ export const TRAINING = pipeline('card-default-training', 'Card default training
   schedule_text: 'Day 1 of each month at 02:00',
   finish_by: null,
   wanted: 'paused',
-  paused_by: 'marta.demo',
+  paused_by: 'marta@nexus.example',
   paused_at: '2026-12-12T18:20:00Z',
   next_runs: [],
 });
@@ -299,7 +299,7 @@ export const DETAIL: PipelineDetail = {
       schedule_text: 'Every day at 09:00',
       finish_by: '09:30',
       notes: '',
-      created_by: 'diego.demo',
+      created_by: 'diego@nexus.example',
       created_at: '2026-11-25T14:00:00Z',
       retired_at: null,
       runs: 30,
@@ -539,7 +539,7 @@ export const PAST_JOBS: PastJob[] = [
     total: 7,
     done: 3,
     failed: 0,
-    created_by: 'lucia.demo',
+    created_by: 'lucia@nexus.example',
     created_at: '2026-12-24T14:55:00Z',
   },
 ];
@@ -622,10 +622,14 @@ export const ENGINE: Engine = {
     problem: null,
   })),
   changes: [
-    { at: '2026-12-12T18:20:00Z', user: 'marta.demo', text: 'Paused Card default training' },
+    {
+      at: '2026-12-12T18:20:00Z',
+      user: 'marta@nexus.example',
+      text: 'Paused Card default training',
+    },
     {
       at: '2026-11-25T14:00:00Z',
-      user: 'diego.demo',
+      user: 'diego@nexus.example',
       text: 'Published Card default daily, version 1',
     },
   ],
@@ -658,8 +662,9 @@ export const CHOICES: PipelineChoices = {
 export function answer(path: string): unknown {
   const [address, query = ''] = path.replace(/^\/api/, '').split('?');
   const exact: Record<string, unknown> = {
-    '/accounts/session': { user: 'lucia.demo' },
+    '/accounts/session': { email: 'lucia@nexus.example' },
     '/health': { status: 'ok', environment: 'local' },
+    '/shares': [],
     '/pipelines': PIPELINES,
     '/schedule': SCHEDULE,
     '/past-jobs': PAST_JOBS,
@@ -670,7 +675,7 @@ export function answer(path: string): unknown {
         key: PROJECT,
         name: 'Credit card default',
         description: '',
-        created_by: 'lucia.demo',
+        created_by: 'lucia@nexus.example',
         created_at: NOW,
         role: 'owner',
         models: 1,
@@ -682,7 +687,7 @@ export function answer(path: string): unknown {
       key: PROJECT,
       name: 'Credit card default',
       description: '',
-      created_by: 'lucia.demo',
+      created_by: 'lucia@nexus.example',
       created_at: NOW,
       role: 'owner',
       models: 1,

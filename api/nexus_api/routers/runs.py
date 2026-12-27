@@ -27,16 +27,18 @@ def _runs(source: RunSource, project, model: Model):
         raise _unavailable() from problem
 
 
-def _evaluated(db, model: Model) -> dict[int, dict[str, dict[str, float]]]:
+def _evaluated(db, model: Model, only: list[int] | None) -> dict[int, dict[str, dict[str, float]]]:
     """What Nexus itself measured: version -> file -> KPI -> value. The last one counts."""
     found = db.execute(
-        select(Evaluation.model_version_id, Upload.filename, Evaluation.report)
+        select(Evaluation.id, Evaluation.model_version_id, Upload.filename, Evaluation.report)
         .join(Upload, Upload.id == Evaluation.upload_id)
         .where(Evaluation.model_id == model.id, Evaluation.status == "succeeded")
         .order_by(Evaluation.id)
     )
+    if only is not None:
+        found = [row for row in found if row.id in only]
     results: dict[int, dict[str, dict[str, float]]] = {}
-    for version_id, filename, report in found:
+    for _, version_id, filename, report in found:
         if version_id is not None:
             results.setdefault(version_id, {})[filename] = {
                 k["name"]: k["value"] for k in report["kpis"] if k["value"] is not None
@@ -52,13 +54,22 @@ def list_runs(model_key: str, project: Viewable, db: Db, source: Source):
     kept apart by the file they were measured on: only runs measured on the same records can be
     compared.
     """
-    model = find_model(db, project, model_key)
+    return runs_out(db, source, project, find_model(db, project, model_key))
+
+
+def runs_out(db, source: Source, project, model: Model, only: list[Evaluation] | None = None):
+    """``only`` leaves the runs that made the versions of those evaluations, measured on their
+    records and on no others."""
     kpi_registry.discover()
     kpis = kpi_registry.kpis_for(model.model_type)
     if source is None:
         return {"connected": False, "kpis": kpis_out(kpis), "runs": []}
     made = {v.training_run: v for v in model.versions if v.training_run}
-    evaluated = _evaluated(db, model)
+    if only is not None:
+        chosen = {e.model_version_id for e in only}
+        made = {run: version for run, version in made.items() if version.id in chosen}
+    evaluated = _evaluated(db, model, None if only is None else [e.id for e in only])
+    files = None if only is None else {e.upload.filename for e in only}
     return {
         "connected": True,
         "kpis": kpis_out(kpis),
@@ -69,12 +80,17 @@ def list_runs(model_key: str, project: Viewable, db: Db, source: Source):
                 "version": made[run.id].version if run.id in made else None,
                 "started_at": run.started_at,
                 "settings": run.settings,
-                "results": run.results
+                "results": {file: kpis for file, kpis in run.results.items() if _in(files, file)}
                 | (evaluated.get(made[run.id].id, {}) if run.id in made else {}),
             }
             for run in _runs(source, project, model)
+            if only is None or run.id in made
         ],
     }
+
+
+def _in(files: set[str] | None, file: str) -> bool:
+    return files is None or file in files
 
 
 def kpis_out(kpis) -> list[dict]:
@@ -85,7 +101,10 @@ def kpis_out(kpis) -> list[dict]:
 @router.get("/runs/{run_id}/curves", response_model=list[CurveOut])
 def run_curves(run_id: str, model_key: str, project: Viewable, db: Db, source: Source):
     """How each measure moved while the run was training."""
-    model = find_model(db, project, model_key)
+    return curves_out(source, project, find_model(db, project, model_key), run_id)
+
+
+def curves_out(source: Source, project, model: Model, run_id: str):
     try:
         curves = source.curves(project.key, model.key, run_id) if source else None
     except SourceUnavailable as problem:
@@ -123,7 +142,7 @@ def set_training_run(
     chosen.training_run = body.run or None
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "model.training-run-set",
         project=project,
         target=f"{model.key} v{version}",

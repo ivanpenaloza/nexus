@@ -49,7 +49,7 @@ def test_putting_a_version_in_production_retires_the_previous_one(ada, model):
 
 
 def test_only_an_owner_changes_stages(ada, grace, model):
-    ada.put("/projects/retail-risk/members", json={"user": "grace", "role": "editor"})
+    ada.put("/projects/retail-risk/members", json={"email": "grace@bank.com", "role": "editor"})
     answer = grace.put(
         "/projects/retail-risk/models/pd-cards/versions/1/stage", json={"stage": "production"}
     )

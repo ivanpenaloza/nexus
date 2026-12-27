@@ -197,7 +197,7 @@ class StartRun(_OfPipeline):
 
     def do(self, db: Session, caller: Account, engine: PipelineEngine | None) -> Done:
         pipeline = self._found(db, caller)
-        run = actions.start(db, pipeline, self._day(pipeline), caller.user_name)
+        run = actions.start(db, pipeline, self._day(pipeline), caller.email)
         return Done(f"Run {run.number} was asked for.", self._address(db, caller, run.number))
 
 
@@ -224,7 +224,7 @@ class StopRun(_OfRun):
 
     def do(self, db: Session, caller: Account, engine: PipelineEngine | None) -> Done:
         run = self._run(db, caller)
-        actions.stop(db, engine, run, caller.user_name)
+        actions.stop(db, engine, run, caller.email)
         return Done(f"Run {run.number} was stopped.", self._address(db, caller, run.number))
 
 
@@ -255,7 +255,7 @@ class RepeatRun(_OfRun):
 
     def do(self, db: Session, caller: Account, engine: PipelineEngine | None) -> Done:
         run = self._run(db, caller)
-        new = actions.again(db, engine, run, self.block, "", caller.user_name)
+        new = actions.again(db, engine, run, self.block, "", caller.email)
         return Done(f"Run {new.number} was asked for.", self._address(db, caller, new.number))
 
 
@@ -273,7 +273,7 @@ class _TurnPipeline(_OfPipeline):
 
     def do(self, db: Session, caller: Account, engine: PipelineEngine | None) -> Done:
         pipeline = self._found(db, caller)
-        actions.set_wanted(db, pipeline, self.wanted, caller.user_name)
+        actions.set_wanted(db, pipeline, self.wanted, caller.email)
         return Done(f"{pipeline.name} {self.says[2]}.", self._address(db, caller))
 
 
@@ -323,7 +323,7 @@ class ChangeTime(_OfPipeline):
 
     def do(self, db: Session, caller: Account, engine: PipelineEngine | None) -> Done:
         pipeline = self._found(db, caller)
-        actions.change_schedule(db, pipeline, self.schedule, self.finish_by, caller.user_name)
+        actions.change_schedule(db, pipeline, self.schedule, self.finish_by, caller.email)
         text = f"{pipeline.name} now runs: {_when(self.schedule, self.finish_by)}."
         return Done(text, self._address(db, caller))
 

@@ -33,6 +33,7 @@ def nexus(tmp_path_factory):
         patch.setenv("NEXUS_STORAGE_URL", f"file://{folder}/data")
         patch.setenv("NEXUS_PASSWORD_ITERATIONS", "1000")
         patch.setenv("NEXUS_RUN_EVALUATIONS_INLINE", "true")
+        patch.setenv("NEXUS_EMAIL_DOMAINS", "bank.com")
         shorter = [replace(one, days=DAYS.get(one.key, 0)) for one in pipelines.SAMPLES]
         patch.setattr(pipelines, "SAMPLES", shorter)
         for cached in (config.get_settings, db.get_engine, db._session_factory):

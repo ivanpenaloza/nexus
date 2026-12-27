@@ -32,7 +32,16 @@ export function PageHeader(props: { title: string; lead?: ReactNode; actions?: R
         )}
       </div>
       {props.actions && (
-        <div className={css({ display: 'flex', gap: theme.sizing.scale300 })}>{props.actions}</div>
+        <div
+          className={css({
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: theme.sizing.scale300,
+          })}
+        >
+          {props.actions}
+        </div>
       )}
     </div>
   );

@@ -8,7 +8,7 @@ import { App } from '../app';
 const at = { created_by: 'ana', created_at: '2026-12-23T18:00:00Z' };
 const column = (name: string) => ({ name, kind: 'number', distinct: 32, examples: [] });
 const BODIES: Record<string, unknown> = {
-  'GET /api/accounts/session': { user: 'ana' },
+  'GET /api/accounts/session': { email: 'ana@bank.com' },
   'GET /api/projects/cards': { key: 'cards', name: 'Cards', description: '', role: 'owner', ...at },
   'GET /api/projects/cards/models': [
     {
@@ -44,7 +44,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/p/cards/evaluations/new');
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'ana', token: 'session-token' })
+    JSON.stringify({ email: 'ana@bank.com', token: 'session-token' })
   );
 });
 

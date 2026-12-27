@@ -21,6 +21,7 @@ import { FormDialog } from '../components/form-dialog';
 import { formatDate } from '../components/format';
 import { EmptyState, Loaded, PageHeader, Problem, Section } from '../components/layout';
 import { STAGE_LABELS, StageTag } from '../components/tags';
+import { ShareButton } from '../sharing/share-button';
 import { Trail } from '../shell/trail';
 import { evaluationColumns } from './evaluation-columns';
 import { useProjectKey } from './use-project-key';
@@ -58,6 +59,12 @@ export function ModelPage() {
             <PageHeader
               title={loaded.name}
               lead={[typeLabel, loaded.description].filter(Boolean).join('. ')}
+              actions={
+                <ShareButton
+                  project={project.data}
+                  what={{ kind: 'model', model: loaded.key, name: loaded.name, about: '' }}
+                />
+              }
             />
             <Versions project={projectKey} model={loaded} role={role} />
             <ModelEvaluations project={projectKey} model={loaded} canEdit={role !== 'viewer'} />
@@ -122,7 +129,10 @@ function Versions(props: { project: string; model: Model; role: string }) {
           },
         ]
       : []),
-    { header: 'Added by', cell: (v) => v.created_by, narrow: true },
+    // Who made each one is not part of what is shared.
+    ...(model.versions.some((v) => v.created_by)
+      ? [{ header: 'Added by', cell: (v: ModelVersion) => v.created_by, narrow: true }]
+      : []),
     { header: 'Added', cell: (v) => formatDate(v.created_at), narrow: true },
   ];
 

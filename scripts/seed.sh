@@ -15,4 +15,4 @@ done
 
 docker compose --profile seed run --rm --no-deps seed --profile local "$@"
 echo "Portal http://localhost:5180"
-echo "Sample people: lucia.demo, diego.demo, marta.demo, raul.demo (password: NEXUS_SEED_PASSWORD in .env)"
+echo "Sample people: lucia, diego, marta and raul @nexus.example (password: NEXUS_SEED_PASSWORD in .env)"

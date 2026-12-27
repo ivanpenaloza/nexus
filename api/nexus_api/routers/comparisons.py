@@ -31,7 +31,10 @@ MOST_COMPARISONS = 100
 @router.get("/models/{model_key}/history", response_model=HistoryOut)
 def model_history(model_key: str, project: Viewable, db: Db):
     """The KPIs of every evaluation of a model, in order of the days of its records."""
-    evaluations = latest_evaluations(db, find_model(db, project, model_key))
+    return history_out(latest_evaluations(db, find_model(db, project, model_key)))
+
+
+def history_out(evaluations: list[Evaluation]) -> dict:
     return {
         "kpis": evaluations[-1].report["kpis"] if evaluations else [],
         "evaluations": [
@@ -52,7 +55,10 @@ def model_history(model_key: str, project: Viewable, db: Db):
 @router.get("/evaluations/{evaluation_id}/margins", response_model=MarginsOut)
 def difference_margins(evaluation_id: int, against: int, project: Viewable, db: Db):
     """How far each KPI's difference with another evaluation could move by luck."""
-    newer, older = (find_evaluation(db, project, i) for i in (evaluation_id, against))
+    return margins_between(*(find_evaluation(db, project, i) for i in (evaluation_id, against)))
+
+
+def margins_between(newer: Evaluation, older: Evaluation) -> dict:
     if newer.status != "succeeded" or older.status != "succeeded":
         raise fail(409, "not-finished", "Both evaluations must have finished.")
     if newer.model.model_type != older.model.model_type:
@@ -112,10 +118,10 @@ def save_comparison(body: ComparisonIn, project: Editable, db: Db, caller: Calle
         project_id=project.id,
         name=body.name.strip() or "Comparison",
         settings=_confirm(db, project, body.settings),
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     db.add(comparison)
-    audit.record(db, caller.user_name, "comparison.saved", project=project, target=comparison.name)
+    audit.record(db, caller.email, "comparison.saved", project=project, target=comparison.name)
     db.commit()
     return comparison
 
@@ -131,7 +137,7 @@ def change_comparison(
         comparison.settings = _confirm(db, project, body.settings)
     if db.is_modified(comparison):
         audit.record(
-            db, caller.user_name, "comparison.changed", project=project, target=comparison.name
+            db, caller.email, "comparison.changed", project=project, target=comparison.name
         )
     db.commit()
     return comparison
@@ -142,7 +148,5 @@ def remove_comparison(comparison_id: int, project: Editable, db: Db, caller: Cal
     """Remove a saved comparison. The evaluations in it are not touched."""
     comparison = _find(db, project, comparison_id)
     db.delete(comparison)
-    audit.record(
-        db, caller.user_name, "comparison.removed", project=project, target=comparison.name
-    )
+    audit.record(db, caller.email, "comparison.removed", project=project, target=comparison.name)
     db.commit()

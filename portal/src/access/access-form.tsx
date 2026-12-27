@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ACCESS_FAILURE_MESSAGES, MIN_PASSWORD_LENGTH } from './constants';
+import { BackArrow } from './back-arrow';
+import { CodeStep } from './code-step';
+import { MIN_PASSWORD_LENGTH, UNREACHABLE } from './constants';
 import {
   StyledAccessCard,
   StyledAccessError,
@@ -26,17 +28,19 @@ interface AccessFormProps {
   accounts: AccountStore;
   onModeChange: (mode: AccessMode) => void;
   onBack: () => void;
-  onSignedIn: (user: string, token: string) => void;
+  onSignedIn: (email: string, token: string) => void;
 }
 
 export function AccessForm({ mode, accounts, onModeChange, onBack, onSignedIn }: AccessFormProps) {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
-  const userInput = useRef<HTMLInputElement>(null);
+  /** Who a code was sent to. It is asked for before the account is created. */
+  const [waiting, setWaiting] = useState<{ email: string; password: string }>();
+  const emailInput = useRef<HTMLInputElement>(null);
   const isSignUp = mode === 'signup';
 
   useEffect(() => {
-    userInput.current?.focus({ preventScroll: true });
+    emailInput.current?.focus({ preventScroll: true });
   }, []);
 
   const handleModeSwitch = () => {
@@ -47,38 +51,42 @@ export function AccessForm({ mode, accounts, onModeChange, onBack, onSignedIn }:
   const handleAccessSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const user = readField(data, 'user').trim();
+    const email = readField(data, 'email').trim();
     const password = readField(data, 'password');
-    const problem = findProblem(mode, user, password, readField(data, 'confirm'));
+    const problem = findProblem(mode, email, password, readField(data, 'confirm'));
     if (problem) {
       setError(problem);
       return;
     }
     setError(undefined);
     setPending(true);
-    (isSignUp ? accounts.signUp(user, password) : accounts.logIn(user, password))
+    (isSignUp ? accounts.signUp(email, password) : accounts.logIn(email, password))
       .then((result) => {
-        if (result.ok) onSignedIn(result.user, result.token);
-        else setError(ACCESS_FAILURE_MESSAGES[result.reason]);
+        if (result.state === 'signed-in') onSignedIn(result.email, result.token);
+        else if (result.state === 'code-sent') setWaiting({ email, password });
+        else setError(result.message);
       })
-      .catch(() => setError(ACCESS_FAILURE_MESSAGES.unavailable))
+      .catch(() => setError(UNREACHABLE))
       .finally(() => setPending(false));
   };
+
+  if (waiting) {
+    return (
+      <CodeStep
+        {...waiting}
+        accounts={accounts}
+        onBack={() => setWaiting(undefined)}
+        onSignedIn={onSignedIn}
+      />
+    );
+  }
 
   return (
     <StyledAccessFormLayer>
       <StyledAccessCard>
         <StyledAccessForm noValidate onSubmit={handleAccessSubmit}>
           <StyledLinkButton type="button" onClick={onBack}>
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-              <path
-                d="M11 3 L5 9 L11 15"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <BackArrow />
             Back
           </StyledLinkButton>
 
@@ -87,19 +95,17 @@ export function AccessForm({ mode, accounts, onModeChange, onBack, onSignedIn }:
               {isSignUp ? 'Create your account' : 'Welcome back'}
             </StyledFormHeading>
             <StyledFormLead>
-              {isSignUp
-                ? 'Choose a user and a password. No email needed.'
-                : 'Log in with your Nexus user.'}
+              {isSignUp ? 'Use your email and choose a password.' : 'Log in with your email.'}
             </StyledFormLead>
           </StyledFormIntro>
 
           <StyledAccessField>
-            <StyledAccessLabel htmlFor="access-user">User</StyledAccessLabel>
+            <StyledAccessLabel htmlFor="access-email">Email</StyledAccessLabel>
             <StyledAccessInput
-              ref={userInput}
-              id="access-user"
-              name="user"
-              type="text"
+              ref={emailInput}
+              id="access-email"
+              name="email"
+              type="email"
               autoComplete="username"
             />
           </StyledAccessField>
@@ -155,11 +161,11 @@ function readField(data: FormData, name: string): string {
 
 function findProblem(
   mode: AccessMode,
-  user: string,
+  email: string,
   password: string,
   confirm: string
 ): string | undefined {
-  if (!user || !password) return 'Enter your user and your password.';
+  if (!email || !password) return 'Enter your email and your password.';
   if (mode !== 'signup') return undefined;
   if (password.length < MIN_PASSWORD_LENGTH) {
     return `Use at least ${MIN_PASSWORD_LENGTH} characters for the password.`;

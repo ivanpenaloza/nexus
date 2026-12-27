@@ -135,7 +135,7 @@ def test_a_run_makes_one_version_and_the_link_can_be_removed(ada, project, model
 
 def test_viewers_see_runs_but_do_not_link_them(ada, grace, project, model, mlflow):
     assert grace.get(f"{model}/runs").status_code == 403
-    ada.put(f"/projects/{project}/members", json={"user": "grace", "role": "viewer"})
+    ada.put(f"/projects/{project}/members", json={"email": "grace@bank.com", "role": "viewer"})
     assert grace.get(f"{model}/runs").status_code == 200
     assert grace.put(f"{model}/versions/1/training-run", json={"run": "aaa"}).status_code == 403
 

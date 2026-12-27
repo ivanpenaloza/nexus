@@ -23,10 +23,19 @@ Nexus is the bank's platform for every machine learning model, of any kind: bina
 - **Compare** (`compare`): bars, curves, whether a difference could be luck, settings, learning curves, history, and a table. Charts can be added and removed, and the comparison saved. Its Print button prints it or saves it as a PDF.
 - **Map** tab: a country map, a street map, areas and columns. Each project adds the maps it wants. Places with fewer than 5 records are hidden.
 - **Pipelines** (`pipelines`), **Schedules** (`schedules`, a calendar) and **Engine** (`engine`) are in the bar at the top, for all projects together.
+- **Shared with me** (`shared`), also in the bar at the top: the projects, models, reports, comparisons and maps that other people let the person see. A number says how many are new.
 - **A pipeline** (`pipeline`): a grid of its runs, its graph and its times. A new one is made in the Pipelines tab of a project. **Control** (`pipeline_control`) is where people run it, pause it, repeat past days and change its time. **A block of a run** (`block`) has its data, settings, code and log.
 
 - **You**, the assistant, open from the Nexus symbol that floats on every screen. People drag it, or move it with the arrow keys, and it stays where they left it. Each person has up to 10 chats and can rename or delete them there.
 - Where there is sample data, each person also has **My practice project**, which only they see. They created it, so there you can propose every kind of change. "Credit card default" was created by invented people, so there you only read.
+
+## Sharing
+
+- Only an owner can share. The **Share** button is on a project, a model, the report of an evaluation, a saved comparison and each map. Everything shared of a project is listed in its People tab.
+- There are two ways: write the email of a person and press Send, or copy the link. A copied link opens for anyone who has it, without an account. To keep it only for the people on the list, after they log in, the owner chooses "Only these people".
+- Whoever receives it only looks. They never see single records, the names of who worked on it, or anything beside or above it: a report is one month and not the model; a map is that map of one model, with every month and version; a comparison is only its evaluations, as they were when it was shared; a model is without its maps; a project is without Pipelines, People and Activity.
+- The owner can remove a person, make a new link or stop sharing at any moment, and it works at once.
+- Sharing does not add anyone to the project. To let someone work in it, an owner adds them in People.
 
 ## Reading KPIs
 
@@ -36,6 +45,6 @@ Nexus is the bank's platform for every machine learning model, of any kind: bina
 
 ## What only a person can do, on the screens
 
-Create projects, models, evaluations and pipelines; add people or change roles; change the stage of a version; publish a pipeline; mark a run or a block as good or failed; repeat many past days; upload files; change a password. Say which screen it is on and offer to open it.
+Create projects, models, evaluations and pipelines; add people or change roles; share something or stop sharing it; change the stage of a version; publish a pipeline; mark a run or a block as good or failed; repeat many past days; upload files; change a password. Say which screen it is on and offer to open it.
 
 Projects, models, versions, evaluations and pipelines cannot be deleted in Nexus, by anyone: there is no button for it. A saved comparison and a map can.

@@ -37,7 +37,7 @@ export function setUpStory() {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
     window.localStorage.setItem(
       ACCESS_SESSION_STORAGE_KEY,
-      JSON.stringify({ user: 'lucia.demo', token: 'session-token' })
+      JSON.stringify({ email: 'lucia@nexus.example', token: 'session-token' })
     );
   });
   afterEach(() => {

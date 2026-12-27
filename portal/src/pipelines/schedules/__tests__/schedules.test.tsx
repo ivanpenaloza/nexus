@@ -37,7 +37,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/schedules');
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'lucia.demo', token: 'token' })
+    JSON.stringify({ email: 'lucia@nexus.example', token: 'token' })
   );
 });
 afterEach(() => {
@@ -56,7 +56,7 @@ it('shows how the runs of today went, each one a link to it', async () => {
   });
   expect(failed.getAttribute('href')).toBe(`${TOGETHER}/branch-applications?run=22`);
   expect(within(day).getByText('in Extract, after 8 s')).toBeDefined();
-  expect(within(day).getByText('Paused by marta.demo since 12 Dec')).toBeDefined();
+  expect(within(day).getByText('Paused by marta@nexus.example since 12 Dec')).toBeDefined();
   expect(await screen.findByText('No two runs meet in the next 31 days')).toBeDefined();
 });
 

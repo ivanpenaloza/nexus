@@ -20,7 +20,7 @@ export type Project = {
   is_sample: boolean;
 };
 
-export type Member = { user: string; role: Role };
+export type Member = { email: string; role: Role };
 
 export type ModelVersion = {
   version: number;
@@ -359,4 +359,61 @@ export type Activity = {
   action: string;
   target: string;
   detail: Record<string, unknown>;
+};
+
+export type ShareKind = 'project' | 'model' | 'evaluation' | 'comparison' | 'map';
+export type SharePerson = {
+  email: string;
+  added_at: string;
+  /** Empty when no message was sent to them. */
+  sent_at: string | null;
+  opened_at: string | null;
+};
+/** Something shared of a project, as its owners see it. */
+export type Share = {
+  number: number;
+  key: string;
+  kind: ShareKind;
+  /** Of the evaluation, the comparison or the map. */
+  id: number | null;
+  model: string | null;
+  name: string;
+  about: string;
+  /** Anyone who has the link can open it. */
+  is_open: boolean;
+  /** The comparison was changed after it was shared. */
+  is_behind: boolean;
+  created_by: string;
+  created_at: string;
+  people: SharePerson[];
+};
+export type Shares = { open_links: boolean; shares: Share[] };
+export type NewShare = {
+  kind: ShareKind;
+  id?: number;
+  model?: string;
+  view?: Record<string, string>;
+};
+/** Makes the share if there is none. A thing has one link, so it changes who can open it. */
+export type ShareRequest = NewShare & { email?: string; is_open?: boolean };
+/** In the list "Shared with me". */
+export type ReceivedShare = {
+  key: string;
+  kind: ShareKind;
+  name: string;
+  about: string;
+  shared_by: string;
+  shared_at: string;
+  is_new: boolean;
+};
+/** What the page of a share starts with. */
+export type SharedThing = {
+  kind: ShareKind;
+  id: number | null;
+  model: string | null;
+  view: Record<string, string>;
+  name: string;
+  shared_by: string;
+  /** Of the person who opened it, if they logged in. */
+  email: string | null;
 };

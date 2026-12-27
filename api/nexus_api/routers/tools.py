@@ -37,12 +37,10 @@ def add_tool(body: ToolIn, project: Editable, db: Db, caller: Caller):
         kind=body.kind,
         name=body.name.strip() or "Map",
         settings=body.settings.model_dump(exclude_none=True),
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     db.add(tool)
-    audit.record(
-        db, caller.user_name, "tool.added", project=project, target=tool.name, kind=tool.kind
-    )
+    audit.record(db, caller.email, "tool.added", project=project, target=tool.name, kind=tool.kind)
     db.commit()
     return tool
 
@@ -64,9 +62,7 @@ def change_tool(tool_id: int, body: ToolPatch, project: Editable, db: Db, caller
             detail["areas"] = ", ".join(a["name"] for a in settings["areas"]) or "none"
         tool.settings = settings
     if detail:
-        audit.record(
-            db, caller.user_name, "tool.changed", project=project, target=tool.name, **detail
-        )
+        audit.record(db, caller.email, "tool.changed", project=project, target=tool.name, **detail)
     db.commit()
     return tool
 
@@ -77,6 +73,6 @@ def remove_tool(tool_id: int, project: Editable, db: Db, caller: Caller):
     tool = find_tool(db, project, tool_id)
     db.delete(tool)
     audit.record(
-        db, caller.user_name, "tool.removed", project=project, target=tool.name, kind=tool.kind
+        db, caller.email, "tool.removed", project=project, target=tool.name, kind=tool.kind
     )
     db.commit()

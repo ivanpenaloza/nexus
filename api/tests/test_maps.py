@@ -32,7 +32,7 @@ def evaluation(ada, project) -> str:
 
 @pytest.fixture
 def viewer(ada, grace, project):
-    ada.put(f"/projects/{project}/members", json={"user": "grace", "role": "viewer"})
+    ada.put(f"/projects/{project}/members", json={"email": "grace@bank.com", "role": "viewer"})
     return grace
 
 
@@ -120,7 +120,7 @@ def test_only_editors_open_records_and_it_is_written_down_once(ada, viewer, proj
     assert set(found["records"][0]) == {"lng", "lat", "id", "prediction", "outcome", "details"}
     with new_session() as db:
         opened = db.query(AuditRecord).filter_by(action="records.opened").all()
-        assert [(line.user_name, line.target) for line in opened] == [("ada", "March")]
+        assert [(line.user_name, line.target) for line in opened] == [("ada@bank.com", "March")]
 
 
 def test_an_area_is_measured_by_editors_and_seen_by_everyone_once_saved(

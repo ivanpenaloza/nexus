@@ -1,0 +1,3 @@
+# Copy it to terraform.tfvars, which git ignores.
+sender         = "nexus@example.com"
+test_receivers = []

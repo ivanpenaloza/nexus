@@ -46,7 +46,7 @@ def test_storage_accepts_only_addresses_it_can_serve(monkeypatch):
 
 def test_a_viewer_gets_areas_but_no_single_records(ada, grace, upload):  # noqa: F811
     started = ada.post("/projects/retail-risk/evaluations", json=evaluation(upload)).json()
-    ada.put("/projects/retail-risk/members", json={"user": "grace", "role": "viewer"})
+    ada.put("/projects/retail-risk/members", json={"email": "grace@bank.com", "role": "viewer"})
 
     def world_map(person):
         report = person.get(f"/projects/retail-risk/evaluations/{started['id']}").json()["report"]

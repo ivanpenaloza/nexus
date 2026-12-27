@@ -24,6 +24,19 @@ def test_every_screen_has_its_own():
     assert set(ideas.SCREENS) == set(screens.PATHS)
 
 
+@pytest.mark.parametrize("name", screens.PATHS)
+def test_an_address_can_end_in_a_slash(name):
+    """The portal opens it all the same, and the assistant asked "which project?" on a project."""
+    address = screens.PATHS[name].replace(":evaluation", "7").replace(":run", "4").replace(":", "")
+    known = screens._parts(address)
+    assert known["screen"] == name
+    assert screens._parts(f"{address}/") == screens._parts(f"{address}//") == known
+
+
+def test_a_project_is_known_with_a_slash_at_the_end(ada, evaluated):
+    assert offered(ada, f"{P}/") == offered(ada, P)
+
+
 def test_someone_new_is_told_how_to_start(ada):
     title, found = offered(ada, "/")
     assert "Where do we start" in title
@@ -153,4 +166,14 @@ def test_the_ai_is_not_used(ada, model, evaluated):
     offered(ada, P)
     assert model.talks == []
     with db.new_session() as session:
-        assert session.scalar(select(Account).where(Account.user_key == "ada"))
+        assert session.scalar(select(Account).where(Account.email == "ada@bank.com"))
+
+
+def test_what_was_shared_with_me(ada, grace, evaluated):
+    title, found = offered(grace, "/shared")
+    assert "Nothing was shared" in title and "How do I share a report?" in found
+    shared = ada.post("/projects/retail-risk/shares", json={"kind": "project"}).json()
+    path = f"/projects/retail-risk/shares/{shared['number']}/people"
+    assert ada.post(path, json={"email": grace.email}).status_code == 200
+    _, found = offered(grace, "/shared")
+    assert "What is new here?" in found

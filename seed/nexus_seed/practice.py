@@ -78,7 +78,7 @@ def add(db: Session, story: Story, users: list[str] | None, say=print) -> None:
             project = None
         if project is None:
             _create(db, story, account)
-            say(f"  '{NAME}' is created for {account.user_name}")
+            say(f"  '{NAME}' is created for {account.email}")
 
 
 def _create(db: Session, story: Story, account: Account) -> None:
@@ -211,7 +211,7 @@ def add_pipelines(db: Session, story: Story, runs: dict[int, str], say=print) ->
         for version in model.versions:
             if version.version in VERSIONS and version.training_run is None:
                 version.training_run = runs.get(VERSIONS[version.version].version)
-        name = account.user_name
+        name = account.email
         pipelines.make(db, project, model, story, PIPELINE, by=name, paused_by=name)
         if untouched:
             db.flush()
@@ -227,7 +227,7 @@ def remove(db: Session, say=print) -> None:
         try:
             seed.remove(db, project.key)
         except seed.Refused:
-            say(f"  '{NAME}' of {account.user_name} was used, so it was kept.")
+            say(f"  '{NAME}' of {account.email} was used, so it was kept.")
             continue
         for chat in example:
             if len(chat.messages) == 2 and chat.messages[0].text == QUESTION:

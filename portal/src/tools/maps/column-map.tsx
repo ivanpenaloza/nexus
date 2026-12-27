@@ -459,13 +459,15 @@ export default function ColumnMap({ project, tool, view }: MapProps) {
             {evaluation ? 'Nothing to show here.' : 'This version has no evaluation in this month.'}
           </p>
         )}
-        <p className={css({ margin: '8px 0 0', ...small })}>
-          {isStreets
-            ? `Hexagons of 2 km with ${FEWEST} records or more.`
-            : hasPositions
-              ? 'Click a state to see its main city.'
-              : 'This file has no coordinates, so only the states are shown.'}
-        </p>
+        {evaluation && (
+          <p className={css({ margin: '8px 0 0', ...small })}>
+            {isStreets
+              ? `Hexagons of 2 km with ${FEWEST} records or more.`
+              : hasPositions
+                ? 'Click a state to see its main city.'
+                : 'This file has no coordinates, so only the states are shown.'}
+          </p>
+        )}
       </MapPanel>
     </MapFrame>
   );

@@ -255,7 +255,7 @@ def set_past_job(job_id: int, body: PastJobIn, db: Db, caller: Caller):
         raise fail(404, "not-found", "There are no such past days.")
     if role == "viewer":
         raise fail(403, "not-allowed", "Your role in this project is viewer; this needs editor.")
-    actions.set_past_job(db, job, body.state, caller.user_name)
+    actions.set_past_job(db, job, body.state, caller.email)
     return _job(db, job)
 
 
@@ -467,7 +467,7 @@ def create_pipeline(body: PipelineIn, project: Editable, db: Db, caller: Caller)
         key=key,
         name=name,
         description=description,
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     db.add(pipeline)
     try:
@@ -475,7 +475,7 @@ def create_pipeline(body: PipelineIn, project: Editable, db: Db, caller: Caller)
             db,
             pipeline,
             definition,
-            by=caller.user_name,
+            by=caller.email,
             mode=mode,
             model_version=body.version if body.kind == "score" else None,
             schedule=body.schedule,
@@ -486,7 +486,7 @@ def create_pipeline(body: PipelineIn, project: Editable, db: Db, caller: Caller)
         raise fail(422, "not-published", str(wrong)) from wrong
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "pipeline.published",
         project=project,
         target=f"{name}, version 1",
@@ -550,7 +550,7 @@ class WantedIn(BaseModel):
 
 @router.put("/pipelines/{pipeline_key}/wanted")
 def set_wanted(body: WantedIn, pipeline: Changed, db: Db, caller: Caller):
-    actions.set_wanted(db, pipeline, body.wanted, caller.user_name)
+    actions.set_wanted(db, pipeline, body.wanted, caller.email)
     return show.pipeline_out(db, pipeline, _role(db, pipeline.project, caller))
 
 
@@ -561,7 +561,7 @@ class ScheduleIn(BaseModel):
 
 @router.put("/pipelines/{pipeline_key}/schedule")
 def change_schedule(body: ScheduleIn, pipeline: Changed, db: Db, caller: Caller):
-    actions.change_schedule(db, pipeline, body.schedule, body.finish_by, caller.user_name)
+    actions.change_schedule(db, pipeline, body.schedule, body.finish_by, caller.email)
     return show.pipeline_out(db, pipeline, _role(db, pipeline.project, caller))
 
 
@@ -594,7 +594,7 @@ class PastDaysIn(BaseModel):
 
 @router.post("/pipelines/{pipeline_key}/past-days", status_code=201)
 def run_past_days(body: PastDaysIn, pipeline: Changed, db: Db, caller: Caller):
-    by = caller.user_name
+    by = caller.email
     return _job(db, actions.run_past_days(db, pipeline, body.first, body.last, body.which, by))
 
 
@@ -616,7 +616,7 @@ class RunIn(BaseModel):
 @router.post("/pipelines/{pipeline_key}/runs", status_code=201)
 def start_run(body: RunIn, pipeline: Changed, db: Db, caller: Caller):
     run = actions.start(
-        db, pipeline, body.as_of, caller.user_name, note=body.note, settings=body.settings
+        db, pipeline, body.as_of, caller.email, note=body.note, settings=body.settings
     )
     return show.run_detail(db, run)
 
@@ -629,7 +629,7 @@ def one_run(number: int, pipeline: Seen, db: Db):
 @router.post("/pipelines/{pipeline_key}/runs/{number}/stop")
 def stop_run(number: int, pipeline: Changed, db: Db, caller: Caller, engine: Engine):
     run = _find_run(db, pipeline, number)
-    actions.stop(db, engine, run, caller.user_name)
+    actions.stop(db, engine, run, caller.email)
     return show.run_detail(db, run)
 
 
@@ -643,7 +643,7 @@ def run_again(
     number: int, body: AgainIn, pipeline: Changed, db: Db, caller: Caller, engine: Engine
 ):
     run = _find_run(db, pipeline, number)
-    run = actions.again(db, engine, run, body.block, body.note.strip(), caller.user_name)
+    run = actions.again(db, engine, run, body.block, body.note.strip(), caller.email)
     return show.run_detail(db, run)
 
 
@@ -656,7 +656,7 @@ class MarkIn(BaseModel):
 @router.post("/pipelines/{pipeline_key}/runs/{number}/mark")
 def mark_run(number: int, body: MarkIn, pipeline: Changed, db: Db, caller: Caller, engine: Engine):
     run = _find_run(db, pipeline, number)
-    actions.mark(db, engine, run, body.block, body.state, body.reason.strip(), caller.user_name)
+    actions.mark(db, engine, run, body.block, body.state, body.reason.strip(), caller.email)
     return show.run_detail(db, run)
 
 
@@ -752,7 +752,7 @@ def block_table(number: int, block: str, output: str, pipeline: Changed, db: Db,
         raise fail(404, "not-found", "The file of this table is no longer there.")
     columns, rows = _first_rows(path)
     target = f"{pipeline.name}, run {run.number}: {output}"
-    audit.record(db, caller.user_name, "records.opened", project=pipeline.project, target=target)
+    audit.record(db, caller.email, "records.opened", project=pipeline.project, target=target)
     db.commit()
     return {"columns": columns, "rows": rows, "total": about["rows"]}
 

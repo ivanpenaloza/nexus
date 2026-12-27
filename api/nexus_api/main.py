@@ -20,6 +20,8 @@ from nexus_api.routers import (
     projects,
     registry,
     runs,
+    shared,
+    shares,
     tools,
 )
 
@@ -36,6 +38,9 @@ api.include_router(maps.borders)
 api.include_router(pipelines.everywhere)
 api.include_router(pipelines.router)
 api.include_router(assistant.router)
+api.include_router(shares.router)
+api.include_router(shares.received)
+api.include_router(shared.router)
 
 
 @api.get("/health", tags=["service"])

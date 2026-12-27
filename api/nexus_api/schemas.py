@@ -15,18 +15,26 @@ class Out(BaseModel):
 
 
 class Credentials(BaseModel):
-    user: str
+    email: str
     password: str
 
 
+class ConfirmIn(Credentials):
+    code: str = Field(max_length=20)
+
+
+class CodeSent(BaseModel):
+    code_sent: Literal[True] = True
+
+
 class SessionOut(BaseModel):
-    user: str
+    email: str
     token: str
     expires_at: datetime
 
 
 class WhoAmI(BaseModel):
-    user: str
+    email: str
 
 
 class ProjectIn(BaseModel):
@@ -53,12 +61,12 @@ class ProjectOut(Out):
 
 
 class MemberIn(BaseModel):
-    user: str
+    email: str
     role: Role
 
 
 class MemberOut(BaseModel):
-    user: str
+    email: str
     role: Role
 
 
@@ -411,6 +419,87 @@ class ComparisonOut(Out):
     settings: ComparisonSettings
     created_by: str
     created_at: datetime
+
+
+ShareKind = Literal["project", "model", "evaluation", "comparison", "map"]
+
+
+class ShareIn(BaseModel):
+    """What to share. ``id`` is of the evaluation, comparison or map; ``model`` is a key.
+
+    ``email`` lets that person open it, and ``is_open`` says whether anyone with the link can.
+    """
+
+    kind: ShareKind
+    id: int | None = Field(None, ge=1, lt=2**31)
+    model: str | None = None
+    view: dict[
+        Literal["month", "kpi", "version", "state"], Annotated[str, Field(max_length=60)]
+    ] = {}
+    email: str | None = None
+    is_open: bool | None = None
+
+
+class SharePatch(BaseModel):
+    is_open: bool | None = None
+    is_updated: Literal[True] | None = None  # share a comparison as it is now
+
+
+class SharePersonIn(BaseModel):
+    email: str
+
+
+class SharePersonOut(Out):
+    email: str
+    added_at: datetime
+    sent_at: datetime | None
+    opened_at: datetime | None
+
+
+class ShareOut(BaseModel):
+    """For the owners of the project."""
+
+    number: int
+    key: str
+    kind: ShareKind
+    id: int | None
+    model: str | None
+    name: str
+    about: str
+    is_open: bool
+    is_behind: bool  # the comparison was changed after it was shared
+    created_by: str
+    created_at: datetime
+    people: list[SharePersonOut]
+
+
+class SharesOut(BaseModel):
+    open_links: bool  # whether this installation allows them
+    shares: list[ShareOut]
+
+
+class ReceivedShare(BaseModel):
+    """In the list "Shared with me"."""
+
+    key: str
+    kind: ShareKind
+    name: str
+    about: str
+    shared_by: str
+    shared_at: datetime
+    is_new: bool
+
+
+class SharedOut(BaseModel):
+    """What the page of a share starts with."""
+
+    kind: ShareKind
+    id: int | None
+    model: str | None
+    view: dict[str, str]
+    name: str
+    shared_by: str
+    email: str | None  # of the person who opened it, if they logged in
 
 
 class ActivityOut(Out):

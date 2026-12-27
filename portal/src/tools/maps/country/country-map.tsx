@@ -4,6 +4,7 @@ import { useStyletron } from 'baseui';
 import { formatCount } from '../../../components/format';
 import { Loading } from '../../../components/layout';
 import { TextLink } from '../../../components/text-link';
+import { useCanOpen } from '../../../sharing/open-share';
 import { ABSENT_COLOR, COUNTRY_COLOR, HATCH_CSS, LINE_COLORS, Status } from '../marks';
 import { LegendItem } from '../legend';
 import {
@@ -33,6 +34,7 @@ const SMALL = '@media (max-width: 760px)';
 /** How good a model is in each of the 32 states, as clean shapes beside a table. */
 export default function CountryMap(props: MapProps) {
   const [css, theme] = useStyletron();
+  const canOpen = useCanOpen();
   const [hovered, setHovered] = useState<string>();
   const { view } = props;
   const { model, steps, index, step, shown, measure, difference, isDifference } = view;
@@ -240,7 +242,7 @@ export default function CountryMap(props: MapProps) {
                   ? stateSentence(row, country, measure, shown)
                   : finding(step, shown, measure)}
               </p>
-              {evaluation && (
+              {evaluation && canOpen(`/p/${props.project.key}/evaluations/${evaluation.id}`) && (
                 <TextLink to={`/p/${props.project.key}/evaluations/${evaluation.id}`}>
                   Open the evaluation
                 </TextLink>

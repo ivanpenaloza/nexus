@@ -37,6 +37,7 @@ PATHS = {
     "pipelines": "/pipelines",
     "schedules": "/schedules",
     "engine": "/engine",
+    "shared": "/shared",
     "pipeline": "/p/:project/pipelines/:pipeline",
     "pipeline_control": "/p/:project/pipelines/:pipeline/control",
     "block": "/p/:project/pipelines/:pipeline/runs/:run/:block",
@@ -52,6 +53,7 @@ ScreenName = Literal[
     "pipelines",
     "schedules",
     "engine",
+    "shared",
     "pipeline",
     "pipeline_control",
     "block",
@@ -99,7 +101,7 @@ def link(db: Session, caller: Account, place: Place) -> Link:
 
 def _check(db: Session, caller: Account, place: Place) -> tuple[str, dict[str, Any]]:
     simple = {"projects": "Projects", "pipelines": "Pipelines", "schedules": "Schedules"}
-    simple |= {"engine": "Engine"}
+    simple |= {"engine": "Engine", "shared": "Shared with me"}
     if place.screen in simple:
         return simple[place.screen], {}
     minimum = "editor" if place.screen == "new_evaluation" else "viewer"
@@ -153,10 +155,12 @@ def _pipeline(db: Session, project, place: Place) -> tuple[str, dict[str, Any]]:
 
 
 def _parts(path: str) -> dict[str, Any]:
-    """The screen of an address and the names written in it."""
+    """The screen of an address and the names written in it. As in the portal, it can end in / and
+    capital letters are the same."""
+    path = path.rstrip("/") or "/"
     for name, pattern in PATHS.items():
         shape = re.sub(r":(\w+)", r"(?P<\1>[^/]+)", pattern)
-        if found := re.fullmatch(shape, path):
+        if found := re.fullmatch(shape, path, re.IGNORECASE):
             return {"screen": name, **found.groupdict()}
     return {}
 

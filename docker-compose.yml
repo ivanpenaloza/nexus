@@ -192,6 +192,14 @@ services:
       NEXUS_ASSISTANT_REMEMBERED_MESSAGES: ${NEXUS_ASSISTANT_REMEMBERED_MESSAGES:-30}
       NEXUS_SPEECH: ${NEXUS_SPEECH:-false}
       NEXUS_SPEECH_VOCABULARY: ${NEXUS_SPEECH_VOCABULARY:-}
+      # Who can have an account. Only Gmail while Nexus is developed.
+      NEXUS_EMAIL_DOMAINS: ${NEXUS_EMAIL_DOMAINS:-gmail.com}
+      # Mail. Without a sender in .env nothing is sent, and people sign up without a code.
+      NEXUS_MAIL_FROM: ${NEXUS_MAIL_FROM:-}
+      NEXUS_MAIL_PROFILE: mail
+      # Sharing: the address in the links of the messages, and whether a link can be for anyone.
+      NEXUS_PORTAL_URL: ${NEXUS_PORTAL_URL:-http://localhost:5180}
+      NEXUS_OPEN_LINKS: ${NEXUS_OPEN_LINKS:-true}
       AWS_CONFIG_FILE: /aws/config
       AWS_EC2_METADATA_DISABLED: "true"
       WATCHFILES_FORCE_POLLING: "true"

@@ -6,11 +6,9 @@ only needs ``deps.current_account`` to return who is calling.
 
 import hashlib
 import hmac
-import re
 import secrets
 
 SCHEME = "pbkdf2-sha256"
-USER_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,64}$")
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 256
 

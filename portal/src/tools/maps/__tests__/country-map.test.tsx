@@ -93,7 +93,7 @@ const PLACES: Places = {
 
 function open(places: Places, address = '/p/cards?tab=map') {
   const bodies: Record<string, unknown> = {
-    '/api/accounts/session': { user: 'ana' },
+    '/api/accounts/session': { email: 'ana@bank.com' },
     '/api/health': { status: 'ok', environment: 'local' },
     '/api/projects/cards': PROJECT,
     '/api/projects/cards/tools': [TOOL],
@@ -119,7 +119,7 @@ const tableRow = (name: string) =>
 beforeEach(() => {
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'ana', token: 'session-token' })
+    JSON.stringify({ email: 'ana@bank.com', token: 'session-token' })
   );
 });
 

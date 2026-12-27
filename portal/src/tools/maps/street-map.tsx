@@ -12,6 +12,7 @@ import {
 import { formatCount } from '../../components/format';
 import { Problem } from '../../components/layout';
 import { TextLink } from '../../components/text-link';
+import { useCanOpen } from '../../sharing/open-share';
 import { boundsOf, contains, hexagonAt, MEXICO } from './geometry';
 import { LegendItem } from './legend';
 import { MapButtons } from './map-buttons';
@@ -68,6 +69,7 @@ type Camera = { zoom: number; state: string | undefined; bounds: Bounds };
 /** From the whole country down to one record, on top of the streets of OpenStreetMap. */
 export default function StreetMap({ project, tool, view }: MapProps) {
   const [css] = useStyletron();
+  const canOpen = useCanOpen();
   const base = useBaseMap('light');
   const { map } = base;
   const canEdit = project.role !== 'viewer';
@@ -361,25 +363,30 @@ export default function StreetMap({ project, tool, view }: MapProps) {
   const townName = (code: string | null) => (code && names.data?.[code]) || 'This place';
   const openTown = town && town.slice(0, 2) === state && level !== 'country' ? town : undefined;
   const stateRow = rows.find((r) => r.code === state);
+  const noEvaluation = 'This version has no evaluation in this month.';
   const focus = openTown
     ? {
         name: townName(openTown),
         value: valueOfTown(openTown),
         numbers: numbers.data?.find((n) => n.code === openTown),
-        empty: numbers.isPending ? 'Counting…' : 'Fewer than 5 records here, so nothing is shown.',
+        empty: !view.evaluation
+          ? noEvaluation
+          : hasPositions && numbers.isPending
+            ? 'Counting…'
+            : 'Fewer than 5 records here, so nothing is shown.',
       }
     : stateRow
       ? {
           name: stateRow.name,
           value: stateRow.value,
           numbers: view.evaluation?.regions.find((r) => r.code === state),
-          empty: 'Fewer than 5 records here, so nothing is shown.',
+          empty: view.evaluation ? 'Fewer than 5 records here, so nothing is shown.' : noEvaluation,
         }
       : {
           name: 'Mexico',
           value: view.country,
           numbers: view.evaluation,
-          empty: 'This version has no evaluation in this month.',
+          empty: noEvaluation,
         };
 
   const tip = (layer: string, properties: Record<string, unknown>) => {
@@ -424,7 +431,9 @@ export default function StreetMap({ project, tool, view }: MapProps) {
 
   const legendTitle = isClose
     ? !hasPositions
-      ? 'This file has no coordinates'
+      ? view.evaluation
+        ? 'This file has no coordinates'
+        : 'No evaluation in this month'
       : `Average score in hexagons of ${['', '', '2 km', '1 km', '500 m'][size]}`
     : `${view.isDifference ? 'Change of ' : ''}${view.measure.label} of each ${state ? 'municipality' : 'state'}`;
   const classes = isClose ? (hasPositions ? scoreScale?.classes : undefined) : view.scale?.classes;
@@ -553,7 +562,7 @@ export default function StreetMap({ project, tool, view }: MapProps) {
             ))}
           </dl>
         )}
-        {view.evaluation && (
+        {view.evaluation && canOpen(`/p/${project.key}/evaluations/${view.evaluation.id}`) && (
           <p className={css(note)}>
             <TextLink to={`/p/${project.key}/evaluations/${view.evaluation.id}`}>
               Open the evaluation

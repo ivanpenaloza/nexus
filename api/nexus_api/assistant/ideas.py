@@ -22,6 +22,7 @@ from nexus_api.routers.evaluations import find_evaluation, latest_evaluations
 from nexus_api.routers.pipelines import _find_run, find_pipeline, list_pipelines
 from nexus_api.routers.projects import list_projects
 from nexus_api.routers.registry import find_model, list_models
+from nexus_api.routers.shares import shared_with_me
 
 MOST = 4
 LONGEST_NAME = 40
@@ -127,6 +128,16 @@ def _one_project(db: Session, caller: Account, place: Place) -> Ideas:
         ]
     several = ["What does each model of this project predict?"] if len(models) > 1 else []
     return title, [*_about_model(model, found)[: MOST - len(several)], *several]
+
+
+@on("shared")
+def _shared(db: Session, caller: Account, place: Place) -> Ideas:
+    how = ["How do I share a report?", "What does someone see when I share a map?"]
+    received = shared_with_me(db, caller)
+    if not received:
+        return "Nothing was shared with you yet. What do you want to know?", how
+    new = ["What is new here?"] if any(one.is_new for one in received) else []
+    return "What do you want to know about sharing?", [*new, "Who shared these with me?", *how]
 
 
 # Models and evaluations ---------------------------------------------------------------

@@ -6,18 +6,23 @@ import { useApi } from '../api/api-context';
 import { useEnvironment } from '../api/hooks';
 import { Assistant } from '../assistant/assistant';
 import { NexusSymbol } from '../components/nexus-symbol';
-import { NEXUS_FONT_FAMILY, NEXUS_PALETTE } from '../theme/nexus-theme';
+import { useReceivedShares } from '../sharing/hooks';
+import { NEXUS_PALETTE } from '../theme/nexus-theme';
+import { BarBadge, Frame, NAME_STYLE } from './frame';
 
 import type { ReactNode } from 'react';
 
 const ENVIRONMENT_LABELS = { local: 'Local', dev: 'Dev', production: undefined };
+
+const SHARED = '/shared';
 
 /** Pages of a pipeline are inside its project, but people reach them from Pipelines. */
 const PLACES = [
   {
     label: 'Projects',
     to: '/',
-    isHere: (at: string) => !/^\/(pipelines|schedules|engine)|^\/p\/[^/]+\/pipelines/.test(at),
+    isHere: (at: string) =>
+      !/^\/(pipelines|schedules|engine|shared)|^\/p\/[^/]+\/pipelines/.test(at),
   },
   {
     label: 'Pipelines',
@@ -26,11 +31,13 @@ const PLACES = [
   },
   { label: 'Schedules', to: '/schedules', isHere: (at: string) => at.startsWith('/schedules') },
   { label: 'Engine', to: '/engine', isHere: (at: string) => at.startsWith('/engine') },
+  { label: 'Shared with me', to: SHARED, isHere: (at: string) => at.startsWith(SHARED) },
 ];
 
 function Places() {
   const [css, theme] = useStyletron();
   const { pathname } = useLocation();
+  const unseen = useReceivedShares().data?.filter((share) => share.is_new).length;
   return (
     <nav
       aria-label="Nexus"
@@ -69,6 +76,21 @@ function Places() {
             })}
           >
             {label}
+            {to === SHARED && unseen ? (
+              <span
+                aria-label={`${unseen} new`}
+                className={css({
+                  ...theme.typography.LabelSmall,
+                  marginLeft: '8px',
+                  padding: '1px 8px',
+                  borderRadius: '999px',
+                  backgroundColor: NEXUS_PALETTE.white,
+                  color: NEXUS_PALETTE.teal800,
+                })}
+              >
+                {unseen}
+              </span>
+            ) : null}
           </Link>
         );
       })}
@@ -79,114 +101,51 @@ function Places() {
 /** The frame around every page: the Nexus bar on top, the page below. */
 export function AppShell(props: { onSignOut: () => void; children: ReactNode }) {
   const [css, theme] = useStyletron();
-  const { user } = useApi();
+  const { email } = useApi();
   const environment = useEnvironment();
   const badge = environment && ENVIRONMENT_LABELS[environment];
-  return (
-    <div
-      data-shell
-      className={css({
-        minHeight: '100vh',
-        backgroundColor: '#F6FAFB',
-        fontFamily: NEXUS_FONT_FAMILY,
-        color: theme.colors.contentPrimary,
-      })}
-    >
-      <a
-        data-no-print
-        href="#content"
+  const bar = (
+    <>
+      <Link
+        to="/"
         className={css({
-          position: 'absolute',
-          left: theme.sizing.scale800,
-          top: '-100px',
-          zIndex: 1,
-          padding: `${theme.sizing.scale300} ${theme.sizing.scale600}`,
-          borderRadius: theme.borders.radius300,
-          backgroundColor: NEXUS_PALETTE.white,
-          color: NEXUS_PALETTE.teal800,
-          ':focus': { top: theme.sizing.scale300 },
+          ...theme.typography.HeadingXSmall,
+          ...NAME_STYLE,
+          gap: theme.sizing.scale300,
         })}
       >
-        Skip to content
-      </a>
-      <header
-        data-no-print
-        className={css({
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          minHeight: '64px',
-          padding: `0 ${theme.sizing.scale800}`,
-          backgroundColor: NEXUS_PALETTE.teal800,
-          '@media (max-width: 760px)': { paddingTop: '10px' },
-        })}
-      >
-        <Link
-          to="/"
-          className={css({
-            ...theme.typography.HeadingXSmall,
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.sizing.scale300,
-            color: NEXUS_PALETTE.white,
-            textDecoration: 'none',
-            letterSpacing: '0.02em',
-          })}
-        >
-          <NexusSymbol size={32} />
-          Nexus
-        </Link>
-        <Places />
-        <div className={css({ display: 'flex', alignItems: 'center', gap: theme.sizing.scale500 })}>
-          {badge && (
-            <span
-              className={css({
-                ...theme.typography.LabelSmall,
-                padding: `${theme.sizing.scale100} ${theme.sizing.scale500}`,
-                borderRadius: '999px',
-                backgroundColor: NEXUS_PALETTE.teal700,
+        <NexusSymbol size={32} />
+        Nexus
+      </Link>
+      <Places />
+      <div className={css({ display: 'flex', alignItems: 'center', gap: theme.sizing.scale500 })}>
+        {badge && <BarBadge>{badge}</BarBadge>}
+        <span className={css({ ...theme.typography.LabelMedium, color: NEXUS_PALETTE.teal100 })}>
+          {email}
+        </span>
+        <Button
+          kind="secondary"
+          size="compact"
+          onClick={props.onSignOut}
+          overrides={{
+            BaseButton: {
+              style: {
+                backgroundColor: 'transparent',
                 color: NEXUS_PALETTE.white,
-              })}
-            >
-              {badge}
-            </span>
-          )}
-          <span className={css({ ...theme.typography.LabelMedium, color: NEXUS_PALETTE.teal100 })}>
-            {user}
-          </span>
-          <Button
-            kind="secondary"
-            size="compact"
-            onClick={props.onSignOut}
-            overrides={{
-              BaseButton: {
-                style: {
-                  backgroundColor: 'transparent',
-                  color: NEXUS_PALETTE.white,
-                  boxShadow: `inset 0 0 0 1px ${NEXUS_PALETTE.teal200}`,
-                  ':hover': { backgroundColor: NEXUS_PALETTE.teal700 },
-                },
+                boxShadow: `inset 0 0 0 1px ${NEXUS_PALETTE.teal200}`,
+                ':hover': { backgroundColor: NEXUS_PALETTE.teal700 },
               },
-            }}
-          >
-            Log out
-          </Button>
-        </div>
-      </header>
-      <main
-        id="content"
-        tabIndex={-1}
-        className={css({
-          maxWidth: '1360px',
-          outline: 'none',
-          margin: '0 auto',
-          padding: `${theme.sizing.scale800} ${theme.sizing.scale800} ${theme.sizing.scale1600}`,
-        })}
-      >
-        {props.children}
-      </main>
-      <Assistant />
-    </div>
+            },
+          }}
+        >
+          Log out
+        </Button>
+      </div>
+    </>
+  );
+  return (
+    <Frame bar={bar} over={<Assistant />}>
+      {props.children}
+    </Frame>
   );
 }

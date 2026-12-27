@@ -159,7 +159,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/');
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'ana', token: 'session-token' })
+    JSON.stringify({ email: 'ana@bank.com', token: 'session-token' })
   );
 });
 afterEach(() => {

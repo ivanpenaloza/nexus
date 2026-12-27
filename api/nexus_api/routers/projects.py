@@ -1,7 +1,7 @@
 from fastapi import APIRouter, status
 from sqlalchemy import func, select
 
-from nexus_api import audit
+from nexus_api import audit, emails
 from nexus_api.deps import Caller, Db, Owned, Viewable, fail
 from nexus_api.models import (
     Account,
@@ -56,7 +56,7 @@ def create_project(body: ProjectIn, db: Db, caller: Caller):
         key=body.key,
         name=body.name.strip(),
         description=body.description.strip(),
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     project.members.append(ProjectMember(account_id=caller.id, role="owner"))
     db.add(project)
@@ -66,10 +66,10 @@ def create_project(body: ProjectIn, db: Db, caller: Caller):
             project_id=project.id,
             kind="country_map",
             name="Country map",
-            created_by=caller.user_name,
+            created_by=caller.email,
         )
     )
-    audit.record(db, caller.user_name, "project.created", project=project, target=project.key)
+    audit.record(db, caller.email, "project.created", project=project, target=project.key)
     db.commit()
     return _out(db, project, "owner")
 
@@ -85,7 +85,7 @@ def update_project(body: ProjectPatch, project: Owned, db: Db, caller: Caller):
     for field, value in changes.items():
         setattr(project, field, value.strip())
     audit.record(
-        db, caller.user_name, "project.updated", project=project, target=project.key, **changes
+        db, caller.email, "project.updated", project=project, target=project.key, **changes
     )
     db.commit()
     return _out(db, project, "owner")
@@ -94,12 +94,12 @@ def update_project(body: ProjectPatch, project: Owned, db: Db, caller: Caller):
 @router.get("/{project_key}/members", response_model=list[MemberOut])
 def list_members(project: Viewable, db: Db):
     rows = db.execute(
-        select(Account.user_name, ProjectMember.role)
+        select(Account.email, ProjectMember.role)
         .join(ProjectMember, ProjectMember.account_id == Account.id)
         .where(ProjectMember.project_id == project.id)
-        .order_by(Account.user_name)
+        .order_by(Account.email)
     ).all()
-    return [MemberOut(user=user, role=role) for user, role in rows]
+    return [MemberOut(email=email, role=role) for email, role in rows]
 
 
 def _owners(db, project: Project) -> int:
@@ -113,9 +113,9 @@ def _owners(db, project: Project) -> int:
 @router.put("/{project_key}/members", response_model=MemberOut)
 def set_member(body: MemberIn, project: Owned, db: Db, caller: Caller):
     """Add someone to the project, or change their role."""
-    account = db.scalar(select(Account).where(Account.user_key == body.user.strip().lower()))
+    account = db.scalar(select(Account).where(Account.email == emails.tidy(body.email)))
     if account is None:
-        raise fail(404, "no-such-user", "There is no user with that name.")
+        raise fail(404, "no-such-user", "There is no account with that email.")
     member = db.get(ProjectMember, (project.id, account.id))
     if member and member.role == "owner" and body.role != "owner" and _owners(db, project) == 1:
         raise fail(409, "last-owner", "A project needs at least one owner.")
@@ -125,26 +125,26 @@ def set_member(body: MemberIn, project: Owned, db: Db, caller: Caller):
         db.add(ProjectMember(project_id=project.id, account_id=account.id, role=body.role))
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "member.set",
         project=project,
-        target=account.user_name,
+        target=account.email,
         role=body.role,
     )
     db.commit()
-    return MemberOut(user=account.user_name, role=body.role)
+    return MemberOut(email=account.email, role=body.role)
 
 
-@router.delete("/{project_key}/members/{user}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_member(user: str, project: Owned, db: Db, caller: Caller):
-    account = db.scalar(select(Account).where(Account.user_key == user.strip().lower()))
+@router.delete("/{project_key}/members/{email}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_member(email: str, project: Owned, db: Db, caller: Caller):
+    account = db.scalar(select(Account).where(Account.email == emails.tidy(email)))
     member = db.get(ProjectMember, (project.id, account.id)) if account else None
     if member is None:
-        raise fail(404, "not-a-member", "That user is not a member of this project.")
+        raise fail(404, "not-a-member", "That person is not a member of this project.")
     if member.role == "owner" and _owners(db, project) == 1:
         raise fail(409, "last-owner", "A project needs at least one owner.")
     db.delete(member)
-    audit.record(db, caller.user_name, "member.removed", project=project, target=account.user_name)
+    audit.record(db, caller.email, "member.removed", project=project, target=account.email)
     db.commit()
 
 

@@ -43,7 +43,7 @@ async function pick(dialog: ReturnType<typeof within>, label: string, option: st
 beforeEach(() => {
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'lucia.demo', token: 'token' })
+    JSON.stringify({ email: 'lucia@nexus.example', token: 'token' })
   );
 });
 afterEach(() => {

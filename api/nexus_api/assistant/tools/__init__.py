@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from nexus_api.assistant import privacy
 from nexus_api.assistant.model import ToolCall, ToolResult, ToolSpec
 from nexus_api.config import get_settings
 from nexus_api.deps import ProjectAccess, fail
@@ -146,7 +147,7 @@ def use(work: Work, call: ToolCall, allowed: list[Tool]) -> ToolResult:
     except HTTPException as no:
         work.db.rollback()
         detail = no.detail if isinstance(no.detail, dict) else {"message": str(no.detail)}
-        return ToolResult(call.id, detail["message"], is_error=True)
+        return ToolResult(call.id, as_text(detail["message"]), is_error=True)
     except SQLAlchemyError:
         work.db.rollback()
         logger.exception("the tool %s could not read the database", chosen.name)
@@ -169,7 +170,7 @@ def as_text(data: Any) -> str:
 
     Names written by people cannot look like tags of the instructions."""
     said = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, default=str)
-    said = MOMENT.sub(_local, said)
+    said = MOMENT.sub(_local, privacy.people(said))
     return said.replace("<", "‹").replace(">", "›")
 
 

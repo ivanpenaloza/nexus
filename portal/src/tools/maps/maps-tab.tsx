@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useModels, usePlaces, useToolChanges, useTools } from '../../api/hooks';
 import { FormDialog } from '../../components/form-dialog';
 import { EmptyState, Loaded, Loading, Problem } from '../../components/layout';
+import { ShareButton } from '../../sharing/share-button';
 import { MapDialog } from './map-dialog';
 import { PickOne, StepSlider, Switch } from './map-filters';
 import { MAP_KINDS } from './map-kinds';
@@ -192,7 +193,8 @@ function Maps({ project, tools }: { project: Project; tools: Tool[] }) {
   );
 }
 
-function LoadPlaces({ project, tool }: { project: Project; tool: Tool }) {
+/** One map of a project, with the places of its models. */
+export function LoadPlaces({ project, tool }: { project: Project; tool: Tool }) {
   const models = useModels(project.key);
   return (
     <Loaded query={models}>
@@ -258,17 +260,45 @@ function MapOfModel(props: {
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: '18px' })}>
-      <div>
-        <HeadingXSmall as="h2" margin={0}>
-          {model.name}
-        </HeadingXSmall>
-        <ParagraphMedium
-          marginTop="scale100"
-          marginBottom={0}
-          aria-live={view.isPlaying ? 'off' : 'polite'}
-        >
-          {finding(step, shown, measure)}
-        </ParagraphMedium>
+      <div
+        className={css({
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: '12px 24px',
+        })}
+      >
+        <div className={css({ flex: '1 1 320px' })}>
+          <HeadingXSmall as="h2" margin={0}>
+            {model.name}
+          </HeadingXSmall>
+          <ParagraphMedium
+            marginTop="scale100"
+            marginBottom={0}
+            aria-live={view.isPlaying ? 'off' : 'polite'}
+          >
+            {finding(step, shown, measure)}
+          </ParagraphMedium>
+        </div>
+        <ShareButton
+          label="Share this map"
+          project={project}
+          what={{
+            kind: 'map',
+            id: tool.id,
+            model: model.key,
+            name: tool.name,
+            about: model.name,
+            // They start where the owner is now, and can move to the others.
+            view: {
+              month: step.key,
+              kpi: measure.name,
+              version: shown.kind === 'difference' ? DIFFERENCE : versionId(shown.version),
+              ...(view.picked && { state: view.picked }),
+            },
+          }}
+        />
       </div>
 
       <div

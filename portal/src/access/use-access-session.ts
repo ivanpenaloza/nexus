@@ -9,15 +9,15 @@ export function useAccessSession(accounts: AccountStore): AccessSession {
   const [session, setSession] = useState(readStoredSession);
   const token = session?.token;
 
-  const signIn = useCallback((user: string, nextToken: string) => {
-    const next = { user, token: nextToken };
+  const signIn = useCallback((email: string, nextToken: string) => {
+    const next = { email, token: nextToken };
     window.localStorage.setItem(ACCESS_SESSION_STORAGE_KEY, JSON.stringify(next));
     setSession(next);
   }, []);
 
   const signOut = useCallback(() => {
     if (token) void accounts.logOut(token);
-    window.localStorage.removeItem(ACCESS_SESSION_STORAGE_KEY);
+    forget(token);
     setSession(undefined);
   }, [accounts, token]);
 
@@ -27,7 +27,7 @@ export function useAccessSession(accounts: AccountStore): AccessSession {
     let current = true;
     void accounts.isSessionEnded(token).then((ended) => {
       if (!ended || !current) return;
-      window.localStorage.removeItem(ACCESS_SESSION_STORAGE_KEY);
+      forget(token);
       setSession(undefined);
     });
     return () => {
@@ -35,7 +35,14 @@ export function useAccessSession(accounts: AccountStore): AccessSession {
     };
   }, [accounts, token]);
 
-  return { user: session?.user, token, signIn, signOut };
+  return { email: session?.email, token, signIn, signOut };
+}
+
+/** Forgets this session, but not another one that began since then in another tab. */
+function forget(token: string | undefined) {
+  if (readStoredSession()?.token === token) {
+    window.localStorage.removeItem(ACCESS_SESSION_STORAGE_KEY);
+  }
 }
 
 function readStoredSession(): StoredSession | undefined {
@@ -45,8 +52,8 @@ function readStoredSession(): StoredSession | undefined {
   try {
     // cast: written by signIn above
     const stored = JSON.parse(raw) as Partial<StoredSession>;
-    if (typeof stored.user !== 'string' || typeof stored.token !== 'string') return undefined;
-    return stored.user && stored.token ? { user: stored.user, token: stored.token } : undefined;
+    if (typeof stored.email !== 'string' || typeof stored.token !== 'string') return undefined;
+    return stored.email && stored.token ? { email: stored.email, token: stored.token } : undefined;
   } catch {
     return undefined;
   }

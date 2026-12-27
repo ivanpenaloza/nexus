@@ -15,7 +15,7 @@ def main() -> int:
         "--for",
         dest="users",
         action="append",
-        metavar="USER",
+        metavar="EMAIL",
         help="add only this account to the project (locally, everyone is added)",
     )
     ask.add_argument("--refresh", action="store_true", help="create it again, up to today")

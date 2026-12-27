@@ -13,6 +13,7 @@ from nexus_api.assistant.tools import Asked, Work, tool
 from nexus_api.deps import fail
 from nexus_api.models import Evaluation, Model, Pipeline, SavedComparison
 from nexus_api.routers.pipelines import _mine
+from nexus_api.routers.shares import shared_with_me as received_by
 
 MOST_FOUND = 25
 
@@ -89,3 +90,26 @@ def print_screen(work: Work, asked: Printed) -> Any:
     found = link(work.db, work.caller, Place(**asked.model_dump()))
     work.show({"type": "print", "to": found.to, "title": found.title})
     return {"printing": found.title}
+
+
+@tool(
+    "orchestrator",
+    """What other people shared with the person, newest first: they can only look at it, and it is
+    not in their projects, so no other tool reads it. The person opens each one in the screen
+    "shared".""",
+    "Reading what was shared with you",
+)
+def shared_with_me(work: Work, asked: Asked) -> Any:
+    kinds = {"evaluation": "report"}
+    found = [
+        {
+            "kind": kinds.get(one.kind, one.kind),
+            "name": one.name,
+            "about": one.about,
+            "shared_by": one.shared_by,
+            "shared_at": one.shared_at,
+            "opened_before": not one.is_new,
+        }
+        for one in received_by(work.db, work.caller)
+    ]
+    return {"shared_with_the_person": found[:MOST_FOUND], "how_many": len(found)}

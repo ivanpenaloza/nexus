@@ -61,5 +61,5 @@ def test_dates_in_the_wrong_order_are_refused(ada, project):
 
 
 def test_names_of_sample_people_cannot_be_taken(client):
-    body = {"user": "Lucia.Demo", "password": "correct horse"}
+    body = {"email": "Lucia@Nexus.Example", "password": "correct horse"}
     assert client.post("/api/accounts/sign-up", json=body).status_code == 422

@@ -67,7 +67,7 @@ def test_only_someone_signed_in(client):
 def test_the_symbol_is_where_it_was_after_signing_in_again(client, ada, grace):
     assert ada.put("/assistant/place", json={"x": 0.12, "y": 0.87}).status_code == 200
     client.post("/api/accounts/log-out", headers={"Authorization": f"Bearer {ada.token}"})
-    body = {"user": "ada", "password": "correct horse"}
+    body = {"email": "ada@bank.com", "password": "correct horse"}
     ada.token = client.post("/api/accounts/log-in", json=body).json()["token"]
     assert ada.get("/assistant").json()["place"] == {"x": 0.12, "y": 0.87}
     assert grace.get("/assistant").json()["place"] is None
@@ -240,7 +240,7 @@ def test_a_question_has_a_size(ada, model, text):
 
 def job(model, person: str = "ada", text: str = "hola") -> agents.Job:
     with db.new_session() as session:
-        caller = session.query(Account).filter_by(user_name=person).one()
+        caller = session.query(Account).filter_by(email=f"{person}@bank.com").one()
         chat = chats.create(session, caller)
         chats.ask(session, chat, caller, text)
         events: list[dict] = []

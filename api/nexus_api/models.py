@@ -25,6 +25,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from nexus_api.clock import now
 from nexus_api.db import Base
 
+# Who did something: an email, or "Schedule".
+EMAIL = String(254)
+
 
 class Installation(Base):
     """One row that says what this database is for. See ``nexus_api.installation``."""
@@ -46,9 +49,8 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # The user name in lower case, so "Ada" and "ada" are one account.
-    user_key: Mapped[str] = mapped_column(String(64), unique=True)
-    user_name: Mapped[str] = mapped_column(String(64))
+    # What the person logs in with, in lower case. See ``nexus_api.emails``.
+    email: Mapped[str] = mapped_column(EMAIL, unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     # Invented data. No route sets this, and the database refuses it in production.
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -71,6 +73,19 @@ class AccountSession(Base):
     account: Mapped[Account] = relationship()
 
 
+class EmailCode(Base):
+    """A code sent to an email that has no account yet. See ``nexus_api.sign_up``."""
+
+    __tablename__ = "email_codes"
+
+    email: Mapped[str] = mapped_column(EMAIL, primary_key=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    code_hash: Mapped[str] = mapped_column(String(255))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tries: Mapped[int] = mapped_column(SmallInteger, default=0)
+
+
 class Project(Base):
     __tablename__ = "projects"
 
@@ -80,7 +95,7 @@ class Project(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     # Invented data. No route sets this, and the database refuses it in production.
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     members: Mapped[list[ProjectMember]] = relationship(
@@ -113,7 +128,7 @@ class Model(Base):
     name: Mapped[str] = mapped_column(String(120))
     model_type: Mapped[str] = mapped_column(String(40))
     description: Mapped[str] = mapped_column(Text, default="")
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     versions: Mapped[list[ModelVersion]] = relationship(
@@ -137,7 +152,7 @@ class ModelVersion(Base):
     training_run: Mapped[str | None] = mapped_column(String(64))
     # The stage MLflow was last told about; another value than ``stage`` is still to be sent.
     mlflow_stage: Mapped[str | None] = mapped_column(String(16))
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     model: Mapped[Model] = relationship(back_populates="versions")
@@ -153,7 +168,7 @@ class Upload(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     rows: Mapped[int] = mapped_column(Integer)
     columns: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -180,7 +195,7 @@ class Evaluation(Base):
     error: Mapped[str | None] = mapped_column(Text)
     # Where MLflow keeps a copy of the KPIs; empty until they are sent.
     mlflow_run_id: Mapped[str | None] = mapped_column(String(64))
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -201,7 +216,7 @@ class ProjectTool(Base):
     kind: Mapped[str] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(80))
     settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -216,8 +231,62 @@ class SavedComparison(Base):
     )
     name: Mapped[str] = mapped_column(String(80))
     settings: Mapped[dict[str, Any]] = mapped_column(JSON)
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Share(Base):
+    """One thing that an owner lets other people see, and nothing else of the project.
+
+    What it reaches is decided in ``nexus_api.sharing``, and nowhere else.
+    """
+
+    __tablename__ = "shares"
+    __table_args__ = (UniqueConstraint("project_id", "what", name="one_share_per_thing"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # The secret part of its address. Whoever has it can open the share while the link is open.
+    key: Mapped[str] = mapped_column(String(64), unique=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))  # project, model, evaluation, comparison or map
+    what: Mapped[str] = mapped_column(String(60))  # the same thing is shared only once
+    model_id: Mapped[int | None] = mapped_column(ForeignKey("models.id", ondelete="CASCADE"))
+    evaluation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("evaluations.id", ondelete="CASCADE")
+    )
+    comparison_id: Mapped[int | None] = mapped_column(
+        ForeignKey("saved_comparisons.id", ondelete="CASCADE")
+    )
+    tool_id: Mapped[int | None] = mapped_column(ForeignKey("project_tools.id", ondelete="CASCADE"))
+    # A comparison as it was when it was shared: adding an evaluation to it later shows nothing new.
+    name: Mapped[str | None] = mapped_column(String(80))
+    settings: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # What a map showed when it was shared: its month, KPI, version and state.
+    view: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    # Whether anyone who has the link can open it, also without an account.
+    is_open: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    project: Mapped[Project] = relationship()
+    people: Mapped[list[SharePerson]] = relationship(
+        cascade="all, delete-orphan", order_by="SharePerson.added_at"
+    )
+
+
+class SharePerson(Base):
+    """Someone who can open a share. They can have no account yet."""
+
+    __tablename__ = "share_people"
+
+    share_id: Mapped[int] = mapped_column(
+        ForeignKey("shares.id", ondelete="CASCADE"), primary_key=True
+    )
+    email: Mapped[str] = mapped_column(EMAIL, primary_key=True, index=True)
+    added_by: Mapped[str] = mapped_column(EMAIL)  # the owner who shared it with them
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the message
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the first time
 
 
 class Pipeline(Base):
@@ -235,10 +304,10 @@ class Pipeline(Base):
     # What people asked for: on, pausing (when the run that is going ends) or paused.
     # Airflow is made to match it, so it can be asked for while Airflow is down.
     wanted: Mapped[str] = mapped_column(String(16), default="on")
-    paused_by: Mapped[str | None] = mapped_column(String(64))
+    paused_by: Mapped[str | None] = mapped_column(EMAIL)
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     on_since: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     project: Mapped[Project] = relationship()
@@ -272,7 +341,7 @@ class PipelineVersion(Base):
     timezone: Mapped[str] = mapped_column(String(40))
     finish_by: Mapped[str | None] = mapped_column(String(5))
     notes: Mapped[str] = mapped_column(Text, default="")
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     # Airflow only looks at times after this one, so publishing starts nothing by itself.
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -304,7 +373,7 @@ class PastJob(Base):
     which: Mapped[str] = mapped_column(String(16))
     days: Mapped[int] = mapped_column(Integer)  # how many runs were asked for
     state: Mapped[str] = mapped_column(String(16), default="running")
-    created_by: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(EMAIL)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     pipeline: Mapped[Pipeline] = relationship()
@@ -332,8 +401,8 @@ class PipelineRun(Base):
     state: Mapped[str] = mapped_column(String(16), default="requested", index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    requested_by: Mapped[str | None] = mapped_column(String(64))
-    stopped_by: Mapped[str | None] = mapped_column(String(64))
+    requested_by: Mapped[str | None] = mapped_column(EMAIL)
+    stopped_by: Mapped[str | None] = mapped_column(EMAIL)
     note: Mapped[str] = mapped_column(Text, default="")
     # Settings for this run only: block -> setting -> value.
     settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -487,10 +556,10 @@ class AuditRecord(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
-    user_name: Mapped[str] = mapped_column(String(64))
+    user_name: Mapped[str] = mapped_column(EMAIL)
     action: Mapped[str] = mapped_column(String(60))
     project_id: Mapped[int | None] = mapped_column(
         ForeignKey("projects.id", ondelete="SET NULL"), index=True
     )
-    target: Mapped[str] = mapped_column(String(200), default="")
+    target: Mapped[str] = mapped_column(EMAIL, default="")
     detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

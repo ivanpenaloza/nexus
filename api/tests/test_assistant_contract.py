@@ -261,6 +261,7 @@ def test_only_the_adapters_know_the_services():
         "assistant/bedrock.py",
         "assistant/transcribe.py",
         "assistant/parameter_store.py",
+        "ses.py",
     }
     for path in CODE.rglob("*.py"):
         name = str(path.relative_to(CODE))

@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import Field
 
 from nexus_api.assistant import ownership
-from nexus_api.assistant.privacy import clean, clean_problem
+from nexus_api.assistant.privacy import clean, clean_problem, people
 from nexus_api.assistant.tools import Asked, InProject, Work, tool
 from nexus_api.assistant.tools.measures import Nothing
 from nexus_api.models import PipelineRun
@@ -181,7 +181,7 @@ def activity(work: Work, asked: Activity) -> Any:
             "at": show.when(line.at),
             "user": line.user_name,
             "action": line.action,
-            "about": clean(line.target),
+            "about": clean(people(line.target)),
         }
         for line in list_activity(work.project(asked.project), work.db, asked.count)
     ]

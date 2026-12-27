@@ -51,16 +51,13 @@ function OverTime(props: ModelProps & { history: History }) {
   const kpis = history.kpis.filter(canBeBetter);
   const kpi = kpis.find((k) => k.name === chosen) ?? kpis[0];
   const dated = useMemo(() => history.evaluations.filter((e) => e.data_from), [history]);
+  const hasLine = new Set(dated.map((e) => e.data_from)).size > 1;
   const data = useMemo(
-    () => (kpi ? drawHistory(dated, kpi, runs, highlight) : []),
-    [dated, kpi, runs, highlight]
+    () => (kpi && hasLine ? drawHistory(dated, kpi, runs, highlight) : []),
+    [dated, hasLine, kpi, runs, highlight]
   );
-  if (!kpi || dated.length < 2) {
-    return (
-      <NothingToDraw>
-        {name} needs two or more evaluations that say the days of their records.
-      </NothingToDraw>
-    );
+  if (!kpi || !hasLine) {
+    return <NothingToDraw>{name} needs evaluations on records of two or more dates.</NothingToDraw>;
   }
   return (
     <ChartPanel

@@ -36,7 +36,10 @@ export function SavedComparisons({ project }: { project: Project }) {
       cell: (c) => c.settings.evaluations.length,
     },
     { header: 'Charts', align: 'right', narrow: true, cell: (c) => c.settings.charts.length },
-    { header: 'Saved by', cell: (c) => c.created_by, narrow: true },
+    // Who made each one is not part of what is shared.
+    ...(saved.some((c) => c.created_by)
+      ? [{ header: 'Saved by', cell: (c: SavedComparison) => c.created_by, narrow: true }]
+      : []),
     { header: 'Saved', cell: (c) => formatDate(c.created_at), narrow: true },
     ...(project.role === 'viewer'
       ? []

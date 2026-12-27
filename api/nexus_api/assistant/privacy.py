@@ -20,6 +20,12 @@ def hide(text: str) -> str:
     return NUMBERED.sub(HIDDEN, EMAIL.sub(HIDDEN, text))
 
 
+def people(text: str) -> str:
+    """The same text with the name of each person instead of their email. Everything that is read
+    for the AI goes through here (``tools.as_text``), so no address of anyone leaves Nexus."""
+    return EMAIL.sub(lambda email: email[0].partition("@")[0], text)
+
+
 def clean(text: str | None) -> str | None:
     """A sentence from the database, short and with nothing of one customer."""
     return hide(text)[:MOST_LETTERS] if text else text

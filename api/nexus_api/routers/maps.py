@@ -13,7 +13,7 @@ from sqlalchemy import select
 from nexus_api import audit, places
 from nexus_api.clock import now
 from nexus_api.deps import Caller, Db, Editable, Viewable, fail
-from nexus_api.models import AuditRecord, Evaluation, Project
+from nexus_api.models import AuditRecord, Evaluation, Project, ProjectTool
 from nexus_api.routers.evaluations import find_evaluation
 from nexus_api.routers.tools import find_tool
 from nexus_api.schemas import (
@@ -68,9 +68,13 @@ def municipality_borders(state: StateCode, _caller: Caller):
 
 def _places(db, project: Project, evaluation_id: int) -> tuple[Evaluation, Places]:
     evaluation = find_evaluation(db, project, evaluation_id)
+    return evaluation, places_of(evaluation)
+
+
+def places_of(evaluation: Evaluation) -> Places:
     if evaluation.status != "succeeded":
         raise fail(409, "no-report", "This evaluation has no results.")
-    return evaluation, places.of(evaluation)
+    return places.of(evaluation)
 
 
 def _view(
@@ -83,6 +87,7 @@ def _view(
 
 
 View = Annotated[tuple[float, float, float, float], Depends(_view)]
+Level = Annotated[int, Query(ge=0, lt=len(HEXAGON_METRES))]
 
 
 @router.get("/evaluations/{evaluation_id}/municipalities", response_model=list[Municipality])
@@ -97,10 +102,14 @@ def by_hexagon(
     view: View,
     project: Viewable,
     db: Db,
-    level: Annotated[int, Query(ge=0, lt=len(HEXAGON_METRES))] = 0,
+    level: Level = 0,
 ):
     """The records in view gathered in hexagons of a fixed size."""
-    found = _places(db, project, evaluation_id)[1].hexagons(view, level)
+    return hexagons_out(_places(db, project, evaluation_id)[1], view, level)
+
+
+def hexagons_out(data: Places, view: View, level: int) -> dict:
+    found = data.hexagons(view, level)
     return {"metres": HEXAGON_METRES[level], "hexagons": found}
 
 
@@ -111,7 +120,7 @@ def single_records(evaluation_id: int, view: View, project: Editable, db: Db, ca
     found = data.records(view)
     recently = select(AuditRecord.id).where(
         AuditRecord.project_id == project.id,
-        AuditRecord.user_name == caller.user_name,
+        AuditRecord.user_name == caller.email,
         AuditRecord.action == "records.opened",
         AuditRecord.target == evaluation.name,
         AuditRecord.at > now() - WRITTEN_AGAIN_AFTER,
@@ -119,7 +128,7 @@ def single_records(evaluation_id: int, view: View, project: Editable, db: Db, ca
     if found["records"] and db.scalar(recently.limit(1)) is None:
         audit.record(
             db,
-            caller.user_name,
+            caller.email,
             "records.opened",
             project=project,
             target=evaluation.name,
@@ -139,7 +148,10 @@ def measure_area(evaluation_id: int, shape: Shape, project: Editable, db: Db):
 def saved_areas(tool_id: int, evaluation: int, project: Viewable, db: Db):
     """The numbers of the areas saved in a map, which every member can see."""
     tool = find_tool(db, project, tool_id)
-    data = _places(db, project, evaluation)[1]
+    return areas_out(tool, _places(db, project, evaluation)[1])
+
+
+def areas_out(tool: ProjectTool, data: Places) -> list[dict]:
     return [
         {"id": area["id"], "numbers": data.area(area.get("states"), area.get("polygon"))}
         for area in tool.settings.get("areas", [])

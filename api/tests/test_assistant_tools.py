@@ -2,16 +2,21 @@
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, update
 
 from nexus_api import db
 from nexus_api.assistant import privacy, screens
-from nexus_api.assistant.tools import as_text, over_time, tools_of, training
-from nexus_api.models import BlockRun, Evaluation, ModelVersion, PipelineRun
+from nexus_api.assistant.model import ToolCall
+from nexus_api.assistant.tools import Work, as_text, over_time, tools_of, training
+from nexus_api.assistant.tools import use as use_directly
+from nexus_api.deps import fail
+from nexus_api.models import Account, BlockRun, Evaluation, ModelVersion, PipelineRun
 from tests.conftest import TODAY, turn
 from tests.test_assistant import ask, chat_of
 from tests.test_pipelines import start
@@ -320,6 +325,7 @@ def test_every_reading_tool_answers(ada, model, evaluated, daily, airflow):
         "activity": RISK,
         "find": {"words": "card"},
         "open_screen": {"screen": "engine"},
+        "shared_with_me": {},
         "print_screen": RISK | {"screen": "evaluation", "evaluation": 5},
     }
     names = {t.name for t in tools_of("orchestrator", "models", "training", "pipelines")}
@@ -359,6 +365,22 @@ def test_every_tool_refuses_a_project_of_others(ada, grace, model, evaluated):
         assert shown == []
         checked += 1
     assert checked >= 18
+
+
+def test_what_was_shared_is_told_without_emails_or_the_project(ada, grace, model, evaluated):
+    body = {"kind": "evaluation", "id": 5}
+    number = ada.post("/projects/retail-risk/shares", json=body).json()["number"]
+    email = {"email": grace.email}
+    ada.post(f"/projects/retail-risk/shares/{number}/people", json=email)
+    found, _ = use(grace, model, "shared_with_me")
+    [one] = found["shared_with_the_person"]
+    assert (one["kind"], one["name"], one["about"]) == (
+        *("report", "August 2026"),
+        "Card default, version 3",
+    )
+    assert one["opened_before"] is False
+    assert "@" not in str(found) and "retail" not in str(found).lower()
+    assert use(ada, model, "shared_with_me")[0]["how_many"] == 0
 
 
 def test_lists_only_have_the_projects_of_the_person(ada, grace, model, evaluated, daily, airflow):
@@ -444,6 +466,7 @@ def test_the_screens_are_the_ones_of_the_portal():
     ("place", "to"),
     [
         ({"screen": "schedules"}, "/schedules"),
+        ({"screen": "shared"}, "/shared"),
         (RISK | {"screen": "project", "tab": "activity"}, "/p/retail-risk?tab=activity"),
         (RISK | {"screen": "model", "model": "card-default"}, "/p/retail-risk/models/card-default"),
         (RISK | {"screen": "compare", "evaluations": [5, 4]}, "/p/retail-risk/compare?ids=5,4"),
@@ -478,3 +501,39 @@ def test_printing(ada, model, evaluated):
     assert shown == [
         {"type": "print", "to": "/p/retail-risk/compare?ids=4,5", "title": "Compare 2 evaluations"}
     ]
+
+
+def test_no_email_reaches_the_ai(ada, grace, model, daily):
+    """Not of the person who asks, of who made or changed each thing, nor in a refusal."""
+    ada.put("/projects/retail-risk/members", json={"email": grace.email, "role": "viewer"})
+    everyone = [
+        t for who in ("orchestrator", "models", "training", "pipelines") for t in tools_of(who)
+    ]
+    asked = [
+        ("activity", RISK),
+        ("read_project", RISK),
+        ("read_pipeline", RISK | {"pipeline": "card-default-daily"}),
+    ]
+    with db.new_session() as session:
+        caller = session.scalar(select(Account).where(Account.email == ada.email))
+        work = Work(session, caller)
+        read = [use_directly(work, ToolCall("1", name, given), everyone) for name, given in asked]
+        assert not any(answer.is_error for answer in read)
+    said = " ".join(answer.text for answer in read)
+    assert '"ada"' in said and '"grace"' in said
+    ask(ada, chat_of(ada), "What did grace@bank.com do?", "/p/retail-risk")
+    talk = model.talks[-1]
+    assert '"person": "ada"' in " ".join(talk.heard)
+    assert "@bank.com" not in said + repr(talk.heard) + repr(talk.before)
+
+
+def test_a_mistake_told_to_the_ai_has_no_email():
+    def refuse(*_):
+        raise fail(403, "not-yours", "grace@bank.com created the pipeline.")
+
+    [tool] = [t for t in tools_of("pipelines") if t.name == "activity"]
+    call = ToolCall("1", "activity", RISK)
+    answer = use_directly(
+        Work(SimpleNamespace(rollback=lambda: None), None), call, [replace(tool, run=refuse)]
+    )
+    assert (answer.text, answer.is_error) == ("grace created the pipeline.", True)

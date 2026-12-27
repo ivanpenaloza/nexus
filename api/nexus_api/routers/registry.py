@@ -40,13 +40,13 @@ def register_model(body: ModelIn, project: Editable, db: Db, caller: Caller):
         name=body.name.strip(),
         model_type=body.model_type,
         description=body.description.strip(),
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
-    model.versions.append(ModelVersion(version=1, created_by=caller.user_name))
+    model.versions.append(ModelVersion(version=1, created_by=caller.email))
     db.add(model)
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "model.registered",
         project=project,
         target=model.key,
@@ -69,12 +69,12 @@ def add_version(model_key: str, body: VersionIn, project: Editable, db: Db, call
     version = ModelVersion(
         version=(model.versions[-1].version + 1 if model.versions else 1),
         notes=body.notes.strip(),
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     model.versions.append(version)
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "model.version-added",
         project=project,
         target=f"{model.key} v{version.version}",
@@ -101,7 +101,7 @@ def set_stage(model_key: str, version: int, body: StageIn, project: Owned, db: D
     chosen.stage = body.stage
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "model.stage-changed",
         project=project,
         target=f"{model.key} v{version}",

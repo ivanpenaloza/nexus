@@ -46,7 +46,7 @@ def comparison(db: Session, caller: Account, project_key: str, number: int) -> S
 
 
 def is_theirs(created_by: str, caller: Account) -> bool:
-    return created_by.lower() == caller.user_key
+    return created_by.lower() == caller.email
 
 
 def _must_be_theirs(created_by: str, caller: Account, what: str) -> None:

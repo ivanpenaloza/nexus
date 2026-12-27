@@ -1,5 +1,7 @@
 """Uploaded files and the evaluations run on them."""
 
+import re
+
 from fastapi import APIRouter, BackgroundTasks, UploadFile, status
 from nexus_kpi import registry as kpi_registry
 from sqlalchemy import select
@@ -43,11 +45,11 @@ def upload_file(file: UploadFile, project: Editable, db: Db, caller: Caller):
         size_bytes=len(content),
         rows=len(frame),
         columns=storage.describe(frame),
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     db.add(upload)
     audit.record(
-        db, caller.user_name, "file.uploaded", project=project, target=filename, rows=len(frame)
+        db, caller.email, "file.uploaded", project=project, target=filename, rows=len(frame)
     )
     db.commit()
     return upload
@@ -91,9 +93,13 @@ def _out(evaluation: Evaluation, schema=EvaluationOut):
 
 @router.get("/evaluations", response_model=list[EvaluationOut])
 def list_evaluations(project: Viewable, db: Db, model: str | None = None):
+    return evaluations_out(db, project, find_model(db, project, model) if model else None)
+
+
+def evaluations_out(db, project: Project, model: Model | None) -> list[EvaluationOut]:
     query = select(Evaluation).where(Evaluation.project_id == project.id)
     if model:
-        query = query.where(Evaluation.model_id == find_model(db, project, model).id)
+        query = query.where(Evaluation.model_id == model.id)
     return [_out(e) for e in db.scalars(query.order_by(Evaluation.id.desc()))]
 
 
@@ -125,13 +131,13 @@ def start_evaluation(
         checks=[check.model_dump() for check in body.checks],
         data_from=body.data_from,
         data_to=body.data_to,
-        created_by=caller.user_name,
+        created_by=caller.email,
     )
     db.add(evaluation)
     db.flush()
     audit.record(
         db,
-        caller.user_name,
+        caller.email,
         "evaluation.started",
         project=project,
         target=evaluation.name,
@@ -173,9 +179,15 @@ def find_evaluation(db, project: Project, evaluation_id: int) -> Evaluation:
 
 
 def _without_records(report: dict) -> dict:
-    """The report with areas only on its maps: single records show where customers live."""
-    charts = [{**c, "groups": []} if c["type"] == "map" else c for c in report["charts"]]
-    return {**report, "charts": charts}
+    """The report without single records: maps have only areas, and charts with a point for each
+    record are left out."""
+    charts = [_areas_only(c) if c["type"] == "map" else c for c in report["charts"]]
+    return {**report, "charts": [c for c in charts if c["type"] != "scatter"]}
+
+
+def _areas_only(chart: dict) -> dict:
+    about = re.sub(r" ?Points are a sample of [\d,]+\.", "", chart.get("description", ""))
+    return {**chart, "groups": [], "description": about}
 
 
 @router.get("/evaluations/{evaluation_id}", response_model=EvaluationDetail)
@@ -204,8 +216,13 @@ def latest_evaluations(db, model: Model, *, by_state: bool = False) -> list[Eval
             continue
         same_days = (e.data_from, e.data_to) if e.data_from or e.data_to else e.id
         latest[e.model_version_id, same_days] = e
+    return in_order(latest.values())
+
+
+def in_order(evaluations) -> list[Evaluation]:
+    """By the days of their records, and then by version."""
     return sorted(
-        latest.values(),
+        evaluations,
         key=lambda e: (
             e.data_from or e.data_to or e.created_at.date(),
             e.model_version.version if e.model_version else 0,
@@ -216,7 +233,10 @@ def latest_evaluations(db, model: Model, *, by_state: bool = False) -> list[Eval
 @router.get("/models/{model_key}/places", response_model=PlacesOut)
 def model_by_place(model_key: str, project: Viewable, db: Db):
     """The KPIs of a model in each state, for every evaluation that has them."""
-    chosen = latest_evaluations(db, find_model(db, project, model_key), by_state=True)
+    return places_out(latest_evaluations(db, find_model(db, project, model_key), by_state=True))
+
+
+def places_out(chosen: list[Evaluation]) -> dict:
     return {
         "kpis": chosen[-1].report["kpis"] if chosen else [],
         "evaluations": [

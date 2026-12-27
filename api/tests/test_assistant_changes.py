@@ -38,7 +38,7 @@ def wanted() -> str:
 
 
 def member(ada, person, role: str) -> None:
-    answer = ada.put("/projects/retail-risk/members", json={"user": person.user, "role": role})
+    answer = ada.put("/projects/retail-risk/members", json={"email": person.email, "role": role})
     assert answer.status_code == 200
 
 
@@ -68,7 +68,7 @@ def test_the_activity_says_it_was_through_the_assistant(ada, daily, airflow, mod
     confirm(ada, propose(ada, model, "pause_pipeline", **PIPELINE))
     lines = {line["action"]: line for line in ada.get("/projects/retail-risk/activity").json()}
     assert lines["pipeline.paused"]["detail"]["through"] == "the assistant"
-    assert lines["pipeline.paused"]["user_name"] == "ada"
+    assert lines["pipeline.paused"]["user_name"] == "ada@bank.com"
     assert "through" not in lines["model.registered"]["detail"]
 
 
@@ -137,7 +137,7 @@ def test_someone_who_is_not_a_member_learns_nothing(ada, grace, daily, airflow, 
 
 def test_a_thing_of_someone_else_in_your_own_project(ada, grace, daily, airflow, model):
     with db.new_session() as session:
-        session.execute(update(Pipeline).values(created_by="grace"))
+        session.execute(update(Pipeline).values(created_by="grace@bank.com"))
         session.commit()
     assert (
         "grace created the pipeline" in propose(ada, model, "pause_pipeline", **PIPELINE)["refused"]
@@ -162,7 +162,7 @@ def test_someone_elses_proposal_cannot_be_confirmed_or_seen(ada, grace, daily, a
 def test_losing_the_role_between_the_proposal_and_confirm(ada, grace, daily, airflow, model):
     proposal = propose(ada, model, "pause_pipeline", **PIPELINE)
     member(ada, grace, "owner")
-    grace.put("/projects/retail-risk/members", json={"user": "ada", "role": "viewer"})
+    grace.put("/projects/retail-risk/members", json={"email": "ada@bank.com", "role": "viewer"})
     assert confirm(ada, proposal).status_code == 403
     assert wanted() == "on"
 
@@ -262,7 +262,7 @@ def test_running_stopping_and_repeating(ada, daily, airflow, model):
     assert stopped["result"] == "Run 1 was stopped."
     turn(airflow, 2)
     with db.new_session() as session:
-        assert session.scalar(select(PipelineRun)).stopped_by == "ada"
+        assert session.scalar(select(PipelineRun)).stopped_by == "ada@bank.com"
 
     assert "already ended" in propose(ada, model, "stop_run", **PIPELINE, run=1)["refused"]
     again = confirm(ada, propose(ada, model, "repeat_run", **PIPELINE, run=1)).json()

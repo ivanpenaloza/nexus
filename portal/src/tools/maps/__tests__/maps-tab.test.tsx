@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -92,6 +92,7 @@ const tool = (
 type Call = { method: string; path: string; query: URLSearchParams; body?: unknown };
 let calls: Call[];
 let tools: Tool[];
+let evaluations: object[];
 
 /** A small Nexus with one project; the maps are kept, so that changes can be seen. */
 function answer({ method, path, body }: Call): unknown {
@@ -115,7 +116,7 @@ function answer({ method, path, body }: Call): unknown {
     return tools;
   }
   const answers: Record<string, unknown> = {
-    '/accounts/session': { user: 'ana' },
+    '/accounts/session': { email: 'ana@bank.com' },
     '/health': { status: 'ok', environment: 'local' },
     '/projects/cards/models': [
       {
@@ -130,7 +131,7 @@ function answer({ method, path, body }: Call): unknown {
         ],
       },
     ],
-    '/projects/cards/models/pd/places': { kpis: [KPI], evaluations: [EVALUATION] },
+    '/projects/cards/models/pd/places': { kpis: [KPI], evaluations },
     '/borders/states': { type: 'FeatureCollection', features: [JALISCO, TABASCO] },
     '/borders/names': { '27004': 'Centro', '27005': 'Comalcalco', '14039': 'Guadalajara' },
     '/borders/states/27': {
@@ -180,7 +181,7 @@ function answer({ method, path, body }: Call): unknown {
   return answers[path];
 }
 
-function open(map: number | undefined, role: Role = 'editor') {
+function open(map: number | undefined, role: Role = 'editor', more = '') {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -211,7 +212,7 @@ function open(map: number | undefined, role: Role = 'editor') {
       });
     })
   );
-  window.history.pushState({}, '', `/p/cards?tab=map${map ? `&map=${map}` : ''}`);
+  window.history.pushState({}, '', `/p/cards?tab=map${map ? `&map=${map}` : ''}${more}`);
   render(<App />);
 }
 
@@ -223,6 +224,7 @@ const place = () => screen.getByRole('region', { name: 'Chosen place' });
 
 beforeEach(() => {
   calls = [];
+  evaluations = [EVALUATION];
   tools = [
     tool(1, 'country_map', 'Country map'),
     tool(2, 'street_map', 'Streets'),
@@ -231,7 +233,7 @@ beforeEach(() => {
   ] as Tool[];
   window.localStorage.setItem(
     ACCESS_SESSION_STORAGE_KEY,
-    JSON.stringify({ user: 'ana', token: 'session-token' })
+    JSON.stringify({ email: 'ana@bank.com', token: 'session-token' })
   );
 });
 
@@ -434,4 +436,24 @@ it('raises the states by how much more happened than was predicted', async () =>
   await userEvent.click(screen.getByRole('button', { name: 'Records' }));
   expect(within(ranking).getAllByRole('listitem')[0].textContent).toContain('Jalisco');
   await waitFor(() => expect(height(0)).toBeGreaterThan(height(1)));
+});
+
+// --- A month in which the version has no evaluation -----------------------------------------
+
+it.each([
+  [2, 'Streets', '&state=27'],
+  [3, 'Regions', ''],
+  [4, 'Columns', ''],
+])('says so in map %i, and never shows the numbers of another month', async (map, _name, more) => {
+  // Version 2 was only evaluated in August; the map moves there while it shows version 1.
+  const august = { data_from: '2026-08-01', data_to: '2026-08-31' };
+  evaluations = [{ ...EVALUATION, id: 8, version: 2, ...august }, EVALUATION];
+  open(map, 'viewer', `&version=1${more}`);
+  const month = await screen.findByRole('slider', { name: /month/i });
+  if (map === 3) await screen.findByText('700');
+  fireEvent.change(month, { target: { value: '0' } });
+  expect(window.location.search).toContain('month=2026-08');
+  expect((await screen.findAllByText(/no evaluation in this month/i)).length).toBeGreaterThan(0);
+  expect(screen.queryByText('700')).toBeNull();
+  expect(screen.queryByText(/Counting|no coordinates|Fewer than 5 records here/)).toBeNull();
 });

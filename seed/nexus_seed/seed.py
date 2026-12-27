@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi.testclient import TestClient
 from nexus_api import clock, installation, security, storage
 from nexus_api.config import get_settings
+from nexus_api.emails import SAMPLE_DOMAIN
 from nexus_api.main import app
 from nexus_api.models import (
     Account,
@@ -23,9 +24,10 @@ from nexus_api.models import (
     ProjectTool,
     SavedComparison,
     SeedProject,
+    Share,
+    SharePerson,
     Upload,
 )
-from nexus_api.routers.accounts import SAMPLE_SUFFIX
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -44,7 +46,7 @@ from nexus_seed.story import (
 )
 
 OWNER, TRAINER, EVALUATOR, VIEWER = (
-    name + SAMPLE_SUFFIX for name in ("lucia", "diego", "marta", "raul")
+    f"{name}@{SAMPLE_DOMAIN}" for name in ("lucia", "diego", "marta", "raul")
 )
 PEOPLE = {OWNER: "owner", TRAINER: "editor", EVALUATOR: "editor", VIEWER: "viewer"}
 
@@ -66,9 +68,9 @@ def confirm_place(db: Session, profile: str) -> None:
 class Person:
     """An invented person calling the API as anyone else would."""
 
-    def __init__(self, client: TestClient, user: str, password: str) -> None:
+    def __init__(self, client: TestClient, email: str, password: str) -> None:
         self.client = client
-        answer = client.post("/api/accounts/log-in", json={"user": user, "password": password})
+        answer = client.post("/api/accounts/log-in", json={"email": email, "password": password})
         answer.raise_for_status()
         self.headers = {"Authorization": f"Bearer {answer.json()['token']}"}
 
@@ -81,13 +83,13 @@ class Person:
 
 def add_people(db: Session, password: str) -> None:
     """The invented people; their password follows the one in the settings."""
-    for user in PEOPLE:
-        account = db.scalar(select(Account).where(Account.user_key == user))
+    for email in PEOPLE:
+        account = db.scalar(select(Account).where(Account.email == email))
         if account is None:
-            account = Account(user_key=user, user_name=user, password_hash="", is_sample=True)
+            account = Account(email=email, password_hash="", is_sample=True)
             db.add(account)
         elif not account.is_sample:
-            raise Refused(f"'{user}' is the account of a real person.")
+            raise Refused(f"'{email}' is the account of a real person.")
         if not security.verify_password(password, account.password_hash):
             account.password_hash = security.hash_password(
                 password, get_settings().password_iterations
@@ -129,9 +131,12 @@ def remove(db: Session, key: str = PROJECT) -> bool:
     pipelines = select(Pipeline.id).where(Pipeline.project_id == project.id)
     versions = select(PipelineVersion.id).where(PipelineVersion.pipeline_id.in_(pipelines))
     runs = select(PipelineRun.id).where(PipelineRun.pipeline_id.in_(pipelines))
+    shares = select(Share.id).where(Share.project_id == project.id)
     folders = [f"nexus-d{number:06d}*" for number in db.scalars(versions)]
     for table, condition in (
         (AuditRecord, AuditRecord.project_id == project.id),
+        (SharePerson, SharePerson.share_id.in_(shares)),
+        (Share, Share.project_id == project.id),
         (SavedComparison, SavedComparison.project_id == project.id),
         (BlockRun, BlockRun.run_id.in_(runs)),
         (PipelineRun, PipelineRun.pipeline_id.in_(pipelines)),
@@ -181,9 +186,9 @@ def create(db: Session, password: str, as_of: date, say=print) -> None:
         project.is_sample = True
         db.add(SeedProject(project_id=project.id, as_of=as_of))
         db.commit()
-        for user, role in PEOPLE.items():
-            if user != OWNER:
-                body = {"user": user, "role": role}
+        for email, role in PEOPLE.items():
+            if email != OWNER:
+                body = {"email": email, "role": role}
                 owner.call("PUT", f"/projects/{PROJECT}/members", json=body)
 
     # Everything that happens, in order of time.
@@ -321,10 +326,10 @@ def accounts_of(db: Session, users: list[str] | None) -> list[Account]:
     if users is None:
         return list(accounts)
     wanted = {user.lower() for user in users}
-    unknown = wanted - {a.user_key for a in accounts}
+    unknown = wanted - {a.email for a in accounts}
     if unknown:
         raise Refused("There is no account called " + ", ".join(sorted(unknown)) + ".")
-    return [a for a in accounts if a.user_key in wanted]
+    return [a for a in accounts if a.email in wanted]
 
 
 def add_owners(db: Session, users: list[str] | None, password: str) -> list[str]:
@@ -332,13 +337,43 @@ def add_owners(db: Session, users: list[str] | None, password: str) -> list[str]
     project, seeded = find(db)
     untouched = not used_by_people(db, project, seeded)
     accounts = accounts_of(db, users)
-    new = [a.user_name for a in accounts if db.get(ProjectMember, (project.id, a.id)) is None]
+    new = [a.email for a in accounts if db.get(ProjectMember, (project.id, a.id)) is None]
     if new:
         owner = Person(TestClient(app), OWNER, password)
-        for user in new:
-            body = {"user": user, "role": "owner"}
+        for email in new:
+            body = {"email": email, "role": "owner"}
             owner.call("PUT", f"/projects/{PROJECT}/members", json=body)
     if untouched:
+        seeded.last_audit_id = last_line(db, project)
+        db.commit()
+    return new
+
+
+def add_shares(db: Session, users: list[str] | None, password: str) -> list[str]:
+    """Share a report, a comparison and a map with each person, once: what is removed afterwards
+    stays removed. The seed has no mail, so nobody gets a message."""
+    project, seeded = find(db)
+    untouched = not used_by_people(db, project, seeded)
+    added = select(AuditRecord.detail).where(
+        AuditRecord.project_id == project.id, AuditRecord.action == "share.person-added"
+    )
+    before = {detail.get("email") for detail in db.scalars(added)}
+    emails = [VIEWER, *(account.email for account in accounts_of(db, users))]
+    new = [email for email in emails if email not in before]
+    if not new:
+        return []
+    owner, here = Person(TestClient(app), OWNER, password), f"/projects/{PROJECT}"
+    newest = owner.call("GET", f"{here}/evaluations")[0]
+    comparisons = owner.call("GET", f"{here}/comparisons")
+    country = next(t for t in owner.call("GET", f"{here}/tools") if t["kind"] == "country_map")
+    things = [{"kind": "map", "id": country["id"], "model": MODEL}]
+    things += [{"kind": "comparison", "id": one["id"]} for one in comparisons[:1]]
+    things.append({"kind": "evaluation", "id": newest["id"]})
+    for thing in things:  # the list shows the newest first
+        number = owner.call("POST", f"{here}/shares", json=thing)["number"]
+        for email in new:
+            owner.call("POST", f"{here}/shares/{number}/people", json={"email": email})
+    if untouched and seeded.last_audit_id is not None:
         seeded.last_audit_id = last_line(db, project)
         db.commit()
     return new
@@ -371,4 +406,7 @@ def seed(
     new = add_owners(db, users, password)
     if new:
         say("Added to the project: " + ", ".join(new))
+    shown = [email for email in add_shares(db, users, password) if email != VIEWER]
+    if shown:
+        say("A report, a comparison and a map were shared with: " + ", ".join(shown))
     return find(db)[1].as_of

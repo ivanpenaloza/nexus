@@ -23,6 +23,8 @@ import { EnginePage } from './pipelines/engine/engine-page';
 import { PipelinesPage } from './pipelines/list/pipelines-page';
 import { PipelinePage } from './pipelines/one/pipeline-page';
 import { SchedulesPage } from './pipelines/schedules/schedules-page';
+import { SharedApp } from './sharing/shared-app';
+import { SharedWithMePage } from './sharing/shared-with-me';
 import { AppShell } from './shell/app-shell';
 import { NEXUS_OVERRIDES } from './theme/nexus-theme';
 
@@ -33,25 +35,37 @@ const theme = createLightTheme(NEXUS_OVERRIDES);
 // Accounts are kept by the Nexus API. Single sign-on replaces this one store.
 const defaultAccounts = createApiAccountStore();
 
+/** The key of a share, when the address is of one: /s/KEY and whatever comes after. */
+function linkInAddress(): string | undefined {
+  const { pathname, search, hash } = window.location;
+  const [, key, stuck, rest] = /^\/s\/([\w-]+)([^/]*)(.*)$/.exec(pathname) ?? [];
+  // Whoever copies a link from a message can take the full stop after it too.
+  if (stuck) window.history.replaceState(null, '', `/s/${key}${rest}${search}${hash}`);
+  return key;
+}
+
 export function App({ accounts = defaultAccounts }: { accounts?: AccountStore }) {
   const session = useAccessSession(accounts);
-  const { user, token, signOut } = session;
+  const { email, token, signOut } = session;
+  const link = linkInAddress();
 
   const signedIn = useMemo(() => {
-    if (!user || !token) return undefined;
+    if (!email || !token) return undefined;
     return {
-      api: { api: createApiClient(token, signOut), user },
+      api: { api: createApiClient(token, signOut), email },
       // One cache per signed-in person, so nothing is shown from someone else's session.
       queries: new QueryClient({
         defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
       }),
     };
-  }, [user, token, signOut]);
+  }, [email, token, signOut]);
 
   return (
     <StyletronProvider value={engine}>
       <BaseProvider theme={theme}>
-        {signedIn ? (
+        {link ? (
+          <SharedApp link={link} accounts={accounts} session={session} />
+        ) : signedIn ? (
           <QueryClientProvider client={signedIn.queries}>
             <ApiProvider value={signedIn.api}>
               <BrowserRouter>
@@ -67,6 +81,7 @@ export function App({ accounts = defaultAccounts }: { accounts?: AccountStore })
                     <Route path="/pipelines" element={<PipelinesPage />} />
                     <Route path="/schedules" element={<SchedulesPage />} />
                     <Route path="/engine" element={<EnginePage />} />
+                    <Route path="/shared" element={<SharedWithMePage />} />
                     <Route path="/p/:project/pipelines/:pipeline" element={<PipelinePage />} />
                     <Route
                       path="/p/:project/pipelines/:pipeline/control"
