@@ -1,0 +1,212 @@
+# ONLY TO LOOK AT, in AWS Infrastructure Composer (before, Application Composer).
+# Nexus is built with Terraform, in infra/terraform. The rule below refuses to create this template.
+# What runs inside EKS (Nexus, Airflow, MLflow, editors, trainings) is not an AWS resource, so it is not here:
+# it is in docs/architecture/index.html.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Nexus, North Star. Amazon EKS in two zones. Only a drawing, never to be created.
+
+Parameters:
+  OnlyADrawing:
+    Type: String
+    Default: "yes"
+    AllowedValues: ["yes"]
+  DomainName:
+    Type: String
+    Default: nexus.example
+  AlertEmail:
+    Type: String
+    Default: alerts@nexus.example
+
+Rules:
+  NeverCreateThis:
+    Assertions:
+      - Assert: !Equals [!Ref OnlyADrawing, "no"]
+        AssertDescription: This template is only a drawing. Nexus is built with Terraform.
+
+Resources:
+  Domain:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name: !Ref DomainName
+  DomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref Domain
+      Name: !Sub "*.${DomainName}"
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt Entrance.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+  PrivateLink:
+    Type: AWS::CloudFront::VpcOrigin
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: nexus-load-balancer
+        Arn: !Ref LoadBalancer
+        HTTPPort: 80
+        OriginProtocolPolicy: http-only
+  PortalAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: { Name: nexus-portal, OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4 }
+  Entrance:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        WebACLId: !GetAtt Firewall.Arn
+        Origins:
+          - Id: portal
+            DomainName: !GetAtt PortalBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt PortalAccess.Id
+            S3OriginConfig: {}
+          - Id: platform
+            DomainName: !GetAtt LoadBalancer.DNSName
+            VpcOriginConfig: { VpcOriginId: !GetAtt PrivateLink.Id }
+        DefaultCacheBehavior:
+          TargetOriginId: portal
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: platform
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+
+  Network:
+    Type: AWS::EC2::VPC
+    Properties: { CidrBlock: 10.0.0.0/16, EnableDnsHostnames: true }
+  SubnetZoneA:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Network, CidrBlock: 10.0.1.0/24, AvailabilityZone: !Select [0, !GetAZs ""] }
+  SubnetZoneB:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Network, CidrBlock: 10.0.2.0/24, AvailabilityZone: !Select [1, !GetAZs ""] }
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties: { Scheme: internal, Type: application, Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB] }
+  Kubernetes:
+    Type: AWS::EKS::Cluster
+    Properties:
+      RoleArn: !GetAtt KubernetesRole.Arn
+      ResourcesVpcConfig: { SubnetIds: [!Ref SubnetZoneA, !Ref SubnetZoneB] }
+  KubernetesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: [eks.amazonaws.com, ec2.amazonaws.com] }, Action: "sts:AssumeRole" }]
+  PlatformMachines:
+    Type: AWS::EKS::Nodegroup
+    Properties:
+      ClusterName: !Ref Kubernetes
+      NodeRole: !GetAtt KubernetesRole.Arn
+      Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      ScalingConfig: { MinSize: 2, DesiredSize: 2, MaxSize: 4 }
+  EditorsMachines:
+    Type: AWS::EKS::Nodegroup
+    Properties:
+      ClusterName: !Ref Kubernetes
+      NodeRole: !GetAtt KubernetesRole.Arn
+      Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      ScalingConfig: { MinSize: 0, DesiredSize: 0, MaxSize: 50 }
+  TrainingsMachines:
+    Type: AWS::EKS::Nodegroup
+    Properties:
+      ClusterName: !Ref Kubernetes
+      NodeRole: !GetAtt KubernetesRole.Arn
+      Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      ScalingConfig: { MinSize: 0, DesiredSize: 0, MaxSize: 50 }
+  OvernightMachines:
+    Type: AWS::EKS::Nodegroup
+    Properties:
+      ClusterName: !Ref Kubernetes
+      NodeRole: !GetAtt KubernetesRole.Arn
+      Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      ScalingConfig: { MinSize: 0, DesiredSize: 0, MaxSize: 50 }
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties: { DBSubnetGroupDescription: Two zones, SubnetIds: [!Ref SubnetZoneA, !Ref SubnetZoneB] }
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      DBInstanceClass: db.t4g.medium
+      AllocatedStorage: "50"
+      MultiAZ: true
+      StorageEncrypted: true
+      ManageMasterUserPassword: true
+      MasterUsername: nexus
+      DBSubnetGroupName: !Ref DatabaseSubnets
+  Firewall:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Scope: CLOUDFRONT
+      DefaultAction: { Block: {} }
+      VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: nexus }
+
+  PortalBucket: { Type: "AWS::S3::Bucket" }
+  BronzeBucket: { Type: "AWS::S3::Bucket" }
+  SilverBucket: { Type: "AWS::S3::Bucket" }
+  GoldBucket: { Type: "AWS::S3::Bucket" }
+  MlBucket: { Type: "AWS::S3::Bucket" }
+
+  AssistantModel:
+    Type: AWS::SSM::Parameter
+    Properties: { Name: /nexus/assistant/model, Type: String, Value: us.anthropic.claude-sonnet-4-6 }
+  Mail:
+    Type: AWS::SES::EmailIdentity
+    Properties: { EmailIdentity: !Ref DomainName }
+
+  Repository:
+    Type: AWS::CodeCommit::Repository
+    Properties: { RepositoryName: nexus }
+  Images:
+    Type: AWS::ECR::Repository
+    Properties: { RepositoryName: nexus/api }
+  BuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: [codebuild.amazonaws.com, codepipeline.amazonaws.com] }, Action: "sts:AssumeRole" }]
+  TestsAndImages:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      ServiceRole: !GetAtt BuildRole.Arn
+      Artifacts: { Type: CODEPIPELINE }
+      Source: { Type: CODEPIPELINE, BuildSpec: deploy/buildspec-test.yml }
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_MEDIUM
+        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
+        EnvironmentVariables: [{ Name: IMAGES, Value: !GetAtt Images.RepositoryUri }]
+  Delivery:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      PipelineType: V2
+      RoleArn: !GetAtt BuildRole.Arn
+      ArtifactStore: { Type: S3, Location: !Ref MlBucket }
+      Stages:
+        - Name: Source
+          Actions:
+            - Name: Change
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: CodeCommit, Version: "1" }
+              Configuration: { RepositoryName: !GetAtt Repository.Name, BranchName: develop }
+              OutputArtifacts: [{ Name: code }]
+        - Name: Build
+          Actions:
+            - Name: TestsAndImages
+              ActionTypeId: { Category: Build, Owner: AWS, Provider: CodeBuild, Version: "1" }
+              Configuration: { ProjectName: !Ref TestsAndImages }
+              InputArtifacts: [{ Name: code }]
+
+  SpendingAlert:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget: { BudgetType: COST, TimeUnit: MONTHLY, BudgetLimit: { Amount: 100, Unit: USD } }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]

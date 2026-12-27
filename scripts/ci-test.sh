@@ -35,7 +35,7 @@ terraform_stacks() {
   cd "$ROOT/infra/terraform"
   terraform fmt -check -recursive .
   local stack
-  for stack in bootstrap stacks/shared stacks/assistant envs/dev envs/prod; do
+  for stack in bootstrap stacks/shared stacks/assistant stacks/mail envs/dev envs/prod; do
     cd "$ROOT/infra/terraform/$stack"
     terraform init -backend=false -input=false >/dev/null
     terraform validate
@@ -51,6 +51,7 @@ local_files() {
       NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
       docker compose -f "$ROOT/docker-compose.yml" config --quiet
   fi
+  node "$ROOT/docs/architecture/source/build.mjs" --check
   local script
   for script in dev maps seed secrets assistant-keys; do bash -n "$ROOT/scripts/$script.sh"; done
   sh -n "$ROOT/scripts/db-setup.sh"
