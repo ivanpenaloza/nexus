@@ -10,14 +10,16 @@ People work only in Nexus. MLflow (the record of training runs and versions) and
 
 | Folder | What it is |
 |---|---|
-| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/` |
+| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/`, and sharing in `src/sharing/` |
 | `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/`, the assistant in `nexus_api/assistant/` |
 | `kpi/` | KPI engine: one file per KPI, chart or model type |
 | `blocks/` | The steps a pipeline is made of, and the pipeline templates |
 | `orchestration/` | Airflow image, and the builder that turns a published pipeline into a DAG |
 | `seed/` | The sample project: invented customers, real XGBoost models, pipelines. Also a practice project in the name of each person (`practice.py`) |
 | `deploy/mlflow/` | The MLflow server |
-| `infra/terraform/` | AWS. Only `stacks/assistant` is deployed: the role, the choices (Parameter Store) and the lists of words of the assistant. `envs/` still describes an older version |
+| `infra/terraform/` | AWS. `stacks/assistant`, the only one deployed, has the role, the choices (Parameter Store) and the lists of words of the assistant. `stacks/mail` has the sender and the role for mail; its addresses go in a `terraform.tfvars` that git ignores. `envs/` still describes an older version |
+| `docs/architecture/` | The architecture in diagrams, from today to the North Star. `index.html` is the interactive page. Everything there is made from `source/`, except `composer/`: templates to look at in AWS Infrastructure Composer, never to create, and `14-flowchart.png`: a picture to make again after changing the flowchart (its README says how) |
+| `design/model-pipelines/` | The chosen design of how models will be made: map, data and features, training, production. `index.html` is made from `source/` with `node design/model-pipelines/source/build.mjs` |
 
 ## Commands
 
@@ -36,23 +38,26 @@ cd api && ../.venv/bin/python -m pytest -q      # the same in kpi, blocks and se
 cd api && ../.venv/bin/ruff check . && ../.venv/bin/ruff format --check .
 cd portal && npm run lint && npm run typecheck && npm run format && npm run test
 orchestration/tests/run.sh                      # needs the image that dev.sh builds
+node docs/architecture/source/build.mjs         # makes the diagrams again after changing their source
 ```
 
 ## Rules that are never broken
 
-1. **Ports and adapters.** Nexus reaches Airflow, MLflow, the AI and any other outside tool only through an adapter. The ports are `PipelineEngine` (`api/nexus_api/pipelines/engine.py`), `Tracker` (`api/nexus_api/tracker.py`), `RunSource` (`api/nexus_api/training.py`), and `ChatModel`, `SpeechToText` and `ChoiceSource` (`model.py`, `speech.py` and `choices.py` in `api/nexus_api/assistant/`). The model and the limits of the assistant come from `get_choices()`, never from `get_settings()`. Never call a tool from a router, from the background loop or from the portal. New behaviour goes first into the port, in the words of Nexus, then into the adapter, then into the shared tests in `api/tests/test_engine_contract.py`, `test_tracker.py` or `test_assistant_contract.py`.
+1. **Ports and adapters.** Nexus reaches Airflow, MLflow, the AI and any other outside tool only through an adapter. The ports are `PipelineEngine` (`api/nexus_api/pipelines/engine.py`), `Tracker` (`api/nexus_api/tracker.py`), `RunSource` (`api/nexus_api/training.py`), `Mailer` (`api/nexus_api/mail.py`), and `ChatModel`, `SpeechToText` and `ChoiceSource` (`model.py`, `speech.py` and `choices.py` in `api/nexus_api/assistant/`). The model and the limits of the assistant come from `get_choices()`, never from `get_settings()`. Never call a tool from a router, from the background loop or from the portal. New behaviour goes first into the port, in the words of Nexus, then into the adapter, then into the shared tests in `api/tests/test_engine_contract.py`, `test_tracker.py`, `test_mail_contract.py` or `test_assistant_contract.py`.
 2. **Everything is validated with tests.** Every change comes with tests, and they are run before saying that it is finished. Never remove or weaken a test to make it pass.
-3. **Customer data stays inside.** Never send records of customers to MLflow or to the AI. Places with fewer than 5 records stay hidden. Single records are only for editors and owners. The sample project uses only invented customers.
+3. **Customer data stays inside.** Never send records of customers to MLflow or to the AI. Places with fewer than 5 records stay hidden. Single records are only for editors and owners: `_without_records` in `routers/evaluations.py` takes them out of a report, so a chart with a point for each record must be of type `scatter` or `map`. The sample project uses only invented customers. The AI never gets the email of anyone, only the part before the @ (`as_text` in `assistant/tools/__init__.py`).
 4. **No outside map servers.** Maps use our own copy of OpenStreetMap, and the credit "© OpenStreetMap" stays visible.
 5. **No secrets in git.** Passwords are in `.env`, which git ignores.
 6. **AWS.** Never run `terraform apply` or `terraform destroy` without showing the plan and getting a clear yes. Only the `nexus-poc` profile, in `us-west-2`.
 7. **The assistant changes only what the person who asks created**, and only after they confirm it. It never deletes, publishes, or touches people, roles or stages. This is enforced in `ownership.py` and `proposals.py`, never only in the instructions of the AI.
+8. **A share only reads, and shows one thing and what is inside it.** Only `api/nexus_api/sharing.py` decides what it reaches. `routers/shared.py` has only `GET`, and endpoints of projects never accept the key of a link. Every new address goes in `REACH` in `api/tests/test_sharing.py`. Single records, names of authors and reasons of failures never come out. The key goes in a header, never in an address of the API or in a log.
 
 ## How to write code here
 
 - Python: 3.11 or newer, type hints, lines of up to 100 characters, checked by ruff.
 - TypeScript: file names in kebab-case, `import type` for types, single quotes, checked by eslint and prettier.
 - Protect endpoints with `ProjectAccess("viewer" | "editor" | "owner")` and return errors with `fail(...)`, both in `api/nexus_api/deps.py`.
+- People log in with their email (`emails.py`), confirmed with a code sent by mail (`sign_up.py`). `Account.email` is always lower case, and it is what `created_by` and the activity log keep. Sample people are `@nexus.example`: they never sign up nor get mail.
 - Write every change that a person makes to the activity log, with `audit.record(...)` in the same transaction.
 - A change in `models.py` needs a new migration in `api/migrations/versions/`, numbered after the last one. Never edit a migration that is already committed. The API applies them when it starts; if it is already running, `docker compose exec api alembic upgrade head`.
 - When a response changes, change `api/nexus_api/schemas.py` and the portal types (`portal/src/api/types.ts` or `portal/src/pipelines/types.ts`) together.
@@ -66,10 +71,11 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 | A KPI, chart or model type | One new file in `kpi/nexus_kpi/`; nothing existing is edited. Then update the words of the assistant (`assistant/words.py` says how) |
 | A pipeline block | `@block(...)` in `blocks/nexus_blocks/`, then use it in `templates.py` |
 | A chart in Compare | A component in `portal/src/compare/`, plus `chart-kinds.tsx`, `chart-pictures.tsx`, and `ComparisonChart` in `types.ts` and `schemas.py` |
-| A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py` |
+| A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py`. If it draws municipalities or hexagons, also `WITH_TOWNS` or `WITH_HEXAGONS` in `sharing.py` |
 | A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A new first word of what it says while it works, as "Reading", also goes in `portal/src/assistant/agents-in-words.ts`. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
 | A card in the chat | Its type in `portal/src/assistant/types.ts`, a component in `cards.tsx`, and `_in_words` in `memory.py` |
 | A screen | Its route in `portal/src/app.tsx`, its path in `api/nexus_api/assistant/screens.py`, and the questions the chat offers there, with `@on` in `ideas.py` |
+| Something in a share | Its endpoint in `routers/shared.py`, through `Reach`; its path in `portal/src/sharing/open-share.ts`. Shared pages are those of the project, with a client that only reads: hide what makes no sense there with `useOpenShare()`, and links that leave with `useCanOpen()` |
 | Another pipeline engine | A class with the methods of `PipelineEngine`, chosen in `_connect`, that passes the contract tests |
 
 ## How screens should be
@@ -83,12 +89,28 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 - The bars of the microphone move only when a person speaks, never with noise (`voice.ts`). It stops at once when the person types, and nothing heard later replaces what is written.
 - When a person asks for "all" of something, the assistant uses every one, and says what was left out and why. The evaluations of a year are the ones on records of that year, whenever the version was made (`tools/over_time.py`).
 - The agents are lines, as in Claude Code, and never a diagram: "Asking Pipelines and engine", and pressing one opens what it was asked, did and answered (`agents.tsx`). "Asked 3 agents" shows all that were called, and only those. Everything there is written for the person, in their language.
+- One question is used to show Nexus to stakeholders: "A question that shows the agents at work", in `README.md`. It must always call the three specialists, and the training one only when the best version is known. After changing `agents.py`, `screens.py` or `tools/`, ask it again with the real AI, and correct that section if what is seen changes.
+- A copied link opens for anyone who has it, also when the thing is already shared with some people. **Copy link** opens it, and the window says so before. Only an owner who has just pressed "Only these people" copies a closed one.
 - What is printed (`portal/src/print/`) waits for every chart. Mark what makes no sense on paper with `data-no-print`, and a chart that draws later with `data-chart`. All rules for paper go in `print.css`.
 - Every new screen comes with sample content in `seed/`, so it is not empty after signing in.
 
 ## Git
 
-Work on `feature/ip70574/<name>` or `fix/ip70574/<name>`, and open a pull request into `develop`. `develop` is promoted to `main`, which is production. Commit or push only when asked.
+Commit only when asked. When it is asked, do the whole path, every time and in this order:
+
+1. **Start from the latest.** `git fetch aws`, then a new branch from `aws/develop`, named after what was done: `feature/ip70574/<name of the feature>` or `fix/ip70574/<name of the fix>`. Never use again a branch that is already merged, and never commit on `develop` or `main`.
+2. **Check that it is up to date** before each commit and again before the pull request: `git merge-base --is-ancestor aws/develop HEAD`. If it fails, `develop` has moved: rebase on `aws/develop` and run the checks again.
+3. `scripts/ci-test.sh` passes, then commit and push the branch to `aws`.
+4. Open a pull request into `develop`, in CodeCommit. CodeBuild runs `ci-test.sh` and writes the result there.
+5. Wait for that result. If it fails, correct it on the same branch and wait again. Never merge without it.
+6. Merge with fast-forward, and update the local `develop`. The next branch starts from there.
+7. Deploy what was merged. Today nothing is deployed, so the work ends at step 6. Later `develop` is promoted to `main`, which is production, also with a pull request, and each new branch must contain the latest merge of both.
+
+The remote is `aws` (CodeCommit, profile `nexus-poc`). `origin`, in GitHub, has only the first commit: do not push there.
+
+## Where it is going
+
+Today Nexus runs only on one computer. The agreed way is one AWS server of 16 GB with a small Kubernetes (k3s) inside, for demonstrations and only with invented data, and later EKS in two zones. So: nothing important is kept only inside k3s; Kubernetes is reached only through ports (`JobRunner` and `Editors`, not built yet); what differs between k3s and EKS goes in settings, never in the code. Making models will follow four pipelines that meet only in what they store: data, features (one feature store, read by both training and production), training (trees or neural networks), and production. The editor in the browser must let people create folders and files; its design is in `design/model-pipelines/`, with the list of trainings as the first page of each model. None of this is built yet. `docs/architecture/README.md` has the stages. When a part, a port or a stage changes, change its diagram in `source/` too. The architecture looks like Infrastructure Composer: always white, never a dark mode, lines only between ports and never over a card (the build checks it).
 
 ## When you finish a task
 

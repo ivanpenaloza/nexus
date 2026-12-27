@@ -14,7 +14,9 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `seed/` | The sample project: invented customers, models trained with XGBoost, four pipelines |
 | `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
 | `infra/terraform/` | Everything in AWS |
+| `docs/architecture/` | The architecture, from today to the North Star: an interactive page, AWS and UML diagrams |
 | `design/access-catalog/` | The 35 landing and log-in designs the team can choose from |
+| `design/model-pipelines/` | How models will be made, as interactive screens to show to an audience. Open `index.html` |
 | `scripts/` | `dev.sh` starts Nexus locally; `maps.sh` downloads the street map; `ci-test.sh` runs every check |
 
 ## Run it on your computer
@@ -25,7 +27,7 @@ You need Docker. Nothing else has to be installed.
 scripts/dev.sh
 ```
 
-Then open http://localhost:5180 and create an account. The first start takes a few minutes while images, packages and the street map download.
+Then open http://localhost:5180 and create an account with your email. For now it has to be a Gmail address; see [Accounts and mail](#accounts-and-mail). The first start takes a few minutes while images, packages and the street map download.
 
 | Address | What |
 |---|---|
@@ -51,15 +53,38 @@ The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev
 scripts/seed.sh
 ```
 
-In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons and four pipelines with a month of runs. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
+In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons and four pipelines with a month of runs. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
 
 | Option | What it does |
 |---|---|
 | `--refresh` | Creates the project again, with months up to today |
 | `--remove` | Takes it away |
-| `--for USER` | Adds only that account |
+| `--for EMAIL` | Adds only that account |
 
-A sample project in which a person changed something is never replaced or removed. The sample people `lucia.demo` (owner), `diego.demo` and `marta.demo` (editors) and `raul.demo` (viewer) can also sign in; their password is `NEXUS_SEED_PASSWORD` in `.env`. Only installations marked `local` or `dev` accept sample data. `scripts/dev.sh --seed` starts Nexus and does this in one step.
+A sample project in which a person changed something is never replaced or removed. The sample people `lucia@nexus.example` (owner), `diego@nexus.example` and `marta@nexus.example` (editors) and `raul@nexus.example` (viewer) can also log in; their password is `NEXUS_SEED_PASSWORD` in `.env`. Only installations marked `local` or `dev` accept sample data. `scripts/dev.sh --seed` starts Nexus and does this in one step.
+
+## Accounts and mail
+
+People log in with their email. `NEXUS_EMAIL_DOMAINS` says which ones can have an account, separated by commas: `gmail.com` while Nexus is developed, and later the domain of the company. If it is empty, nobody can sign up. Nobody can sign up with `nexus.example`, the domain of the sample people.
+
+Whoever signs up receives a code of 6 digits, which works for 15 minutes and 5 tries. Without that step, anyone could write the email of a colleague and see what was given to them. Without mail, a `local` installation creates the account at once, and any other refuses.
+
+To connect mail on your computer:
+
+1. Copy `terraform.tfvars.example` to `terraform.tfvars` in `infra/terraform/stacks/mail`, and write the address that Nexus sends from. Git ignores that file.
+2. Create what it needs, after reading the plan:
+
+   ```bash
+   cd infra/terraform/stacks/mail
+   terraform init -backend-config=../../backend.hcl
+   terraform apply -var-file=../../terraform.tfvars
+   terraform output -raw env >> ../../../../.env
+   ```
+
+3. Open the message that AWS sends to that address, and accept it.
+4. Run `scripts/dev.sh` again. The container gets keys that last an hour and can only send from that address.
+
+A new account of AWS is in test mode: 200 messages a day, and **only to addresses that accepted a message from AWS**. Add them to `test_receivers` in the same file. Leaving test mode is a request to AWS, best made with the domain of the company. Mail sent from a Gmail address through Amazon can arrive in the spam folder.
 
 ## First steps in the portal
 
@@ -71,7 +96,37 @@ A sample project in which a person changed something is never replaced or remove
 6. **Maps.** In the project's Maps tab, choose **Add a map** and pick a kind by its picture.
 7. **Versions and stages.** Add a version for each retraining, and choose the training run that made it. A project owner moves versions between development, candidate, production and retired.
 
-Roles in a project: a viewer sees everything except single records on the maps, an editor also registers models, runs evaluations, saves comparisons, and adds and changes maps, an owner also manages people and stages. Someone who is not a member cannot open the project. Every change, and every time someone opens single records, is listed under the project's Activity tab.
+Roles in a project: a viewer sees everything except single records (on the maps, and in charts with a point for each record), an editor also registers models, runs evaluations, saves comparisons, and adds and changes maps, an owner also manages people and stages. Someone who is not a member cannot open the project. An owner also shares. Every change, and every time someone opens single records, is listed under the project's Activity tab.
+
+## Sharing
+
+An owner can show one thing to somebody without adding them to the project. The **Share** button is on the project, a model, the report of an evaluation, a saved comparison and each map.
+
+| What is shared | They see | They do not see |
+|---|---|---|
+| Project | All its models, evaluations, comparisons and maps, also later ones | Pipelines, People, Activity |
+| Model | Its versions, training runs and evaluations, and can compare them | Other models, the maps |
+| Report | That report | Any other month, the model, the project |
+| Comparison | Its name and its evaluations, as they were when it was shared | Any other evaluation or training run |
+| Map | That map of one model, with every month and version | The reports, other maps, other models |
+
+**They can only look.** Nobody sees single records or who made each thing, and places with fewer than 5 records stay hidden.
+
+There are two ways, and both can be used at once:
+
+- **Send** it to the email of a person. They receive a message with the link when mail is connected (see [Accounts and mail](#accounts-and-mail)), and find it in **Shared with me**, in the bar at the top. They log in with that email; without an account, it waits until they create one.
+- **Copy link.** The link you copy opens for anyone who has it, without an account. To keep it only for the people on the list, choose **Only these people**, before or after copying it. The people of the project can always open it. A map opens with the month, KPI, version and state that the owner had the last time they shared it.
+
+Removing a person, making a new link or **Stop sharing** works at once. The People tab lists everything that is shared of the project, and Activity says who shared what.
+
+| Setting of the API | What it does |
+|---|---|
+| `NEXUS_PORTAL_URL` | The address of the portal, for the links in the messages. `http://localhost:5180` if it is not set |
+| `NEXUS_OPEN_LINKS` | `false` takes away "Anyone with the link", also from the links that are already open |
+
+A link only works where Nexus can be reached: on your computer, only there.
+
+The API of shares is apart from that of projects: `routers/shared.py` has only `GET`, and `sharing.py` is the only place that says what a share reaches. To show something new in a share, add its address there and to `REACH` in `api/tests/test_sharing.py`, which tries every address with the five kinds; a test fails if one is missing.
 
 ## Maps
 
@@ -113,13 +168,14 @@ Write it in `blocks/nexus_blocks/` with `@block(...)`, as `check.py` does. Its i
 
 ### Ports and adapters
 
-Nexus never talks to Airflow or MLflow directly. It talks to a **port**, written in the words of Nexus, and an **adapter** translates.
+Nexus never talks to Airflow, MLflow or the service that sends mail directly. It talks to a **port**, written in the words of Nexus, and an **adapter** translates.
 
 | Port | Adapter | What passes through it |
 |---|---|---|
 | `PipelineEngine` in `api/nexus_api/pipelines/engine.py` | `api/nexus_api/pipelines/airflow/` | Publish, start, stop, run again, mark, read runs and logs |
 | `Tracker` in `api/nexus_api/tracker.py` | `api/nexus_api/mlflow_tracker.py` | Send evaluations and stages, bring registered versions |
 | `RunSource` in `api/nexus_api/training.py` | `MlflowRuns` in the same file | Read training runs for Compare |
+| `Mailer` in `api/nexus_api/mail.py` | `api/nexus_api/ses.py` | Send a message |
 
 For another engine, write a class with the methods of `PipelineEngine`, choose it in `_connect` of `engine.py`, and add it to the places in `api/tests/test_engine_contract.py`. The same tests then run against an engine in memory, the Airflow adapter over a simulated Airflow, and the new one. No screen changes, and a test fails if any other file knows Airflow.
 
@@ -189,6 +245,33 @@ Ask by writing or with the microphone, which writes what you say in the box so y
 | What it knows about using Nexus | `guide.md` |
 
 Its screens are in `portal/src/assistant/`: `symbol.tsx`, `chat-window.tsx`, `agents.tsx` (a line for each agent, with its words in `agents-in-words.ts`), `cards.tsx` (rankings, comparisons, changes to confirm), `over-time.tsx` (every evaluation of a period) and `use-microphone.ts`. `place.ts` keeps the symbol away from the edges and the scroll bar, with a margin that depends on the screen: 16 pixels on a phone, up to 36 on a large one. `voice.ts` tells a voice from noise, so the bars of the microphone move only when someone speaks: not with keys, a hum or music, and if no word is understood in 2 seconds they stop. `use-conversation.ts` holds the answer that is being written.
+
+### A question that shows the agents at work
+
+This is the example for showing Nexus to stakeholders. One question has three parts, each for a different agent, so the orchestrator pattern can be seen: one agent coordinates, and others do the work.
+
+Before you start: Nexus runs with `scripts/dev.sh`, the assistant is connected (see below), and your account has the [sample project](#see-it-with-sample-data).
+
+1. Open the project **Credit card default**: `http://localhost:5180/p/sample-credit-card-default`
+2. Open the chat with the floating symbol, and press **+** to start a new chat.
+3. Paste this question:
+
+   ```text
+   Review this project: which version is the best by KS, how was that version trained, and did any of its pipelines fail? Ask your three specialists.
+   ```
+
+| What you see | What it shows |
+|---|---|
+| "Reading your question" | The orchestrator decides which agents to ask |
+| "Asking 2 agents": **Models and evaluations** and **Pipelines and engine** | They work at the same time, because neither needs the other |
+| "Asking 1 agent": **Training runs** | It comes afterwards, because the orchestrator first had to learn which version is the best |
+| "Writing the answer", and then "Asked 3 agents" | The orchestrator joins what they found. It takes about 35 seconds |
+
+Press an agent, while it works or afterwards, to see what it was asked, what it did and what it answered. With the sample data, version 3 is the best, with a KS of 47.4% against 45.4% for version 2 on the same test records; it was trained with XGBoost on 12,000 customers; and "Branch applications daily" has a failed run, because 15.8% of its rows had no state and the limit is 5%.
+
+Then ask something simple, to show the difference: `How many versions does this model have?` No agent is called: the orchestrator reads it by itself in about 3 seconds.
+
+The AI decides each time whom to ask and how to say it, so the words, the seconds and sometimes the order change. "Ask your three specialists" makes it call all of them. Try it once before a presentation: the sample pipelines keep running every day, so the newest run can be another one.
 
 ### Connect it on your computer
 
@@ -293,7 +376,7 @@ It runs lint, formatting and tests for `kpi/`, `api/`, `blocks/` and `seed/`, th
 | `feature/ip70574/<name>` | New functionality |
 | `fix/ip70574/<name>` | Bug fixes |
 
-Work on a `feature/` or `fix/` branch, push it, and open a pull request into `develop`. A pull request can be merged only after its tests pass. `develop` is promoted to `main` the same way.
+For each change, make a new `feature/` or `fix/` branch from the latest `develop`, push it, and open a pull request into `develop`. The branch must contain the latest merge, and a pull request can be merged only after its tests pass. `develop` is promoted to `main` the same way.
 
 ## AWS
 
@@ -305,5 +388,6 @@ Nothing is deployed at the moment: the platform is being built locally first, so
 - Messages by mail or chat when a run fails; today the Pipelines screen says which ones need a person.
 - Deleting the files of old runs.
 - Connections to Hive and Databricks; today an evaluation reads an uploaded file.
-- Single sign-on; today accounts are a user and a password kept in the database.
+- Letting whoever receives a share change something; today they only look.
+- Single sign-on; today accounts are an email and a password kept in the database, and nobody can change a forgotten password.
 - The AWS deployment of this platform. The Terraform under `infra/terraform/envs` still describes the earlier proof of concept on Kubernetes, kept under the tag `michelangelo-poc`.

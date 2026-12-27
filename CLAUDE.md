@@ -4,6 +4,10 @@ The project instructions are shared with GitHub Copilot and live in one file, im
 
 @.github/copilot-instructions.md
 
+## When a commit is asked
+
+Follow the whole path in the Git section of the file above, never only a part: a new branch from the latest `aws/develop`, commit, push, pull request into `develop`, wait for the tests, merge.
+
 ## Keep the GitHub Copilot file up to date
 
 This project will be continued with GitHub Copilot, which reads `.github/copilot-instructions.md` at the start of every request and knows nothing about Claude's memory or earlier conversations.
