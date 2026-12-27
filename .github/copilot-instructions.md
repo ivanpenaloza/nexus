@@ -67,7 +67,7 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 | A pipeline block | `@block(...)` in `blocks/nexus_blocks/`, then use it in `templates.py` |
 | A chart in Compare | A component in `portal/src/compare/`, plus `chart-kinds.tsx`, `chart-pictures.tsx`, and `ComparisonChart` in `types.ts` and `schemas.py` |
 | A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py` |
-| A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
+| A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A new first word of what it says while it works, as "Reading", also goes in `portal/src/assistant/agents-in-words.ts`. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
 | A card in the chat | Its type in `portal/src/assistant/types.ts`, a component in `cards.tsx`, and `_in_words` in `memory.py` |
 | A screen | Its route in `portal/src/app.tsx`, its path in `api/nexus_api/assistant/screens.py`, and the questions the chat offers there, with `@on` in `ideas.py` |
 | Another pipeline engine | A class with the methods of `PipelineEngine`, chosen in `_connect`, that passes the contract tests |
@@ -82,7 +82,7 @@ orchestration/tests/run.sh                      # needs the image that dev.sh bu
 - The chat offers only questions that have an answer on the open screen: never a KPI that the project does not have. When something is not clear, the assistant asks back with buttons (`ask_person`), and it remembers the chat (`memory.py`).
 - The bars of the microphone move only when a person speaks, never with noise (`voice.ts`). It stops at once when the person types, and nothing heard later replaces what is written.
 - When a person asks for "all" of something, the assistant uses every one, and says what was left out and why. The evaluations of a year are the ones on records of that year, whenever the version was made (`tools/over_time.py`).
-- The diagram of the agents shows only the ones that were called.
+- The agents are lines, as in Claude Code, and never a diagram: "Asking Pipelines and engine", and pressing one opens what it was asked, did and answered (`agents.tsx`). "Asked 3 agents" shows all that were called, and only those. Everything there is written for the person, in their language.
 - What is printed (`portal/src/print/`) waits for every chart. Mark what makes no sense on paper with `data-no-print`, and a chart that draws later with `data-chart`. All rules for paper go in `print.css`.
 - Every new screen comes with sample content in `seed/`, so it is not empty after signing in.
 

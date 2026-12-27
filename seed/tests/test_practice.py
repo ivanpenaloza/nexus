@@ -115,6 +115,7 @@ def test_the_example_chat_has_a_real_ranking(nexus):
     assert best["value"] > second["value"] > 0.3
     assert card["records"]["records"] == practice.CUSTOMERS
     assert [step["agent"] for step in answer["steps"]] == ["orchestrator", "models"]
+    assert all(answer["steps"][1][part] for part in ("asked", "did", "answer"))
 
 
 def test_doing_it_again_changes_nothing_and_a_deleted_chat_stays_deleted(nexus):

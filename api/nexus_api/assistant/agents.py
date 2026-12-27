@@ -45,6 +45,7 @@ MOST_TURNS = 14  # times that one agent can use tools
 MOST_SECONDS = 300
 MOST_SPECIALISTS = 4
 MOST_OPTIONS = 5
+MOST_ANSWER = 400  # letters of a specialist's answer that the person sees
 Option = Annotated[str, Field(min_length=1, max_length=80)]
 
 SPECIALISTS = {
@@ -126,7 +127,9 @@ best_version; the person's rule decides. If they did not say by which KPI, now o
 and offer the main KPIs that those evaluations have.
 
 Answer simple questions yourself. Use ask_specialists only when a question has parts that can be \
-read at the same time, such as a review of a whole project; give each one all it needs to know.
+read at the same time, such as a review of a whole project; give each one all it needs to know. \
+A part that needs what another one finds goes afterwards: to say how the best version was \
+trained, first find which one it is, and then ask about that version by its number.
 
 You cannot change anything. The propose_ tools write a change down, and the person confirms it \
 with a button. Propose only what they asked for. Read the thing first, because what they do not \
@@ -145,12 +148,26 @@ models, say in a sentence what you can help with.
 
 """
 
+MARK = "@@"  # around the sentence for the person; a word would be translated
+
 SPECIALIST = """\
 You are the specialist in {title} of Nexus, the platform of a bank for its machine learning \
 models. Another agent gives you one task. Read what you need with your tools, using several at \
-once when you can, and give back the facts it asked for: names, keys, ids, numbers and dates, in a \
-few lines. Say what you could not find. You do not talk to the person. The context says who asks \
-and what they have on their screen; your task is what comes after it.
+once when you can. The context says who asks and what they have on their screen; your task is \
+what comes after it.
+
+Write only when you have finished reading, and always in this form:
+
+{mark} The result itself, in one or two short sentences that the person sees as your answer. {mark}
+
+For example: {mark} One pipeline failed: Daily scores, on 3 May, because 12% of its rows had no \
+state. {mark} Always write both marks, in any language. If you found many things, say the most \
+important one, and never announce what comes after, as in "Here is the summary". Use the \
+language of what_the_person_sees_you_were_asked and plain words, without keys, ids or names of \
+tools.
+
+Then an empty line, and the facts for the other agent: names, keys, ids, numbers and dates, in a \
+few lines. Say what you could not find.
 
 {rules}
 """
@@ -166,6 +183,13 @@ class TooSlow(Exception):
 
 class Task(Asked):
     specialist: Literal["models", "training", "pipelines"]
+    in_short: str = Field(
+        min_length=1,
+        max_length=200,
+        description="What you ask of it, in one plain sentence that the person reads, as in "
+        "'Find the best version by KS.' In the language of their last message, without names of "
+        "tools, keys or ids",
+    )
     task: str = Field(min_length=1, max_length=2000)
 
 
@@ -200,7 +224,8 @@ class Job:
     emit: Callable[[dict[str, Any]], None]
     stop: threading.Event = field(default_factory=threading.Event)
 
-    context: str = ""  # who asks, the day and what they have on their screen, for every agent
+    # Who asks, the day and what they have on their screen, for every agent.
+    about: dict[str, Any] = field(default_factory=dict)
     asking: str = ""  # what it needs to know from the person before it can go on
     text: str = ""
     cards: list[dict[str, Any]] = field(default_factory=list)
@@ -292,15 +317,14 @@ class Job:
 
     def _with_screen(self, db, caller: Account) -> str:
         zone = get_settings().timezone
-        about = {
+        self.about = {
             "person": caller.user_name,
             "today": f"{chats.today():%A %Y-%m-%d}",
             "time": f"{now().astimezone(ZoneInfo(zone)):%H:%M} in {zone}",
             "on_their_screen": screens.seen(db, caller, self.path, self.search),
         }
-        self.context = _context(about)
-        if earlier := self.memory.about():
-            about["earlier_in_this_chat"] = earlier
+        earlier = self.memory.about()
+        about = self.about | ({"earlier_in_this_chat": earlier} if earlier else {})
         return f"{_context(about)}\n\n{privacy.hide(self.question)}"
 
     def _ask_person(self, asked: Asking) -> str:
@@ -321,19 +345,20 @@ class Job:
     def _specialist(self, number: int, task: Task) -> str:
         title = SPECIALISTS[task.specialist]
         name = f"{task.specialist}-{len(self.steps)}-{number}"
+        context = _context(self.about | {"what_the_person_sees_you_were_asked": task.in_short})
         try:
             with new_session() as db:
                 work = Work(db, db.get(Account, self.account_id), self.chat_id, self._show)
                 said = self._agent(
                     name,
                     work,
-                    SPECIALIST.format(title=title, rules=RULES),
+                    SPECIALIST.format(title=title, rules=RULES, mark=MARK),
                     tools_of(task.specialist),
-                    f"{self.context}\n\n{task.task}",
+                    f"{context}\n\n{task.task}",
                     effort="low",
-                    task=task.task,
+                    asked=task.in_short,
                 )
-            return said or "It found nothing."
+            return said.replace(MARK, "").strip() or "It found nothing."
         except (Stopped, TooSlow, ModelRefused):
             raise
         except Exception as problem:  # noqa: BLE001 - the others can still answer their part
@@ -352,11 +377,11 @@ class Job:
         effort: Effort,
         before: list[Said] | None = None,
         hear: Callable[[str], None] | None = None,
-        task: str = "",
+        asked: str = "",
     ) -> str:
         """Asks the model, does what it asks for, and gives it the results until it has ended."""
         hear = hear or (lambda _: self._check())
-        self._step(name, state="working", doing="Thinking", task=task)
+        self._step(name, state="working", doing="Thinking", asked=asked)
         talk = self.model.talk(instructions, [t.spec for t in tools], before or [], effort)
         reply = self._count(talk.ask(text, hear))
         for turn in range(MOST_TURNS + 1):
@@ -379,7 +404,8 @@ class Job:
         said = _ending(reply)
         if said and name == "orchestrator":
             hear(said)
-        self._step(name, state="done", doing="")
+        answer = "" if name == "orchestrator" else _for_the_person(reply.text + said)
+        self._step(name, state="done", doing="", answer=answer)
         return reply.text + said
 
     def _use(self, name: str, work: Work, call: ToolCall, tools: list[Tool]) -> ToolResult:
@@ -423,17 +449,18 @@ class Job:
             self.cards.append(card)
         self.emit(event)
 
-    def _step(self, name: str, *, did: bool = False, task: str = "", **change: Any) -> None:
+    def _step(self, name: str, *, did: bool = False, asked: str = "", **change: Any) -> None:
         kind = name.partition("-")[0]
         with self.lock:
             fresh = {
                 "id": name,
                 "agent": kind,
                 "title": SPECIALISTS.get(kind, "Orchestrator"),
-                "task": task,
+                "asked": asked,  # what the orchestrator asked of it, in words for the person
                 "state": "working",
                 "doing": "",
                 "did": [],
+                "answer": "",
                 "seconds": 0.0,
                 "started": round(time.monotonic() - self.started, 1),
             }
@@ -458,6 +485,15 @@ class Job:
 def _context(about: dict[str, Any]) -> str:
     data = as_text(json.dumps(about, ensure_ascii=False, default=str))
     return f"<context>\n{data}\n</context>"
+
+
+def _for_the_person(text: str) -> str:
+    """The sentence that a specialist wrote for the person; nothing if it did not write one."""
+    _, marked, after = text.replace("**", "").partition(MARK)
+    if not marked:
+        return ""
+    line = " ".join(after.partition(MARK)[0].strip().partition("\n\n")[0].split())
+    return line if len(line) <= MOST_ANSWER else line[:MOST_ANSWER].rsplit(" ", 1)[0] + "…"
 
 
 def _ending(reply: Reply) -> str:

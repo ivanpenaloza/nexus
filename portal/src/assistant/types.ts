@@ -27,11 +27,13 @@ export type AgentStep = {
   id: string;
   agent: AgentKind;
   title: string;
-  /** What the orchestrator asked of it. */
-  task: string;
+  /** What the orchestrator asked of it, in plain words. Answers of before do not have it. */
+  asked?: string;
   state: 'working' | 'done' | 'failed';
   doing: string;
   did: string[];
+  /** What it found, in a sentence or two. Answers of before do not have it. */
+  answer?: string;
   seconds: number;
   /** Seconds after the question. */
   started: number;

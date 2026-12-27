@@ -113,7 +113,8 @@ def test_try_again_is_understood_after_a_failure(ada, model):
 
 def test_the_memory_is_only_for_the_orchestrator(ada, model, evaluated):
     chat = chat_of(ada)
-    ask_models = [("ask_specialists", {"tasks": [{"specialist": "models", "task": "Count them"}]})]
+    task = {"specialist": "models", "in_short": "Count them", "task": "Count them"}
+    ask_models = [("ask_specialists", {"tasks": [task]})]
     model.script = [[("best_version", RISK | {"kpi": "ks"})], "Version 3.", ask_models, "Three."]
     model.specialists = {"Count": ["Three."]}
     ask(ada, chat, "the best by KS?")
@@ -174,7 +175,7 @@ def test_a_question_that_is_not_right_can_be_written_again(ada, model):
 
 
 def test_a_specialist_cannot_ask_the_person(ada, model):
-    tasks = {"tasks": [{"specialist": "models", "task": "Look"}]}
+    tasks = {"tasks": [{"specialist": "models", "in_short": "Look", "task": "Look"}]}
     model.script = [[("ask_specialists", tasks)], "Done."]
     model.specialists = {"Look": [[("ask_person", WHICH)], "No."]}
     assert said(ask(ada, chat_of(ada), "hello")) == "Done."

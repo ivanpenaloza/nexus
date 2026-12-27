@@ -175,14 +175,18 @@ def _add_chat(db: Session, account: Account, project: Project) -> None:
     result = use(work, ToolCall("example", "best_version", rule), tools_of("models"))
     if result.is_error:
         raise RuntimeError(f"The example chat could not be made: {result.text}")
-    step = {"task": "", "state": "done", "doing": ""}
+    first, second = shown[0]["rows"]
+    ks = f"{first['value']:.1%} against {second['value']:.1%}"
+    step = {"asked": "", "answer": "", "state": "done", "doing": ""}
     steps = [
         step
         | {"id": "orchestrator", "agent": "orchestrator", "title": "Orchestrator"}
         | {"did": ["Giving work to the specialists"], "seconds": 6.4, "started": 0.0},
         step
         | {"id": "models-1-1", "agent": "models", "title": "Models and evaluations"}
-        | {"did": ["Ranking the versions of My practice project by ks"]}
+        | {"asked": "Find the better of the two versions by KS, on the same records."}
+        | {"did": ["Ranking the versions of My practice project by KS"]}
+        | {"answer": f"{first['version']} is ahead by KS: {ks}."}
         | {"seconds": 3.1, "started": 1.2},
     ]
     chat = Chat(account_id=account.id, title="Example: the best version")

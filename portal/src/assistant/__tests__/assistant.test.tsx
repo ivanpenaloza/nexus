@@ -29,10 +29,11 @@ const stepOf = (agent: AgentStep['agent'], state: AgentStep['state'], more = {})
   id: agent,
   agent,
   title: agent === 'orchestrator' ? 'Orchestrator' : 'Models and evaluations',
-  task: '',
+  asked: '',
   state,
   doing: '',
   did: [],
+  answer: '',
   seconds: 1.2,
   started: 0,
   ...more,
@@ -254,41 +255,57 @@ describe('the symbol', () => {
   });
 });
 
+/** Opens the assistant, and in it the first chat of the list. */
+async function openChat() {
+  const chat = await open();
+  await userEvent.click(within(chat).getByRole('button', { name: 'New chat', expanded: false }));
+  await userEvent.click(within(chat).getByRole('button', { name: /^Chat 1/ }));
+  return chat;
+}
+
 describe('a question', () => {
-  it('shows the agents at work and the words as they arrive, and keeps the answer', async () => {
+  it('says which agent it is asking and the words as they arrive, and keeps the answer', async () => {
     const nexus = startNexus();
     const chat = await open();
     window.history.replaceState({}, '', '/');
     const sent = await ask(nexus, 'Which version is best?');
     expect(sent.body).toEqual({ text: 'Which version is best?', path: '/', search: '' });
     expect(box().value).toBe('');
+    expect(await within(chat).findByText('Reading your question')).toBeDefined();
 
     nexus.say({ type: 'agent', agent: stepOf('orchestrator', 'working', { doing: 'Thinking' }) });
     nexus.say({
       type: 'agent',
       agent: stepOf('models', 'working', { doing: 'Reading the project risk' }),
     });
-    expect(await within(chat).findByText(/Reading the project risk/)).toBeDefined();
-    const boxes = () => [...chat.querySelectorAll('g[data-state] text')].map((b) => b.textContent);
-    expect(boxes()).toEqual(['Orchestrator', 'Models', 'Answer']); // nobody who was not asked
+    expect(await within(chat).findByRole('button', { name: /^Asking 1 agent/ })).toBeDefined();
     expect(
-      within(chat).getByRole('img', {
-        name: /Orchestrator working, Models working, Answer waiting/,
-      })
+      within(chat).getByRole('button', { name: /^Asking Models and evaluations/ })
     ).toBeDefined();
+    const doing = () =>
+      within(chat)
+        .getAllByText('Reading the project risk')
+        .filter((one) => !one.closest('[hidden]'));
+    expect(doing()).toHaveLength(1);
+    await userEvent.click(within(chat).getByRole('button', { name: /^Asking Models/ }));
+    expect(doing()).toHaveLength(1); // in its details now, and not twice
+    nexus.say({ type: 'agent', agent: stepOf('models', 'done') });
+    expect(await within(chat).findByText('Reading what they answered')).toBeDefined();
     nexus.say({ type: 'said', text: 'Version **3** is' });
     expect(await within(chat).findByText(/is$/)).toBeDefined();
+    expect(within(chat).getByText('Writing the answer')).toBeDefined();
     expect(within(chat).queryByRole('button', { name: 'Send' })).toBeNull();
 
     const steps = [
-      stepOf('orchestrator', 'done', { seconds: 4.2 }),
+      stepOf('orchestrator', 'done', { seconds: 34.2 }),
       stepOf('models', 'done', { did: ['Reading the project risk'] }),
     ];
     nexus.say({
       type: 'done',
       kept: said(101, 'assistant', 'Version **3** is first.\n\n- KS 47.4%\n- AUC 80.8%', { steps }),
     });
-    const line = await within(chat).findByRole('button', { name: '2 agents worked for 4.2 s' });
+    const line = await within(chat).findByRole('button', { name: /^Asked 1 agent\s*34 s$/ });
+    expect(line.getAttribute('aria-expanded')).toBe('false');
     expect(within(chat).getByText('3', { selector: 'strong' })).toBeDefined();
     expect(
       within(chat)
@@ -298,22 +315,75 @@ describe('a question', () => {
     expect(within(chat).getAllByText('Which version is best?', { selector: 'div' })).toHaveLength(
       1
     );
-    await userEvent.click(line);
-    expect(within(chat).getByRole('img', { name: /Models done, Answer done/ })).toBeDefined();
   });
 
-  it('draws only the agents that were called', async () => {
+  it('opens every agent that was asked, and what each one was asked, did and answered', async () => {
+    const steps = [
+      stepOf('orchestrator', 'done', { did: ['Giving work to the specialists'], seconds: 12 }),
+      stepOf('models', 'done', {
+        asked: 'Find the best version by KS.',
+        did: ['Reading the project risk', 'Ranking the versions of risk by KS'],
+        answer: 'Version 3 is the best.',
+      }),
+      stepOf('pipelines', 'failed', { title: 'Pipelines and engine', asked: 'Did any run fail?' }),
+    ];
+    startNexus({ chats: [chatOf(1)], messages: [said(1, 'assistant', 'Version 3.', { steps })] });
+    const chat = await openChat();
+    const agent = (name: RegExp) => within(chat).queryByRole('button', { name });
+    expect(agent(/^Asked Models and evaluations/)).toBeNull();
+    await userEvent.click(await within(chat).findByRole('button', { name: /^Asked 2 agents/ }));
+    expect(agent(/^Asked Pipelines and engine/)).not.toBeNull();
+    expect(within(chat).getByText('It could not finish')).toBeDefined();
+    expect(within(chat).queryByText(/Training|Orchestrator/)).toBeNull(); // nobody else was asked
+
+    const models = agent(/^Asked Models and evaluations/)!;
+    await userEvent.click(models);
+    const details = document.getElementById(models.getAttribute('aria-controls')!)!;
+    expect(details.hidden).toBe(false);
+    expect([...details.querySelectorAll('dt')].map((one) => one.textContent)).toEqual([
+      'Asked',
+      'It did',
+      'Answered',
+    ]);
+    expect([...details.querySelectorAll('li')].map((one) => one.textContent)).toEqual([
+      'Read the project risk',
+      'Ranked the versions of risk by KS',
+    ]);
+    expect(within(details).getByText('Find the best version by KS.')).toBeDefined();
+    expect(within(details).getByText('Version 3 is the best.')).toBeDefined();
+    await userEvent.click(models);
+    expect(details.hidden).toBe(true);
+  });
+
+  it('shows what the orchestrator did by itself in a simple question', async () => {
     const nexus = startNexus();
     const chat = await open();
-    await ask(nexus, 'Compare them');
-    const boxes = () => [...chat.querySelectorAll('g[data-state] text')].map((b) => b.textContent);
-    nexus.say({ type: 'agent', agent: stepOf('orchestrator', 'working', { doing: 'Thinking' }) });
-    await waitFor(() => expect(boxes()).toEqual(['Orchestrator', 'Answer']));
-    nexus.say({ type: 'agent', agent: stepOf('pipelines', 'working', { title: 'Pipelines' }) });
-    await waitFor(() => expect(boxes()).toEqual(['Orchestrator', 'Pipelines', 'Answer']));
-    nexus.say({ type: 'agent', agent: stepOf('models', 'working') });
-    nexus.say({ type: 'agent', agent: { ...stepOf('models', 'working'), id: 'models-2' } });
-    await waitFor(() => expect(boxes()).toEqual(['Orchestrator', 'Models', 'Pipelines', 'Answer']));
+    await ask(nexus, 'What is in risk?');
+    const own = (more: Partial<AgentStep>) =>
+      nexus.say({ type: 'agent', agent: stepOf('orchestrator', 'working', more) });
+    own({ doing: 'Reading your projects', did: ['Reading your projects'] });
+    expect(await within(chat).findByText('Reading your projects')).toBeDefined();
+    const did = ['Reading your projects', 'Reading the project risk'];
+    own({ doing: 'Reading the project risk', did });
+    expect(await within(chat).findByText('Read your projects')).toBeDefined();
+    const steps = [stepOf('orchestrator', 'done', { did, seconds: 8.2 })];
+    nexus.say({ type: 'done', kept: said(101, 'assistant', 'One model.', { steps }) });
+    const line = await within(chat).findByRole('button', { name: /^Answered\s*8.2 s$/ });
+    expect(within(chat).queryByText('Read the project risk', { ignore: '[hidden] *' })).toBeNull();
+    await userEvent.click(line);
+    expect(
+      within(chat)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent)
+    ).toEqual(['Read your projects', 'Read the project risk']);
+  });
+
+  it('has nothing to open when no agent and no tool was needed', async () => {
+    const steps = [stepOf('orchestrator', 'done', { seconds: 2 })];
+    startNexus({ chats: [chatOf(1)], messages: [said(1, 'assistant', 'Hello.', { steps })] });
+    const chat = await openChat();
+    expect(await within(chat).findByText('Answered')).toBeDefined();
+    expect(within(chat).queryByRole('button', { name: /^Answered/ })).toBeNull();
   });
 
   it('is stopped by the person, who keeps what was said', async () => {

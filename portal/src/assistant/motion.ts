@@ -18,12 +18,12 @@ export const RISES = {
   ...STILL,
 };
 
-/** Work going from one agent to the next. */
-export const FLOWS = {
-  strokeDasharray: '5 7',
-  animationName: { to: { strokeDashoffset: '-24px' } },
+/** The dot of an agent that is working. */
+export const BEATS = {
+  animationName: { from: { transform: 'scale(.6)' } },
   animationDuration: '.7s',
-  animationTimingFunction: 'linear',
+  animationTimingFunction: 'ease-in-out',
   animationIterationCount: 'infinite',
+  animationDirection: 'alternate',
   ...STILL,
 };

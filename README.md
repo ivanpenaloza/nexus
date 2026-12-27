@@ -169,7 +169,7 @@ Without `NEXUS_MLFLOW_URL` these charts say that there is no connection, and the
 
 A chat that answers questions about what is in Nexus, opens screens, compares versions, finds the best one under a rule, prints reports and prepares changes. Press the Nexus symbol that floats on every screen to open it. Drag the symbol, or move it with the arrow keys: it stays where you left it, also after logging out and on another computer.
 
-Ask by writing or with the microphone, which writes what you say in the box so you can correct it. While it answers, a diagram shows which agents are working and what each one reads. The chat stays open while it opens screens, and gives you a way back.
+Ask by writing or with the microphone, which writes what you say in the box so you can correct it. While it answers, a line says which agent it is asking and what that agent is doing. Press an agent to see what it was asked, what it did and what it answered; when the answer is ready, press "Asked 3 agents" to see all of them. The chat stays open while it opens screens, and gives you a way back.
 
 - **It reads Nexus live, as the person who asks.** Nothing is copied to another database. Chats are in Postgres, up to 10 for each person, and only their owner can read them.
 - **It changes nothing by itself.** The AI can only write a proposal. Nexus does it when the person confirms it, once, within 10 minutes, and the Activity tab says that it was through the assistant.
@@ -188,7 +188,7 @@ Ask by writing or with the microphone, which writes what you say in the box so y
 | The screens it can open | `screens.py` |
 | What it knows about using Nexus | `guide.md` |
 
-Its screens are in `portal/src/assistant/`: `symbol.tsx`, `chat-window.tsx`, `agents-graph.tsx`, `cards.tsx` (rankings, comparisons, changes to confirm), `over-time.tsx` (every evaluation of a period) and `use-microphone.ts`. `place.ts` keeps the symbol away from the edges and the scroll bar, with a margin that depends on the screen: 16 pixels on a phone, up to 36 on a large one. `voice.ts` tells a voice from noise, so the bars of the microphone move only when someone speaks: not with keys, a hum or music, and if no word is understood in 2 seconds they stop. `use-conversation.ts` holds the answer that is being written.
+Its screens are in `portal/src/assistant/`: `symbol.tsx`, `chat-window.tsx`, `agents.tsx` (a line for each agent, with its words in `agents-in-words.ts`), `cards.tsx` (rankings, comparisons, changes to confirm), `over-time.tsx` (every evaluation of a period) and `use-microphone.ts`. `place.ts` keeps the symbol away from the edges and the scroll bar, with a margin that depends on the screen: 16 pixels on a phone, up to 36 on a large one. `voice.ts` tells a voice from noise, so the bars of the microphone move only when someone speaks: not with keys, a hum or music, and if no word is understood in 2 seconds they stop. `use-conversation.ts` holds the answer that is being written.
 
 ### Connect it on your computer
 
@@ -240,7 +240,7 @@ Without `NEXUS_ASSISTANT_PARAMETERS`, or before the first answer of AWS, Nexus u
 - **It remembers the chat**: the last `remembered-messages`, the rankings and screens it showed, and whether a change was confirmed. A line in the chat shows from where it remembers. Each chat has its own memory.
 - **"All" means all.** For the evaluations of a year or of some months, `compare_over_time` takes every one of them, also of versions made before, and draws a line for each version. Two versions are compared only in the months that both were measured on the same records. What is left out is named, with the reason. Compare still holds 8, so with more the chart stays in the chat.
 - **Typing stops the microphone** at once. What was heard stays in the box, and nothing heard later replaces it.
-- **The diagram shows only the agents that were called.** A simple question has just the orchestrator and the answer.
+- **The chat shows only the agents that were called**, each with a sentence for the person: what it was asked (`in_short` of `Task`) and what it found, which the specialist writes between two marks (`MARK` in `agents.py`). The names that only the tools use stay between the agents. A simple question has no agents, so its line opens what the orchestrator read.
 
 ### To extend it
 

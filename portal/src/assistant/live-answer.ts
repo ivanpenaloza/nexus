@@ -10,10 +10,12 @@ export type LiveAnswer = {
   text: string;
   cards: Card[];
   steps: AgentStep[];
+  /** When it was asked, in milliseconds, to count the seconds that it takes. */
+  since: number;
 };
 
 export function startAnswer(asked: string, chat: Chat | undefined): LiveAnswer {
-  return { chat, question: undefined, asked, text: '', cards: [], steps: [] };
+  return { chat, question: undefined, asked, text: '', cards: [], steps: [], since: Date.now() };
 }
 
 /** The answer after one more event. */

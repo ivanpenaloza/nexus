@@ -1,8 +1,10 @@
 """Chats and questions, with a scripted model instead of a real one."""
 
 import json
+import re
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +13,7 @@ from nexus_api.assistant import agents, chats
 from nexus_api.assistant import speech as speech_port
 from nexus_api.assistant.memory import Memory
 from nexus_api.assistant.model import ModelDown, ModelRefused, Reply
+from nexus_api.assistant.tools import tools_of
 from nexus_api.models import Account, AssistantDay
 from nexus_api.routers import assistant as routes
 
@@ -326,8 +329,8 @@ def test_specialists_work_at_the_same_time(ada, model, evaluated):
 
     model.specialists = {"modelos": [together, "Hay uno."], "pipelines": [also, "Ninguno."]}
     tasks = [
-        {"specialist": "models", "task": "lee los modelos"},
-        {"specialist": "pipelines", "task": "lee los pipelines"},
+        {"specialist": "models", "in_short": "Leer los modelos", "task": "lee los modelos"},
+        {"specialist": "pipelines", "in_short": "Leer lo demás", "task": "lee los pipelines"},
     ]
     model.script = [[("ask_specialists", {"tasks": tasks})], "Resumen."]
     events = ask(ada, chat_of(ada), "revisa todo")
@@ -345,7 +348,7 @@ def test_specialists_work_at_the_same_time(ada, model, evaluated):
 def test_a_specialist_knows_what_is_on_the_screen(ada, model, evaluated):
     """Without it, the real model looked for names that do not exist."""
     model.specialists = {"mira": ["Listo."]}
-    tasks = [{"specialist": "training", "task": "mira"}]
+    tasks = [{"specialist": "training", "in_short": "Mirar", "task": "mira"}]
     model.script = [[("ask_specialists", {"tasks": tasks})], "ok"]
     ask(ada, chat_of(ada), "revisa", path="/p/retail-risk/models/card-default")
     told = model.talks[1].heard[-1]
@@ -355,7 +358,7 @@ def test_a_specialist_knows_what_is_on_the_screen(ada, model, evaluated):
 
 def test_a_specialist_only_has_its_own_tools(ada, model):
     model.specialists = {"mira": [[("propose_pause_pipeline", {}), ("projects", {})], "no"]}
-    tasks = [{"specialist": "pipelines", "task": "mira"}]
+    tasks = [{"specialist": "pipelines", "in_short": "Mirar", "task": "mira"}]
     model.script = [[("ask_specialists", {"tasks": tasks})], "ok"]
     ask(ada, chat_of(ada), "hola")
     assert [r.is_error for r in model.talks[1].heard if hasattr(r, "is_error")] == [True, True]
@@ -363,11 +366,69 @@ def test_a_specialist_only_has_its_own_tools(ada, model):
 
 def test_when_one_specialist_fails_the_others_still_help(ada, model):
     model.specialists = {"uno": [ModelDown("busy")], "dos": ["Bien."]}
-    tasks = [{"specialist": "models", "task": "uno"}, {"specialist": "training", "task": "dos"}]
+    tasks = [
+        {"specialist": "models", "in_short": "Lo primero", "task": "uno"},
+        {"specialist": "training", "in_short": "Lo segundo", "task": "dos"},
+    ]
     model.script = [[("ask_specialists", {"tasks": tasks})], "Falta una parte."]
     events = ask(ada, chat_of(ada), "revisa")
     assert events[-1]["type"] == "done"
     assert sorted(s["state"] for s in events[-1]["kept"]["steps"]) == ["done", "done", "failed"]
+
+
+def test_the_person_sees_what_was_asked_and_answered(ada, model, evaluated):
+    facts = (
+        "Listo.\n\n@@ La **versión 3** es la mejor. @@\n\nretail-risk, card-default, evaluation 7"
+    )
+    model.specialists = {"best_version": [[("read_project", {"project": "retail-risk"})], facts]}
+    task = "Use best_version on retail-risk by ks"
+    tasks = [{"specialist": "models", "in_short": "Buscar la mejor versión", "task": task}]
+    model.script = [[("ask_specialists", {"tasks": tasks})], "La 3."]
+    events = ask(ada, chat_of(ada), "¿cuál es la mejor?")
+    own, step = events[-1]["kept"]["steps"]
+    assert step["asked"] == "Buscar la mejor versión"
+    assert step["answer"] == "La versión 3 es la mejor."
+    assert step["did"] == ["Reading the project retail-risk"]
+    assert (own["asked"], own["answer"]) == ("", "")
+    assert "best_version" not in json.dumps([e for e in events if e["type"] == "agent"])
+    # The orchestrator still gets everything, and the specialist knows in which language to write.
+    assert json.loads(model.talks[0].heard[-2].text)[0]["found"] == facts.replace("@@", "")
+    assert "Buscar la mejor versión" in "".join(map(str, model.talks[1].heard))
+
+
+def test_a_task_without_words_for_the_person_is_written_again(ada, model):
+    tasks = [{"specialist": "models", "task": "uno"}]
+    model.script = [[("ask_specialists", {"tasks": tasks})], "ok"]
+    ask(ada, chat_of(ada), "revisa")
+    assert model.results[0].is_error
+    assert "in_short" in model.results[0].text
+
+
+def test_what_a_specialist_answers_is_short_for_the_person():
+    assert agents._for_the_person("Hm.\n@@ One.\nTwo. @@ Three.") == "One. Two."
+    assert agents._for_the_person("@@\n\nOne.\n\nTwo.") == "One."  # it forgot the second mark
+    long = agents._for_the_person("@@ " + "word " * 200)
+    assert len(long) <= agents.MOST_ANSWER + 1
+    assert long.endswith("word…")
+
+
+def test_an_introduction_is_never_shown_as_the_answer():
+    """The real model wrote one instead of what it had found."""
+    assert (
+        agents._for_the_person("Here is a clear summary of the 4 pipelines.\n\nOne failed.") == ""
+    )
+    assert agents._for_the_person("") == ""
+
+
+def test_the_chat_can_say_what_every_tool_did():
+    """While it works it says "Reading…", and then "Read…": the portal has both words."""
+    portal = Path(__file__).parents[2] / "portal/src/assistant/agents-in-words.ts"
+    if not portal.exists():
+        pytest.skip("the portal is not here")
+    words = re.findall(r"(\w+ing): '", portal.read_text(encoding="utf-8"))
+    tools = tools_of("orchestrator", *agents.SPECIALISTS)
+    said = {re.match(r"\w+", t.doing)[0] for t in tools} | {"Giving", "Asking"}
+    assert said <= set(words)
 
 
 # Speech ----------------------------------------------------------------

@@ -20,6 +20,7 @@ from typing import Any, get_type_hints
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
+from nexus_kpi import registry
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -78,7 +79,7 @@ class Tool:
     name: str
     about: str
     who: str  # the specialist that has it, or "orchestrator"
-    doing: str  # what the diagram says while it works, with the fields that were asked for
+    doing: str  # what the chat says while it works, with the fields that were asked for
     asked: type[BaseModel]
     run: Callable[[Work, Any], Any]
 
@@ -88,10 +89,16 @@ class Tool:
 
     def says(self, given: Any) -> str:
         known = {k: v for k, v in given.items() if v is not None} if isinstance(given, dict) else {}
+        if "kpi" in known:
+            known["kpi"] = _labels().get(str(known["kpi"]), known["kpi"])  # ks is shown as KS
         try:
             return self.doing.format(**known)
         except (KeyError, IndexError, ValueError):
             return self.doing.partition(" {")[0]
+
+
+def _labels() -> dict[str, str]:
+    return {k["name"]: k["label"] for kind in registry.catalog() for k in kind["kpis"]}
 
 
 TOOLS: dict[str, Tool] = {}
