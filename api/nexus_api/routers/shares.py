@@ -4,7 +4,7 @@ import logging
 import secrets
 
 from fastapi import APIRouter, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from nexus_api import audit, emails, sharing
@@ -74,8 +74,12 @@ def _find(db, project: Project, number: int) -> Share:
     """A share to change. Two changes at the same moment wait for each other."""
     share = db.get(Share, number, with_for_update=True) if sharing.is_an_id(number) else None
     if share is None or share.project_id != project.id or not sharing.thing_of(db, share):
-        raise fail(404, "not-found", "This is no longer shared.")
+        raise _not_shared()
     return share
+
+
+def _not_shared():
+    return fail(404, "not-found", "This is no longer shared.")
 
 
 def _wanted(db, project: Project, body: ShareIn) -> dict:
@@ -174,7 +178,9 @@ def _confirm_email(db, caller: Account, written: str) -> str:
 
 
 def _let_in(db, caller: Account, project: Project, share: Share, email: str, mailer) -> None:
-    """Put a person on the list and tell them by mail, once."""
+    """Put a person on the list and tell them by mail, once.
+
+    Nothing waits while the message is sent, so meanwhile another owner can stop sharing."""
     person = db.get(SharePerson, (share.id, email))
     if person is None:
         if len(share.people) >= MOST_PEOPLE:
@@ -187,12 +193,14 @@ def _let_in(db, caller: Account, project: Project, share: Share, email: str, mai
     if person.sent_at is None and mailer and not emails.is_sample(email):
         try:
             mailer.send(_letter(db, share, caller, email))
-            person.sent_at = now()
+            this_one = (SharePerson.share_id == share.id, SharePerson.email == email)
+            db.execute(update(SharePerson).where(*this_one).values(sent_at=now()))
             db.commit()
         except MailProblem as no:
             # They can open it all the same, and the screen says that no message was sent.
             logger.warning("a share was not told by mail: %s", type(no).__name__)
-    db.refresh(share)
+    if db.get(Share, share.id, populate_existing=True) is None:
+        raise _not_shared()
 
 
 @router.patch("/{number}", response_model=ShareOut)
@@ -254,9 +262,11 @@ def remove_person(number: int, email: str, project: Owned, db: Db, caller: Calle
         raise fail(404, "not-found", "It is not shared with that person.")
     db.delete(person)
     _record(db, caller, project, share, "share.person-removed", email=person.email)
+    db.flush()
+    db.refresh(share)  # before the commit: after it, another owner can stop sharing
+    out = _out(db, share)
     db.commit()
-    db.refresh(share)
-    return _out(db, share)
+    return out
 
 
 @router.delete("/{number}", status_code=status.HTTP_204_NO_CONTENT)

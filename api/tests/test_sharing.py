@@ -617,3 +617,25 @@ def test_a_share_has_a_limit_of_people(bank):
         db.add_all(SharePerson(email=f"p{n}@x.com", **same) for n in range(50))
         db.commit()
     assert add(bank, shared, "marta@bank.com").status_code == 409
+
+
+@pytest.mark.parametrize("gone", ["share", "person"])
+def test_sharing_that_stops_while_the_message_is_sent_does_not_fail(bank, mail, gone):
+    """Two owners at the same moment: one adds a person and the other takes it back."""
+    shared = bank.post(S, json={"kind": "evaluation"} | THINGS["evaluation"]).json()
+    path = f"{S}/{shared['number']}"
+    send, codes = mail.send, []
+
+    def and_meanwhile(letter):
+        send(letter)
+        taken = path if gone == "share" else f"{path}/people/eva@bank.com"
+        codes.append(bank.delete(taken).status_code)
+
+    mail.send = and_meanwhile
+    added = add(bank, shared, "eva@bank.com")
+    assert len(mail.sent) == 1
+    if gone == "share":
+        assert (codes, added.status_code) == ([204], 404)
+        assert added.json()["detail"]["error"] == "not-found"
+    else:
+        assert (codes, added.status_code, added.json()["people"]) == ([200], 200, [])
