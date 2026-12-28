@@ -12,13 +12,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
-from nexus_api import clock, db, storage, tracker
+from nexus_api import clock, config, db, storage, tracker
 from nexus_api.models import (
     BlockRun,
     Evaluation,
     Model,
     Pipeline,
     PipelineRun,
+    PipelineVersion,
 )
 from nexus_api.pipelines import actions, calendar, publish, sync
 from tests.conftest import TODAY, scored_csv, turn
@@ -673,3 +674,16 @@ def test_a_pipeline_without_its_model_file_is_not_published(daily, ada, project)
     assert "no model file" in answer.json()["detail"]["message"]
     assert len(ada.get("/pipelines").json()["pipelines"]) == 1
     assert publish.PAST == "-past"
+
+
+def test_long_work_is_let_finish_where_the_installation_says_so(ada, daily, monkeypatch):
+    def limits():
+        config.get_settings.cache_clear()
+        with db.new_session() as session:
+            plan = publish.plan_of(session.scalar(select(PipelineVersion)))
+        return plan.max_hours, {block.timeout_minutes for block in plan.blocks}
+
+    assert limits() == (6, {30})
+    monkeypatch.setenv("NEXUS_LONGEST_WORK_HOURS", "168")
+    assert limits() == (168, {168 * 60})
+    config.get_settings.cache_clear()

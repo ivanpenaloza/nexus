@@ -1,4 +1,5 @@
 // The UML diagrams, the data and the way to the North Star. "new" means that it does not exist today.
+import { dollars } from './costs.mjs'
 import { sequence } from './render.mjs'
 
 const N = 'new'
@@ -12,13 +13,13 @@ function components() {
     ['RunSource', 'MlflowRuns', 'MLflow', 'models'], ['ChatModel', 'BedrockModel', 'Amazon Bedrock', 'assistant'],
     ['SpeechToText', 'Transcribe', 'Amazon Transcribe', 'assistant'], ['ChoiceSource', 'ParameterStore', 'Parameter Store', 'assistant'],
     ['Mailer', 'SesMailer', 'Amazon SES', 'access'], ['CodeHost', 'CodeCommit, folder', 'AWS CodeCommit', 'code', N],
-    ['Editors', 'OneEditor', 'VS Code, later k3s', 'code'],
+    ['Editors', 'OneEditor', 'VS Code, later EKS', 'code'],
     ['JobRunner', 'FolderJobs', 'Runner, later k3s', 'blocks'], ['Environments', 'Image builder', 'Amazon ECR', 'blocks', N],
     ['Files, in lake.py', 'S3, local folder', 'Amazon S3', 'blocks', N]]
   const y = (i) => 86 + i * 78 + (i > 8 ? 56 : 0)
   const nodes = [
     comp('portal', 30, 86, 180, 74, 'Portal', 'React'), comp('shared', 30, 200, 180, 74, 'Shared pages', 'only read'),
-    comp('ext', 30, 314, 180, 84, 'Nexus extension', 'inside VS Code'), comp('sql', 30, 610, 180, 74, 'PostgreSQL', 'three databases'),
+    comp('ext', 30, 314, 180, 84, 'Nexus extension', 'in VS Code, later also in the one of each computer'), comp('sql', 30, 610, 180, 74, 'PostgreSQL', 'three databases'),
     comp('kpi', 30, 850, 180, 84, 'KPI engine', 'one file for each KPI'),
     { id: 'rest', k: 'port', x: 262, y: 229, w: 16, h: 16, t: 'REST' },
     comp('pipelines', 350, y(0) - 6, 230, 66, 'Pipelines', ''), comp('models', 350, y(1) + 4, 230, 124, 'Models, evaluations, comparisons, maps', ''),
@@ -41,32 +42,32 @@ function components() {
 
 const services = (x, y0, list) => list.map(([id, icon, t, h = 62], i) => cube(id, x, y0 + i * 88, 214, h, 'AWS service', t, { icon }))
 
-function deployDemo() {
-  const groups = [cube('pc', 26, 90, 220, 252, 'device', 'Computer of a person'), cube('cf', 306, 90, 200, 142, 'AWS service', 'CloudFront', { icon: 'cloudfront' }), cube('web', 306, 330, 200, 142, 'AWS service', 'S3: portal', { icon: 's3' }),
-    cube('ec2', 570, 90, 470, 640, 'device', 'EC2 r6a.large, 2 processors, 16 GB', { icon: 'ec2' }),
-    cube('compose', 590, 162, 200, 470, 'execution environment', 'Docker Compose', { inner: 1 }), cube('k3s', 816, 162, 200, 470, 'execution environment', 'k3s', { inner: 1 }),
-    ...services(1096, 90, [['s3', 's3', 'S3: 4 buckets'], ['bed', 'bedrock', 'Bedrock'], ['tra', 'transcribe', 'Transcribe'], ['ssm', 'ssm', 'Parameter Store'], ['ses', 'ses', 'SES'], ['cc', 'codecommit', 'CodeCommit'], ['ecr', 'ecr', 'ECR']])]
-  const nodes = [art('browser', 42, 144, 188, 66, 'Browser', 'opens the portal'), art('vsc', 42, 238, 188, 84, 'VS Code', 'with the Nexus extension', N),
-    art('fn', 322, 148, 168, 66, 'Filter', 'only our addresses', N), art('files', 322, 388, 168, 66, 'Screens', 'plain files'),
-    art('api', 606, 216, 168, 62, 'nexus-api', 'port 8000'), art('air', 606, 294, 168, 94, 'nexus-airflow', 'three containers: api, scheduler, reader'), art('mlf', 606, 404, 168, 62, 'nexus-mlflow', 'port 5000'), art('pg', 606, 482, 168, 78, 'postgres:16', 'three databases, port 5432'),
-    art('hub', 832, 216, 168, 62, 'JupyterHub', 'starts the editors', N), art('ed', 832, 294, 168, 94, 'Editor, 0 to 3', 'code-server, up to 2 GB each', N), art('job', 832, 404, 168, 156, 'Check or training, 0 to 1', '2.5 GB, 1 processor, no network, no passwords', N),
-    { id: 'n1', k: 'label', x: 592, y: 660, w: 430, h: 40, t: 'Disks (EBS): 70 GB for the system, the database and the files of the editors. No door is open to the internet.', size: 13 }]
-  return { id: '08-deployment-demonstration', title: 'Deployment of the demonstration', notation: 'UML deployment diagram with AWS icons',
-    claim: 'Everything of ours runs on one server. If it fails, everything stops, so only invented data goes there.', w: 1330, h: 756, groups, nodes,
-    edges: [{ a: 'pc', b: 'cf', d: 'rl', fo: -55, to: 0, t: 'HTTPS' }, { a: 'cf', b: 'web', d: 'bt' }, { a: 'cf', b: 'ec2', d: 'rl', to: 161 - 410, t: 'private' },
-      ...['s3', 'bed', 'tra', 'ssm', 'ses', 'cc', 'ecr'].map((b, i) => ({ a: 'ec2', b, d: 'rl', fo: 121 + i * 88 - 410 })) ] }
+function deployServer() {
+  const groups = [cube('pc', 26, 90, 220, 142, 'device', 'Computer of a person'), cube('cf', 306, 90, 200, 142, 'AWS service', 'CloudFront', { icon: 'cloudfront' }), cube('web', 306, 330, 200, 142, 'AWS service', 'S3: portal', { icon: 's3' }),
+    cube('ec2', 570, 90, 470, 510, 'device', 'EC2 r6a.large, 2 processors, 16 GB', { icon: 'ec2' }),
+    cube('compose', 590, 162, 200, 414, 'execution environment', 'Docker Compose', { inner: 1 }), cube('linux', 816, 162, 200, 414, 'execution environment', 'Amazon Linux', { inner: 1 }),
+    cube('rds', 570, 650, 470, 74, 'AWS service', 'RDS: PostgreSQL 16, three databases', { icon: 'rds' }),
+    ...services(1096, 90, [['bed', 'bedrock', 'Bedrock'], ['tra', 'transcribe', 'Transcribe'], ['ssm', 'ssm', 'Parameter Store'], ['ses', 'ses', 'SES'], ['ecr', 'ecr', 'ECR'], ['ev', 'eventbridge', 'EventBridge']])]
+  const nodes = [art('browser', 42, 144, 188, 66, 'Browser', 'opens the portal'),
+    art('fn', 322, 148, 168, 66, 'Filter', 'only our addresses'), art('files', 322, 388, 168, 66, 'Screens', 'plain files'),
+    art('api', 606, 216, 168, 62, 'nexus-api', 'port 80'), art('air', 606, 294, 168, 94, 'nexus-airflow', 'three containers: api, scheduler, reader'), art('mlf', 606, 404, 168, 62, 'nexus-mlflow', 'port 5000'), art('run', 606, 482, 168, 78, 'nexus-runner', '4 GB, no network, no passwords'),
+    art('on', 832, 216, 168, 78, 'nexus.service', 'starts the containers', undefined, 'service'), art('sleep', 832, 310, 168, 110, 'nexus-sleep', 'turns off after 18:00, only when nothing is running', undefined, 'timer'), art('disk', 832, 436, 168, 124, 'Data disk, 20 GB', 'bronze, silver, gold and ml. Copied each day', undefined, 'volume')]
+  return { id: '08-deployment-server', title: 'Deployment of the first server', notation: 'UML deployment diagram with AWS icons',
+    claim: 'Its code is in infra/terraform/stacks/server and deploy/server. If the machine fails, Nexus stops until another one starts, so only invented data goes there.', w: 1330, h: 750, groups, nodes,
+    edges: [{ a: 'pc', b: 'cf', d: 'rl', t: 'HTTPS' }, { a: 'cf', b: 'web', d: 'bt' }, { a: 'cf', b: 'ec2', d: 'rl', to: 161 - 345, t: 'private' }, { a: 'ec2', b: 'rds', d: 'bt', t: 'TLS' },
+      ...['bed', 'tra', 'ssm', 'ses', 'ecr'].map((b, i) => ({ a: 'ec2', b, d: 'rl', fo: 121 + i * 88 - 345 })), { a: 'ev', b: 'ec2', d: 'lr', to: 121 + 5 * 88 - 345 }] }
 }
 
 function deployNorth() {
   const pod = (id, x, y, t, s, h = 58) => art(id, x, y, 176, h, t, s, undefined, 'pod')
   const groups = [cube('pc', 26, 100, 200, 236, 'device', 'Computer of a person'), cube('cf', 276, 100, 190, 74, 'AWS service', 'CloudFront + WAF', { icon: 'waf' }), cube('alb', 276, 262, 190, 74, 'AWS service', 'Load balancer', { icon: 'elb' }), cube('web', 276, 424, 190, 74, 'AWS service', 'S3: portal', { icon: 's3' }),
     { id: 'eks', k: 'eks', x: 520, y: 66, w: 560, h: 672, t: 'Amazon EKS' }, { id: 'za', k: 'zone', x: 536, y: 108, w: 258, h: 780, t: 'Zone a' }, { id: 'zb', k: 'zone', x: 810, y: 108, w: 258, h: 780, t: 'Zone b' },
-    ...['a', 'b'].flatMap((z, i) => { const x = 552 + i * 274; return [cube(`p${z}`, x, 152, 212, 262, 'device', 'Platform, always on'), cube(`e${z}`, x, 446, 212, 122, 'device', 'Editors, 0 to many'), cube(`t${z}`, x, 600, 212, 122, 'device', i ? 'Overnight, 0 to many' : 'Trainings, 0 to many')] }),
+    ...['a', 'b'].flatMap((z, i) => { const x = 552 + i * 274; return [cube(`p${z}`, x, 152, 212, 262, 'device', 'Platform'), cube(`e${z}`, x, 446, 212, 122, 'device', 'VS Code, 0 to many'), cube(`t${z}`, x, 600, 212, 122, 'device', i ? 'Long work, 0 to many' : 'Trainings, 0 to many')] }),
     cube('dba', 552, 780, 212, 84, 'AWS service', 'PostgreSQL', { icon: 'rds' }), cube('dbb', 826, 780, 212, 84, 'AWS service', 'Standby copy', { icon: 'rds' }),
     ...services(1130, 100, [['s3', 's3', 'S3: 4 buckets'], ['bed', 'bedrock', 'Bedrock'], ['tra', 'transcribe', 'Transcribe'], ['ssm', 'ssm', 'Parameter Store'], ['ses', 'ses', 'SES'], ['cc', 'codecommit', 'CodeCommit'], ['ecr', 'ecr', 'ECR']]), cube('spark', 1130, 716, 214, 62, 'AWS service', 'EMR Serverless', { icon: 'emr', st: 'later' })]
   const nodes = [art('browser', 40, 152, 170, 66, 'Browser', 'opens the portal'), art('vsc', 40, 240, 170, 78, 'VS Code', 'with the Nexus extension'),
-    ...['a', 'b'].flatMap((z, i) => { const x = 570 + i * 274; return [pod(`api${z}`, x, 206, 'nexus-api', 'one in each zone'), pod(`air${z}`, x, 274, i ? 'nexus-mlflow' : 'nexus-airflow', ''), pod(`x${z}`, x, 342, i ? 'JupyterHub' : 'Airflow scheduler', '')] }),
-    pod('eda', 570, 498, 'Editor', 'one per person'), pod('edb', 844, 498, 'Editor', 'one per person'), pod('tr', 570, 652, 'Training', 'no network'), pod('ov', 844, 652, 'Long pipeline', 'no network')]
+    ...['a', 'b'].flatMap((z, i) => { const x = 570 + i * 274; return [pod(`api${z}`, x, 206, 'nexus-api', 'one in each zone'), pod(`air${z}`, x, 274, i ? 'nexus-mlflow' : 'nexus-airflow', ''), pod(`x${z}`, x, 342, i ? 'VS Code starter' : 'Airflow scheduler', '')] }),
+    pod('eda', 570, 498, 'VS Code', 'one per person'), pod('edb', 844, 498, 'VS Code', 'one per person'), pod('tr', 570, 652, 'Training', 'no network'), pod('ov', 844, 652, 'Long pipeline', 'no network')]
   return { id: '09-deployment-north-star', title: 'Deployment of the North Star', notation: 'UML deployment diagram with AWS icons',
     claim: 'Two zones, a database with a standby copy, and groups of machines that go down to zero when nobody works.', w: 1370, h: 908, groups, nodes,
     edges: [{ a: 'pc', b: 'cf', d: 'rl', fo: -81, t: 'HTTPS' }, { a: 'cf', b: 'alb', d: 'bt', t: 'private' }, { a: 'cf', b: 'web', d: 'lr', p: [[276, 137], [252, 137], [252, 461], [276, 461]] },
@@ -229,16 +230,16 @@ function data() {
 function way() {
   const X = 190
   const W = 190
-  const cols = ['Today', 'Demonstration', 'EKS rehearsal', 'Database moves', 'Platform moves', 'North Star']
+  const cols = ['Today', 'First server', 'Long trainings', 'EKS rehearsal', 'Platform moves', 'North Star']
   const rows = [
     ['Entrance', [[1, 'This computer', 'computer'], [3, 'CloudFront, only our addresses', 'managed'], [1, '+ load balancer', 'managed'], [1, '+ firewall', 'managed']]],
     ['Nexus, MLflow, Airflow', [[1, 'Docker Compose', 'computer'], [3, 'The same Docker Compose, on one server', 'server'], [1, 'EKS', 'eks'], [1, 'EKS, two zones', 'eks']]],
-    ['Database', [[1, 'Container', 'computer'], [2, 'Container, copied to S3 each day', 'server'], [2, 'PostgreSQL managed by AWS', 'managed'], [1, 'with a standby copy', 'managed']]],
-    ['Editors and trainings', [[1, 'Only the sample model', 'computer'], [3, 'k3s, inside the same server', 'server'], [1, 'EKS', 'eks'], [1, 'EKS, 0 to many', 'eks']]],
-    ['Test of the move', [[2, ''], [1, 'EKS for 8 hours', 'eks'], [3, '']]],
-    ['Files', [[1, 'Folder /data', 'computer'], [5, 'Four S3 buckets: bronze, silver, gold and ml. They do not move again.', 's3']]],
+    ['Database', [[1, 'Container', 'computer'], [4, 'PostgreSQL managed by AWS. It does not move again.', 'managed'], [1, 'with a standby copy', 'managed']]],
+    ['Trainings', [[2, 'Runner: one at a time', 'computer'], [2, 'k3s, and a machine for the long ones', 'server'], [1, 'Groups of machines', 'eks'], [1, 'Groups, 0 to many', 'eks']]],
+    ['VS Code', [[1, 'In the browser', 'computer'], [1, 'Simple editor', 'server'], [2, 'On the computer of each person', 'computer'], [2, 'There, or in the browser', 'eks']]],
+    ['Files', [[1, 'Folder /data', 'computer'], [1, 'Disk of the server', 'server'], [4, 'Four S3 buckets: bronze, silver, gold and ml', 's3']]],
     ['Data allowed', [[5, 'Only invented data', ''], [1, 'Real, after compliance', 'stop']]],
-    ['Cost', [[1, '$0 of servers', ''], [1, '$78.30 a month', ''], [1, '+ $2.42, once', ''], [2, 'Not priced yet: its own plan and approval', ''], [1, 'From $659, 10 people', '']]]]
+    ['Cost, 10 people', [[1, '$0 of servers', ''], [1, `$${dollars('server')} a month`, ''], [1, `$${dollars('long')} a month`, ''], [1, '+ $2.42, once', ''], [1, `$${dollars('platform')} a month`, ''], [1, `$${dollars('north')} a month`, '']]]]
   const nodes = cols.map((t, i) => ({ id: `h${i}`, k: 'label', x: X + i * W + 8, y: 24, w: 180, h: 20, t, bold: 1, size: 16 }))
   rows.forEach(([t, cells], r) => {
     const y = 66 + r * 68
@@ -246,8 +247,8 @@ function way() {
     let c = 0
     cells.forEach(([n, s, place], i) => { if (s) nodes.push({ id: `c${r}-${i}`, k: 'box', x: X + c * W + 4, y, w: n * W - 8, h: 54, t: s, s: '', place, light: 1, size: 14 }); c += n })
   })
-  return { id: '13-way-to-north-star', title: 'The way from today to the North Star', notation: 'Stages by parts', claim: 'What is built for the demonstration is kept. Each stage moves one thing, and can be undone.', w: 1344, h: 626, nodes, edges: [],
+  return { id: '13-way-to-north-star', title: 'The way from today to the North Star', notation: 'Stages by parts', claim: 'What is built for one stage is kept in the next. Each stage moves one thing, and can be undone. All the prices are calculated in the same way.', w: 1344, h: 626, nodes, edges: [],
     groups: cols.map((_, i) => ({ id: `g${i}`, k: 'lane', odd: i % 2, x: X + i * W, y: 12, w: W, h: 602, t: '' })) }
 }
 
-export const UML = [flowchart(), components(), deployDemo(), deployNorth(), flow(), makeVersion(), data(), way()]
+export const UML = [flowchart(), components(), deployServer(), deployNorth(), flow(), makeVersion(), data(), way()]

@@ -8,6 +8,10 @@ add() { # name, password
 SELECT format('CREATE ROLE %I LOGIN', :'name')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'name') \gexec
 ALTER ROLE :"name" PASSWORD :'password';
+-- In a database managed by AWS, nexus is not the superuser: it needs to be a member of each user to
+-- give it a database.
+SELECT format('GRANT %I TO CURRENT_USER WITH INHERIT TRUE, SET TRUE', :'name')
+WHERE NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
 SELECT format('CREATE DATABASE %I OWNER %I', :'name', :'name')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'name') \gexec
 REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;

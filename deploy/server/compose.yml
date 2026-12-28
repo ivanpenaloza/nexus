@@ -1,0 +1,119 @@
+# Nexus on the server of AWS: what changes from docker-compose.yml, which is for one computer.
+# The images come ready, the database is managed by AWS, the files are on their own disk, and
+# nothing is read from the repository. deploy/server/nexus.sh starts it.
+
+x-airflow: &airflow
+  image: ${NEXUS_IMAGES}:airflow-${NEXUS_VERSION}
+  build: !reset null
+  restart: unless-stopped
+  environment: &airflow-settings
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${NEXUS_AIRFLOW_DB_PASSWORD}@${NEXUS_DB_HOST}:5432/airflow
+    # Nobody waits for a new pipeline to appear in five seconds, and looking takes processor.
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "15"
+    NEXUS_ENVIRONMENT: dev
+
+services:
+  db: # PostgreSQL is managed by AWS
+    profiles: [never]
+  portal: # the screens are files in S3
+    profiles: [never]
+  editor: # one for each person is not built yet; people use the simple editor
+    profiles: [never]
+
+  db-setup:
+    environment:
+      PGHOST: ${NEXUS_DB_HOST}
+      PGPASSWORD: ${NEXUS_DB_PASSWORD}
+      PGSSLMODE: require
+    depends_on: !reset null
+
+  mlflow:
+    image: ${NEXUS_IMAGES}:mlflow-${NEXUS_VERSION}
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg://mlflow:${NEXUS_MLFLOW_DB_PASSWORD}@${NEXUS_DB_HOST}:5432/mlflow
+
+  airflow-setup:
+    <<: *airflow
+    build: !reset null
+    restart: "no"
+  airflow-api:
+    <<: *airflow
+  airflow-reader:
+    <<: *airflow
+  airflow-scheduler:
+    <<: *airflow
+    volumes: !override
+      - dags:/opt/nexus/dags:ro
+      - airflow_logs:/opt/airflow/logs
+      - files:/data
+    cpus: 2
+
+  api:
+    image: ${NEXUS_IMAGES}:api-${NEXUS_VERSION}
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      NEXUS_ENVIRONMENT: dev
+      NEXUS_DATABASE_URL: postgresql+psycopg://nexus:${NEXUS_DB_PASSWORD}@${NEXUS_DB_HOST}:5432/nexus
+      NEXUS_AIRFLOW_SCREEN: ""
+      NEXUS_EDITOR_DOOR: ""
+      NEXUS_EDITOR_SCREEN: ""
+      WATCHFILES_FORCE_POLLING: !reset null
+    command: !override
+      - sh
+      - -c
+      - alembic upgrade head && exec uvicorn nexus_api.main:app --host 0.0.0.0 --port 8000
+    # Only the private link of CloudFront can reach this port.
+    ports: !override ["${NEXUS_PORT:-80}:8000"]
+    volumes: !override
+      - files:/data
+      - dags:/dags
+      - jobs:/jobs
+      - ${NEXUS_KEYS}:/aws:ro
+    networks: !override [default]
+    depends_on: !reset null
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  runner:
+    image: ${NEXUS_IMAGES}:runner-${NEXUS_VERSION}
+    build: !reset null
+    restart: unless-stopped
+    cpus: 2
+    mem_limit: 4g
+    memswap_limit: 4g
+
+  seed:
+    image: ${NEXUS_IMAGES}:seed-${NEXUS_VERSION}
+    build: !reset null
+    environment:
+      NEXUS_ENVIRONMENT: dev
+      NEXUS_DATABASE_URL: postgresql+psycopg://nexus:${NEXUS_DB_PASSWORD}@${NEXUS_DB_HOST}:5432/nexus
+    depends_on: !reset null
+
+# On the disk of data, which stays when the machine is made again.
+volumes:
+  files: &disk
+    driver: local
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/files" }
+  dags:
+    <<: *disk
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/dags" }
+  jobs:
+    <<: *disk
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/jobs" }
+  mlflow_files:
+    <<: *disk
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/mlflow_files" }
+  airflow_logs:
+    <<: *disk
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/airflow_logs" }

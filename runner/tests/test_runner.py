@@ -249,6 +249,23 @@ def test_a_job_can_be_stopped_and_can_take_too_long(tmp_path):
     assert "more than 0.1 minutes" in place.wait(late)["problem"]
 
 
+def test_nexus_can_ask_for_a_training_of_days(tmp_path):
+    from nexus_runner.supervisor import _as_time
+
+    slow = "import time\ndef train(*_):\n    print('begun', flush=True)\n    time.sleep(3)\n"
+    place = Place(tmp_path, train=0.0)  # with the usual limit, any training would be late at once
+    late = place.leave("usual", {"training/trees.py": slow})
+    assert "more than 0 minutes" in place.wait(late)["problem"]
+    long = place.leave("long", {"training/trees.py": slow}, most_hours=168)
+    assert "must return the model" in place.wait(long)["problem"]  # it reached its end
+    assert [_as_time(one) for one in (0.1, 20, 360, 10080)] == [
+        "0.1 minutes",
+        "20 minutes",
+        "6 hours",
+        "7 days",
+    ]
+
+
 def test_what_the_code_says_of_itself_is_not_believed(place):
     """It ends well and says so, but there is no model; or it is a link to another file."""
     lies = """

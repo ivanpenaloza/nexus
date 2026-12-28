@@ -110,9 +110,9 @@ def _problem(run: PipelineRun, failed: BlockRun | None) -> str:
         return failed.message
     if run.engine_run_id is None and run.actions:
         return run.actions[-1]["text"]
-    limit = publish.MOST_HOURS * 3600 - 60
+    limit = publish.most_hours() * 3600 - 60
     if (seconds(run) or 0) >= limit:
-        return f"It was still going after {publish.MOST_HOURS} hours, so it was ended."
+        return f"It was still going after {publish.most_hours()} hours, so it was ended."
     return "It was marked as failed."
 
 
@@ -371,7 +371,7 @@ def block_info(
         "about": block.about,
         "at": step["at"],
         "places": block.places,
-        "timeout_minutes": block.timeout_minutes,
+        "timeout_minutes": publish.most_minutes(block),
         "usual_seconds": usual.get(step["id"]),
         "fields": block.fields(step["config"] if values is None else values),
         "code": block.code,

@@ -32,6 +32,8 @@ class Job:
     # never have the answers of the test.
     tables: Mapping[str, Callable[[Path], None]]
     model: Path | None = None
+    # How many hours it can take, where long work is let finish. 0 is the usual limit of its kind.
+    most_hours: int = 0
 
 
 @dataclass(frozen=True)

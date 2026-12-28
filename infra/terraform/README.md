@@ -1,5 +1,16 @@
 # Nexus POC infrastructure
 
+**To put Nexus in AWS, use `stacks/server` and follow [docs/deploy.md](../../docs/deploy.md).** `scripts/server.sh` runs its Terraform, and nothing else of this file is needed for it.
+
+| In use | What it is |
+|---|---|
+| `bootstrap/` | The bucket where Terraform remembers |
+| `stacks/server/` | The first server: its own network, one machine, the database, CloudFront, the hours and the warnings. It needs none of the others |
+| `stacks/assistant/`, `stacks/mail/` | The roles of the assistant and of the mail |
+| `stacks/shared/` | Today, only the repository and the tests of the pull requests |
+
+**The rest of this file describes the earlier proof of concept on EKS** (`envs/`, `modules/` and most of `stacks/shared/`). It is not deployed.
+
 Everything in AWS is created by the Terraform in this folder. Nothing is created by hand in the console.
 
 ## What gets created

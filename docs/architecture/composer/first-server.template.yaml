@@ -1,9 +1,9 @@
 # ONLY TO LOOK AT, in AWS Infrastructure Composer (before, Application Composer).
 # Nexus is built with Terraform, in infra/terraform. The rule below refuses to create this template.
-# What runs inside the server (Nexus, Airflow, MLflow, k3s) is not an AWS resource, so it is not here:
+# What runs inside the server (Nexus, Airflow, MLflow, the runner) is not an AWS resource, so it is not here:
 # it is in docs/architecture/index.html.
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Nexus, demonstration. One server of 16 GB. Only a drawing, never to be created.
+Description: Nexus, first server. One machine of 16 GB and its database. Only a drawing, never to be created.
 
 Parameters:
   OnlyADrawing:
@@ -27,19 +27,6 @@ Rules:
         AssertDescription: This template is only a drawing. Nexus is built with Terraform.
 
 Resources:
-  Domain:
-    Type: AWS::Route53::HostedZone
-    Properties:
-      Name: !Ref DomainName
-  DomainRecord:
-    Type: AWS::Route53::RecordSet
-    Properties:
-      HostedZoneId: !Ref Domain
-      Name: !Sub "*.${DomainName}"
-      Type: A
-      AliasTarget:
-        DNSName: !GetAtt Entrance.DomainName
-        HostedZoneId: Z2FDTNDATAQYW2
   OnlyOurAddresses:
     Type: AWS::CloudFront::Function
     Properties:
@@ -104,7 +91,43 @@ Resources:
       SecurityGroupIds: [!GetAtt ServerDoor.GroupId]
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
-          Ebs: { VolumeSize: 70, VolumeType: gp3, Encrypted: true }
+          Ebs: { VolumeSize: 30, VolumeType: gp3, Encrypted: true }
+  DataDisk:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties: { AvailabilityZone: !GetAtt Server.AvailabilityZone, Size: 20, VolumeType: gp3, Encrypted: true }
+  DataDiskInServer:
+    Type: AWS::EC2::VolumeAttachment
+    Properties: { InstanceId: !Ref Server, VolumeId: !Ref DataDisk, Device: /dev/sdf }
+  OtherSubnet:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Network, CidrBlock: 10.0.2.0/24 }
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties: { DBSubnetGroupDescription: Where the database is, SubnetIds: [!Ref Subnet, !Ref OtherSubnet] }
+  DatabaseDoor:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only the server may enter
+      VpcId: !Ref Network
+      SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !GetAtt ServerDoor.GroupId }]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion: "16"
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
+      StorageType: gp3
+      StorageEncrypted: true
+      BackupRetentionPeriod: 7
+      MasterUsername: nexus
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref DatabaseSubnets
+      VPCSecurityGroups: [!GetAtt DatabaseDoor.GroupId]
   ServerDoor:
     Type: AWS::EC2::SecurityGroup
     Properties: { GroupDescription: Only CloudFront may enter, VpcId: !Ref Network }
@@ -118,13 +141,13 @@ Resources:
         Version: "2012-10-17"
         Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
       Policies:
-        - PolicyName: files-and-assistant
+        - PolicyName: programs-and-assistant
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: ["s3:GetObject", "s3:PutObject"]
-                Resource: [!Sub "${BronzeBucket.Arn}/*", !Sub "${SilverBucket.Arn}/*", !Sub "${GoldBucket.Arn}/*", !Sub "${MlBucket.Arn}/*"]
+                Action: "s3:GetObject"
+                Resource: !Sub "${ProgramsBucket.Arn}/*"
               - Effect: Allow
                 Action: "ssm:GetParameter"
                 Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${AssistantModel}"
@@ -133,10 +156,7 @@ Resources:
                 Resource: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${Mail}"
 
   PortalBucket: { Type: "AWS::S3::Bucket" }
-  BronzeBucket: { Type: "AWS::S3::Bucket" }
-  SilverBucket: { Type: "AWS::S3::Bucket" }
-  GoldBucket: { Type: "AWS::S3::Bucket" }
-  MlBucket: { Type: "AWS::S3::Bucket" }
+  ProgramsBucket: { Type: "AWS::S3::Bucket" }
 
   AssistantModel:
     Type: AWS::SSM::Parameter
@@ -145,49 +165,9 @@ Resources:
     Type: AWS::SES::EmailIdentity
     Properties: { EmailIdentity: !Ref DomainName }
 
-  Repository:
-    Type: AWS::CodeCommit::Repository
-    Properties: { RepositoryName: nexus }
   Images:
     Type: AWS::ECR::Repository
     Properties: { RepositoryName: nexus/api }
-  BuildRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement: [{ Effect: Allow, Principal: { Service: [codebuild.amazonaws.com, codepipeline.amazonaws.com] }, Action: "sts:AssumeRole" }]
-  TestsAndImages:
-    Type: AWS::CodeBuild::Project
-    Properties:
-      ServiceRole: !GetAtt BuildRole.Arn
-      Artifacts: { Type: CODEPIPELINE }
-      Source: { Type: CODEPIPELINE, BuildSpec: deploy/buildspec-test.yml }
-      Environment:
-        Type: LINUX_CONTAINER
-        ComputeType: BUILD_GENERAL1_MEDIUM
-        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
-        EnvironmentVariables: [{ Name: IMAGES, Value: !GetAtt Images.RepositoryUri }]
-  Delivery:
-    Type: AWS::CodePipeline::Pipeline
-    Properties:
-      PipelineType: V2
-      RoleArn: !GetAtt BuildRole.Arn
-      ArtifactStore: { Type: S3, Location: !Ref MlBucket }
-      Stages:
-        - Name: Source
-          Actions:
-            - Name: Change
-              ActionTypeId: { Category: Source, Owner: AWS, Provider: CodeCommit, Version: "1" }
-              Configuration: { RepositoryName: !GetAtt Repository.Name, BranchName: develop }
-              OutputArtifacts: [{ Name: code }]
-        - Name: Build
-          Actions:
-            - Name: TestsAndImages
-              ActionTypeId: { Category: Build, Owner: AWS, Provider: CodeBuild, Version: "1" }
-              Configuration: { ProjectName: !Ref TestsAndImages }
-              InputArtifacts: [{ Name: code }]
-
   TurnOnRole:
     Type: AWS::IAM::Role
     Properties:
@@ -197,7 +177,7 @@ Resources:
   TurnOnServer:
     Type: AWS::Scheduler::Schedule
     Properties:
-      ScheduleExpression: cron(45 7 ? * MON-FRI *)
+      ScheduleExpression: cron(30 7 ? * MON-FRI *)
       FlexibleTimeWindow: { Mode: "OFF" }
       Target:
         Arn: arn:aws:scheduler:::aws-sdk:ec2:startInstances

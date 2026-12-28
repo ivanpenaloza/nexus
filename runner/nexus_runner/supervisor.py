@@ -46,6 +46,7 @@ class Running:
     user: int
     folder: Path  # the copy that it works on
     process: subprocess.Popen
+    minutes: float  # how long it can take
     ends: float
     readers: list[threading.Thread] = field(default_factory=list)
     problem: str | None = None
@@ -132,11 +133,13 @@ class Supervisor:
                 os.chown(path, user, user, follow_symlinks=False)
         mine.chmod(0o700)
         given, _ = _room_of(mine)
+        # Where long work is let finish, Nexus asks for more than what is usual.
+        minutes = max(self.minutes[kind], job.get("most_hours", 0) * 60)
         reading, writing = os.pipe()
         process = subprocess.Popen(
             [
                 *(sys.executable, "-P", "-m", "nexus_runner.work", ".", str(writing)),
-                str(int(self.minutes[kind] * 60 * int(THREADS)) + 1),
+                str(int(minutes * 60 * int(THREADS)) + 1),
             ],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -148,8 +151,8 @@ class Supervisor:
             **({"user": user, "group": user, "extra_groups": []} if self.alone else {}),
         )
         os.close(writing)
-        ends = time.monotonic() + self.minutes[kind] * 60
-        one = Running(folder.name, kind, user, mine, process, ends, given=given)
+        ends = time.monotonic() + minutes * 60
+        one = Running(folder.name, kind, user, mine, process, minutes, ends, given=given)
         one.readers = [
             threading.Thread(target=self._keep_log, args=(process.stdout, folder), daemon=True),
             threading.Thread(target=self._keep_events, args=(reading, folder, one), daemon=True),
@@ -165,7 +168,7 @@ class Supervisor:
             state, problem = "stopped", None
         elif code is None and time.monotonic() > one.ends:
             state = "failed"
-            problem = f"It took more than {self.minutes[one.kind]:g} minutes, so it was stopped."
+            problem = f"It took more than {_as_time(one.minutes)}, so it was stopped."
         elif code is None and self._is_too_much(one):
             state, problem = "failed", TOO_MUCH
         elif code is None:
@@ -336,6 +339,13 @@ def _environment(folder: Path) -> dict[str, str]:
         "JOBLIB_MULTIPROCESSING": "0",
         "LANG": "C.UTF-8",
     }
+
+
+def _as_time(minutes: float) -> str:
+    for size, name in ((1440, "days"), (60, "hours")):
+        if minutes >= 2 * size:
+            return f"{minutes / size:g} {name}"
+    return f"{minutes:g} minutes"
 
 
 def _why(code: int | None) -> str:

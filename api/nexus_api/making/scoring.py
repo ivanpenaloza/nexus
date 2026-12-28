@@ -373,7 +373,8 @@ def one_customer(db: Session, version: ModelVersion, customer: str) -> dict[str,
         while (progress := runner.progress(job)) and progress.state not in ENDED:
             if time.monotonic() - began > PATIENCE_SECONDS:
                 runner.stop(job)
-                raise fail(504, "too-slow", "It took too long. Try again in a moment.")
+                # Not 504: in AWS that one means that the server is off (stacks/server/entrance.tf).
+                raise fail(503, "too-slow", "It took too long. Try again in a moment.")
             time.sleep(LOOK_SECONDS)
         if progress is None or progress.state != "finished":
             raise fail(409, "failed", "The code of this version failed with this customer.")

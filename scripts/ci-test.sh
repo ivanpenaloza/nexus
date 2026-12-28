@@ -53,11 +53,23 @@ terraform_stacks() {
   cd "$ROOT/infra/terraform"
   terraform fmt -check -recursive .
   local stack
-  for stack in bootstrap stacks/shared stacks/assistant stacks/mail envs/dev envs/prod; do
+  for stack in bootstrap stacks/server stacks/shared stacks/assistant stacks/mail envs/dev envs/prod; do
     cd "$ROOT/infra/terraform/$stack"
     terraform init -backend=false -input=false >/dev/null
     terraform validate
   done
+}
+
+# On the server nothing is built nor read from the repository, and only the API opens a door.
+server_compose() {
+  local all
+  all=$(NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
+    NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
+    NEXUS_ID_KEY=x NEXUS_EDITOR_PASSWORD=x NEXUS_DB_PASSWORD=x NEXUS_DB_HOST=database \
+    NEXUS_IMAGES=images NEXUS_VERSION=1 NEXUS_DATA=/srv/nexus NEXUS_KEYS=/run/nexus/keys NEXUS_LONGEST_WORK_HOURS=168 \
+    docker compose --env-file /dev/null -f "$ROOT/docker-compose.yml" \
+    -f "$ROOT/deploy/server/compose.yml" --profile seed config --format json)
+  "$VENV/bin/python" "$ROOT/scripts/tests/server_compose.py" "$ROOT" <<<"$all"
 }
 
 local_files() {
@@ -69,17 +81,20 @@ local_files() {
       NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
       NEXUS_ID_KEY=x NEXUS_EDITOR_PASSWORD=x \
       docker compose -f "$ROOT/docker-compose.yml" --profile '*' config --quiet
+    server_compose
   fi
   node "$ROOT/docs/architecture/source/build.mjs" --check
   local script
-  for script in dev maps seed secrets assistant-keys; do bash -n "$ROOT/scripts/$script.sh"; done
+  for script in dev maps seed secrets assistant-keys server check-computer; do bash -n "$ROOT/scripts/$script.sh"; done
   sh -n "$ROOT/scripts/db-setup.sh"
   sh -n "$ROOT/deploy/mlflow/start.sh"
   bash -n "$ROOT/orchestration/init.sh"
   bash -n "$ROOT/orchestration/api.sh"
   bash -n "$ROOT/runner/tests/container.sh"
   bash -n "$ROOT/editor/tests/container.sh"
+  bash -n "$ROOT/deploy/server/nexus.sh"
   "$ROOT/scripts/tests/dev.sh"
+  "$ROOT/scripts/tests/server.sh"
 }
 
 orchestration() {

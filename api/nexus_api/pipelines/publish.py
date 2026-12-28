@@ -9,6 +9,7 @@ from typing import Any
 from nexus_blocks import catalogue
 from nexus_blocks.definition import edges, order, step_spec
 from nexus_blocks.definition import problems as definition_problems
+from nexus_blocks.registry import Block
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
@@ -20,6 +21,15 @@ from nexus_api.pipelines.engine import Plan, PlannedBlock
 RETRIES, RETRY_MINUTES = 2, 5
 MOST_HOURS = 6
 PAST = "-past"  # a copy without a schedule: past days never keep the daily run waiting
+
+
+def most_hours() -> int:
+    return max(MOST_HOURS, get_settings().longest_work_hours)
+
+
+def most_minutes(block: Block) -> int:
+    """How long one step can take before the engine ends it."""
+    return max(block.timeout_minutes, get_settings().longest_work_hours * 60)
 
 
 class NotPublished(ValueError):
@@ -124,7 +134,7 @@ def plan_of(version: PipelineVersion, *, past: bool = False) -> Plan:
             id=name,
             title=steps[name]["title"],
             places=block.places,
-            timeout_minutes=block.timeout_minutes,
+            timeout_minutes=most_minutes(block),
             retries=RETRIES,
             retry_minutes=RETRY_MINUTES,
             spec=spec,
@@ -139,7 +149,7 @@ def plan_of(version: PipelineVersion, *, past: bool = False) -> Plan:
         schedule=None if past else version.schedule,
         timezone=version.timezone,
         starts=aware(version.starts_at),
-        max_hours=MOST_HOURS,
+        max_hours=most_hours(),
         blocks=tuple(planned(name) for name in order(definition)),
         order=tuple(edges(definition)),
     )

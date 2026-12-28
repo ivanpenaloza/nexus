@@ -148,3 +148,13 @@ def test_what_is_half_written_is_not_there(place, tmp_path):
     out.mkdir(parents=True)
     (out / "events.jsonl").write_text(json.dumps({"check": "It runs"}) + '\n{"check": "One r')
     assert place.runner.progress("one").events == [{"check": "It runs"}]
+
+
+def test_long_work_is_let_finish_when_it_is_asked(place):
+    place.supervisor.minutes = {"train": 0.0, "score": 0.0}  # what is usual is already late
+    slow = CODE | {"training/own.py": "import time\ntime.sleep(1)\n" + TRAIN}
+    place.runner.start(job(files=slow))
+    place.runner.start(job("days", files=slow, most_hours=168))
+    place.on()
+    assert "more than" in wait(place, "one").problem
+    assert wait(place, "days").state == "finished"

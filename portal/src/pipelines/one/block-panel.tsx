@@ -2,7 +2,7 @@ import { useStyletron } from 'baseui';
 
 import { BAR_COLORS } from '../marks';
 import { INK } from '../parts';
-import { lasted, minutes, secondsOf, shortDay } from '../time';
+import { lasted, minutes, secondsOf, shortDay, timeLimit } from '../time';
 import { neighboursOf, triesWords } from './pipeline-details';
 import { timeScale } from './scale';
 import { Facts } from './table';
@@ -45,7 +45,7 @@ export function BlockOverview(props: {
             name: 'Places it takes',
             value: `${info.places} (${(info.places * 512).toLocaleString('en-US')} MB)`,
           },
-          { name: 'At most', value: counted(info.timeout_minutes, 'minute') },
+          { name: 'At most', value: timeLimit(info.timeout_minutes) },
         ]}
       />
     </>

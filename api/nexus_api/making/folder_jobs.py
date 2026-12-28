@@ -55,7 +55,7 @@ class FolderJobs:
                 (draft / "in" / "model").mkdir()
                 shutil.copyfile(job.model, draft / "in" / "model" / job.model.name)
             about = {"kind": job.kind, "train": job.train, "predict": job.predict}
-            about["settings"] = dict(job.settings)
+            about |= {"settings": dict(job.settings), "most_hours": job.most_hours}
             (draft / "job.json").write_text(json.dumps(about))
             draft.rename(folder)
         finally:

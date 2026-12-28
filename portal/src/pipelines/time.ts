@@ -77,6 +77,12 @@ export function minutes(seconds: number): string {
   return `${m}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** The longest that something can take: "30 minutes", "6 hours" or "7 days". */
+export function timeLimit(mins: number): string {
+  if (mins >= 2880) return `${Math.round(mins / 1440)} days`;
+  return mins >= 120 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`;
+}
+
 /** How long something took, or has taken until now. */
 export function secondsOf(
   item: { started_at: string | null; finished_at: string | null },

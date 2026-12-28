@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     airflow_screen: str = ""
     # Where Nexus leaves the code of people for the runner. Empty: the editor cannot train.
     jobs_folder: str = ""
+    # How many hours a step or a pipeline can take, where long work is let finish. 0 is the limit of
+    # each block, and a few hours for the whole pipeline. Each training is asked with it.
+    longest_work_hours: int = Field(default=0, ge=0)
     # VS Code in the browser: where Nexus asks for a folder, where people see it, and what opens
     # both. Without a door there is only the simple editor.
     editor_door: str = ""

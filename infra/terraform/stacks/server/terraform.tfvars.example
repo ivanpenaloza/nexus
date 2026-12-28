@@ -1,0 +1,18 @@
+# Copy it to terraform.tfvars, which git ignores.
+
+# The public addresses of the people who can open Nexus. Yours: curl -4 https://checkip.amazonaws.com
+allowed_cidrs = ["203.0.113.7/32"]
+
+# The domain of the emails that can have an account.
+email_domains = "example.com"
+
+# Who hears about the spending and the problems.
+alert_email = "you@example.com"
+
+# The first word of the name of every bucket. It never changes once there is data.
+organization = "organization"
+
+# Optional: the assistant and the mail. From `terraform output` in stacks/assistant and stacks/mail.
+# assistant_role = "arn:aws:iam::<ACCOUNT_ID>:role/nexus-poc-assistant"
+# mail_role      = "arn:aws:iam::<ACCOUNT_ID>:role/nexus-poc-mail"
+# mail_from      = "nexus@example.com"

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from nexus_api import audit
 from nexus_api.clock import aware, now
+from nexus_api.config import get_settings
 from nexus_api.deps import fail
 from nexus_api.making import checks, told, training_sets, versions, workspace
 from nexus_api.making.jobs import ENDED, Job, JobRunner, Progress, get_runner
@@ -221,6 +222,7 @@ def _job(training: Training) -> Job:
         predict=recipe.predict,
         settings=recipe.settings,
         tables={split: writes(split) for split in ("train", "validation")},
+        most_hours=get_settings().longest_work_hours,
     )
 
 

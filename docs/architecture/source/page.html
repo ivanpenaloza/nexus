@@ -46,10 +46,9 @@ figure{margin:0}figcaption{margin:0 0 12px;max-width:80ch}
 .bars{display:grid;gap:10px;margin-top:16px;max-width:980px}
 .bars div{display:grid;grid-template-columns:minmax(0,18em) minmax(0,1fr) 5.2em;gap:14px;align-items:center}
 .bars i{display:block;height:24px;background:var(--blue);border-radius:3px}.bars b{text-align:right;font-variant-numeric:tabular-nums}
-.bars .sum{border-top:2px solid var(--soft);padding-top:10px;font-size:19px}
 small{font-size:14px;color:var(--soft)}
 @media(max-width:1000px){#stages{grid-template-columns:repeat(3,minmax(0,1fr))}#step{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:520px){#stages{grid-template-columns:repeat(2,minmax(0,1fr))}#text{min-height:5.6em;font-size:16px}button{padding:10px 14px}.bars div{grid-template-columns:minmax(0,1fr) 5.2em}.bars i{grid-column:1/-1;grid-row:2;height:14px}.bars .sum i{display:none}}
+@media(max-width:520px){#stages{grid-template-columns:repeat(2,minmax(0,1fr))}#text{min-height:5.6em;font-size:16px}button{padding:10px 14px}.bars div{grid-template-columns:minmax(0,1fr) 5.2em}.bars i{grid-column:1/-1;grid-row:2;height:14px}}
 @media(prefers-reduced-motion:reduce){#map .flow{animation:none}}
 </style>
 </head>
@@ -71,17 +70,18 @@ small{font-size:14px;color:var(--soft)}
 </div></section>
 
 <section class="band plane" id="way"><div class="in"><h2>Each stage moves one thing</h2><p id="wayText"></p><div class="scroll wide fig" id="wayFig" tabindex="0" aria-label="The way to the North Star. Scrolls sideways on small screens."></div>
-  <div class="cols"><div><h3>What is kept</h3><p>The images, the files in S3, the closed containers and their safety tests. This is why k3s is inside the first server: editors and trainings are built once.</p></div><div><h3>What must be built</h3><p>The Kubernetes setup of Nexus, MLflow and Airflow. Until then they run in Docker Compose, so this is the largest piece of work.</p></div><div><h3>What must be tested first</h3><p>In EKS the network rules are not on by default, as they are in k3s. The test “a training has no network” must pass there before anyone moves.</p></div></div>
+  <div class="cols"><div><h3>What is kept</h3><p>The images, the files in S3, the closed containers and their safety tests. This is why k3s comes before EKS: the trainings are built once.</p></div><div><h3>What must be built</h3><p>The Kubernetes setup of Nexus, MLflow and Airflow. Until then they run in Docker Compose, so this is the largest piece of work.</p></div><div><h3>What must be tested first</h3><p>In EKS the network rules are not on by default, as they are in k3s. The test “a training has no network” must pass there before anyone moves.</p></div></div>
 </div></section>
 
 <section class="band" id="uml"><div class="in"><h2>Flowchart, UML diagrams and data</h2><div id="tabs" role="tablist" aria-label="Diagram"></div>
   <figure role="tabpanel" id="panel"><figcaption><h3 id="umlTitle"></h3><span id="umlClaim"></span> <small id="umlKind"></small></figcaption><div class="scroll wide fig" id="umlFig" tabindex="0" aria-label="Diagram. Scrolls sideways on small screens."></div></figure>
 </div></section>
 
-<section class="band plane" id="costs"><div class="in"><h2>The demonstration costs $78.30 a month</h2>
-  <p>One server of 16 GB with VS Code in the browser, on about 253 hours a month. AWS list prices in Oregon, 27 December 2026.</p>
+<section class="band plane" id="costs"><div class="in"><h2>What each stage costs a month</h2>
+  <p>For 10 people, on from Monday to Friday, 8:00 to 18:00, with the assistant, the tests and tax. AWS list prices in Oregon, 28 December 2026. All are calculated in the same way. They are estimates: nothing runs in AWS yet.</p>
   <div class="bars" id="bars"></div>
-  <div class="cols"><div><h3>What could raise it</h3><p>CloudFront may need a load balancer to reach the server: $19.05 more. It is the first thing to test.</p></div><div><h3>What prevents a surprise</h3><p>A spending alert at $100, a limit of 20 questions a day for each person, and a server that turns itself off. Always on, it would add $65.47.</p></div><div><h3>Why not compare it with $659</h3><p>The North Star price is for 10 people, before tax and without the assistant. The demonstration includes both.</p></div></div>
+  <h3 id="partsTitle" style="margin-top:32px"></h3><div class="bars" id="barsParts"></div>
+  <div class="cols"><div><h3>What working longer costs</h3><p>While a training or a pipeline is running, the server stays on: about $0.16 an hour, so a whole weekend is about $10. The machine only for long trainings costs about $0.07 an hour: 3 days are about $5.</p></div><div><h3>What could change it</h3><p>The link from CloudFront to the server must be tested in AWS. If it did not work, a load balancer would add about $19. The assistant is counted at 10 cents a question; the measured cost is about 5.</p></div><div><h3>What prevents a surprise</h3><p>A spending alert at $100, a limit of 100 questions a day for each person, which can be changed at once, and a server that turns itself off.</p></div></div>
 </div></section>
 
 <script>
@@ -162,7 +162,7 @@ function showStage(i, from) {
   for (const k of ['needs', 'back', 'cost', 'note']) $(k).textContent = s[k]
 }
 
-const NAMES = { '14-flowchart': ['flowchart', 'Flowchart'], '07-components': ['components', 'Components'], '08-deployment-demonstration': ['deployment-demo', 'Deployment: demonstration'], '09-deployment-north-star': ['deployment-north', 'Deployment: North Star'], '10-flow': ['flow', 'Activity (UML)'], '11-sequence': ['sequence', 'Sequence'], '12-data': ['data', 'Data layers'] }
+const NAMES = { '14-flowchart': ['flowchart', 'Flowchart'], '07-components': ['components', 'Components'], '08-deployment-server': ['deployment-server', 'Deployment: first server'], '09-deployment-north-star': ['deployment-north', 'Deployment: North Star'], '10-flow': ['flow', 'Activity (UML)'], '11-sequence': ['sequence', 'Sequence'], '12-data': ['data', 'Data layers'] }
 const tabs = DATA.uml.filter((d) => NAMES[d.id])
 function showUml(d) {
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.d === d.id))
@@ -187,8 +187,10 @@ $('tabs').innerHTML = tabs.map((d) => `<button role="tab" data-d="${d.id}">${NAM
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; showUml(tabs.find((d) => d.id === b.dataset.d)); history.replaceState(null, '', '#' + NAMES[b.dataset.d][0]) })
 const way = DATA.uml.find((d) => d.id.startsWith('13'))
 $('wayText').textContent = way.claim; $('wayFig').innerHTML = svg(way, { id: 'way' })
-const parts = [['Server, disks, address and domain', 36.34], ['Assistant and voice, 10 questions per working day', 21.84], ['Tax, 16%', 10.8], ['Storage, tests, deploys and mail', 9.33], ['Kubernetes (k3s), editors and trainings', 0]]
-$('bars').innerHTML = parts.map(([t, v]) => `<div><span>${t}</span><i style="width:${v / 36.34 * 100}%"></i><b>$${v.toFixed(2)}</b></div>`).join('') + '<div class="sum"><span>Total</span><i style="visibility:hidden"></i><b>$78.30</b></div>'
+const inBars = (list, most) => list.map(([t, v]) => `<div><span>${esc(t)}</span><i style="width:${v / most * 100}%"></i><b>$${v.toFixed(0)}</b></div>`).join('')
+$('bars').innerHTML = inBars(DATA.costs.stages, Math.max(...DATA.costs.stages.map(([, v]) => v)))
+$('partsTitle').textContent = `Inside the $${DATA.costs.stages[1][1].toFixed(0)} of “Long trainings”`
+$('barsParts').innerHTML = inBars(DATA.costs.parts, Math.max(...DATA.costs.parts.map(([, v]) => v)))
 function follow(first) {
   const name = location.hash.slice(1)
   const d = tabs.find((d) => NAMES[d.id][0] === name)

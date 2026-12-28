@@ -16,6 +16,8 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `seed/` | The sample project: invented customers, models trained with XGBoost, four pipelines |
 | `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
 | `infra/terraform/` | Everything in AWS |
+| `deploy/server/` | How Nexus runs on its server in AWS |
+| `docs/deploy.md` | How to install it, step by step |
 | `docs/architecture/` | The architecture, from today to the North Star: an interactive page, AWS and UML diagrams |
 | `design/access-catalog/` | The 35 landing and log-in designs the team can choose from |
 | `design/model-pipelines/` | The design of how models are made, as interactive screens to show to an audience. Open `index.html` |
@@ -23,7 +25,7 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 
 ## Run it on your computer
 
-You need Docker. Nothing else has to be installed.
+You need Docker. Nothing else has to be installed. On a new computer, `scripts/check-computer.sh` says what is missing.
 
 ```bash
 scripts/dev.sh
@@ -486,7 +488,13 @@ For each change, make a new `feature/` or `fix/` branch from the latest `develop
 
 ## AWS
 
-Nothing is deployed at the moment: the platform is being built locally first, so AWS only holds the repository and runs the pull-request tests. See [infra/terraform/README.md](infra/terraform/README.md).
+**[docs/deploy.md](docs/deploy.md) is the step by step**, from an empty laptop to Nexus on a server of AWS. In GitHub Copilot, `/deploy-nexus` follows it, and stops where a person has to decide.
+
+Nothing is deployed at the moment. AWS only holds the repository, runs the tests of the pull requests, and answers the assistant and the mail. The code of the first server is ready: one machine and a managed database, on from Monday to Friday, 8:00 to 18:00, for about $75 a month with 10 people. At 18:00 it turns itself off, but never while a training, a pipeline or an evaluation is running.
+
+`NEXUS_LONGEST_WORK_HOURS` says how long that work can take. The server gives it 7 days. On a computer it is not set, and the limits are 20 minutes for a training, 30 for each step and 6 hours for a pipeline.
+
+What each step costs, and the way to EKS: [docs/architecture/infrastructure.md](docs/architecture/infrastructure.md). The Terraform: [infra/terraform/README.md](infra/terraform/README.md).
 
 ## Not built yet
 
@@ -500,4 +508,4 @@ Nothing is deployed at the moment: the platform is being built locally first, so
 - Connections to Hive and Databricks; today an evaluation reads an uploaded file.
 - Letting whoever receives a share change something; today they only look.
 - Single sign-on; today accounts are an email and a password kept in the database, and nobody can change a forgotten password.
-- The AWS deployment of this platform. The Terraform under `infra/terraform/envs` still describes the earlier proof of concept on Kubernetes, kept under the tag `michelangelo-poc`.
+- Kubernetes, files in S3, trainings that save their progress and a machine only for long trainings. They are the next steps of [infrastructure.md](docs/architecture/infrastructure.md). The Terraform under `infra/terraform/envs` still describes the earlier proof of concept, kept under the tag `michelangelo-poc`.

@@ -1,0 +1,77 @@
+#!/bin/bash
+# Once, when the machine is made. What Nexus does each day is in deploy/server/nexus.sh, which
+# arrives with the programs from S3.
+set -euxo pipefail
+
+dnf install -y docker
+mkdir -p /etc/docker /usr/libexec/docker/cli-plugins
+cat >/etc/docker/daemon.json <<'JSON'
+{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "3" } }
+JSON
+COMPOSE=/usr/libexec/docker/cli-plugins/docker-compose
+curl -fsSL --retry 5 -o "$COMPOSE" https://github.com/docker/compose/releases/download/v2.39.1/docker-compose-linux-x86_64
+echo "a5ea28722d5da628b59226626f7d6c33c89a7ed19e39f750645925242044c9d2  $COMPOSE" | sha256sum -c -
+chmod 755 "$COMPOSE"
+systemctl enable --now docker
+
+cat >/etc/nexus.conf <<'CONF'
+NAME=${name}
+BUCKET=${bucket}
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+CONF
+
+# Brings the last programs that were published, and starts them. Before the first ones it does nothing.
+cat >/usr/local/bin/nexus-start <<'START'
+#!/bin/bash
+set -euo pipefail
+. /etc/nexus.conf
+mkdir -p /opt/nexus
+aws s3 sync --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
+[ -f /opt/nexus/deploy/server/nexus.sh ] || { echo "No version was published yet."; exit 0; }
+exec bash /opt/nexus/deploy/server/nexus.sh start
+START
+chmod 755 /usr/local/bin/nexus-start
+
+cat >/etc/systemd/system/nexus.service <<'UNIT'
+[Unit]
+Description=Nexus
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=90min
+ExecStart=/usr/local/bin/nexus-start
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat >/etc/systemd/system/nexus-keys.service <<'UNIT'
+[Unit]
+Description=Keys of one hour for the assistant and the mail
+[Service]
+User=ec2-user
+ExecStart=/bin/bash /opt/nexus/deploy/server/nexus.sh keys
+Restart=always
+RestartSec=30
+UNIT
+cat >/etc/systemd/system/nexus-sleep.service <<'UNIT'
+[Unit]
+Description=Turn Nexus off when its hours end and nothing is running
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/nexus/deploy/server/nexus.sh sleep
+UNIT
+cat >/etc/systemd/system/nexus-sleep.timer <<'UNIT'
+[Unit]
+Description=Every five minutes
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now nexus-sleep.timer
+systemctl enable nexus.service
+systemctl start --no-block nexus.service

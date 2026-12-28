@@ -193,6 +193,7 @@ services:
       NEXUS_AIRFLOW_SCREEN: http://localhost:8280
       NEXUS_DAGS_FOLDER: /dags
       NEXUS_JOBS_FOLDER: /jobs
+      NEXUS_LONGEST_WORK_HOURS: ${NEXUS_LONGEST_WORK_HOURS:-0}
       # VS Code in the browser; dev.sh leaves the first one empty when its image could not be made.
       NEXUS_EDITOR_DOOR: ${NEXUS_EDITOR_DOOR-http://editor:8090}
       NEXUS_EDITOR_SCREEN: http://localhost:5280

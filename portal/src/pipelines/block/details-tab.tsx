@@ -4,7 +4,7 @@ import { TextLink } from '../../components/text-link';
 import { TextButton } from '../control/ui';
 import { momentOf } from '../control/words';
 import { INK, LINE, MONO } from '../parts';
-import { minutes, secondsOf } from '../time';
+import { minutes, secondsOf, timeLimit } from '../time';
 import { Pad } from './pad';
 
 import type { BlockDetail, PipelineDetail, RunDetail } from '../types';
@@ -29,7 +29,7 @@ export function DetailsTab(props: {
     { name: 'Pool', text: 'blocks' },
     { name: 'Places it takes', text: String(info.places) },
     { name: 'Memory limit', text: `${(info.places * PLACE_MB).toLocaleString('en-US')} MB` },
-    { name: 'Time limit', text: `${info.timeout_minutes} min` },
+    { name: 'Time limit', text: timeLimit(info.timeout_minutes) },
   ];
   const times: Fact[] = [
     { name: 'Started', text: tried?.started_at ? moment(tried.started_at) : 'Not started' },
