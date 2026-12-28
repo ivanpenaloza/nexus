@@ -32,15 +32,16 @@ if [ ! -f portal/public/maps/streets.pmtiles ]; then
   scripts/maps.sh || echo "The maps will have no streets until scripts/maps.sh works."
 fi
 
-# VS Code comes from GitHub and Open VSX, and Kiro from AWS. A company can close any of them, and
-# Nexus works without it.
+# VS Code comes from GitHub and Open VSX, and Kiro from AWS. A company can close any of them. The
+# rest of Nexus works without it, but it is the only editor.
 echo "Preparing VS Code (the first time takes some minutes)..."
 vscode() { docker compose --profile editor build --quiet editor; }
 if vscode || { echo "Trying again without Kiro..." && NEXUS_EDITOR_KIRO=no vscode; }; then
   export COMPOSE_PROFILES=editor
 else
   export NEXUS_EDITOR_DOOR=
-  echo "VS Code could not be prepared, so models use the simple editor of Nexus. The rest works."
+  echo "VS Code could not be prepared. Until it is, the files of the models can be read and not changed."
+  echo "Look at what failed above, and start this again. The rest of Nexus works."
 fi
 
 echo "Portal   http://localhost:5180"

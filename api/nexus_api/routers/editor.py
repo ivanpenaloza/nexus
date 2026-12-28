@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 
 from nexus_api.clock import aware, now
 from nexus_api.deps import ROLES, Db, bearer_token, fail
@@ -23,10 +24,11 @@ from nexus_api.models import (
     ProjectMember,
     Workspace,
 )
-from nexus_api.routers.making import FileIn, Path, PlaceIn
 from nexus_api.security import token_digest
 
 router = APIRouter(prefix="/editor", tags=["VS Code"])
+
+Path = Annotated[str, Field(min_length=1, max_length=workspace.LONGEST_PATH)]
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,12 @@ def read_file(path: Path, key: Key, db: Db):
     return {"path": file.path, "version": file.version, "text": file.text}
 
 
+class FileIn(BaseModel):
+    path: Path
+    text: str
+    version: int | None  # the one it was read with; none for a new file
+
+
 @router.put("/file")
 def save_file(body: FileIn, key: Key, db: Db):
     _, file = workspace.save(
@@ -86,14 +94,15 @@ def save_file(body: FileIn, key: Key, db: Db):
     return {"path": file.path, "version": file.version}
 
 
-class RemoveIn(PlaceIn):
+class RemoveIn(BaseModel):
+    path: Path
     version: int  # the one that the person saw
 
 
 @router.post("/remove")
 def remove_file(body: RemoveIn, key: Key, db: Db):
     _, undo = workspace.remove(
-        db, key.project, key.model, body.path, key.account.email, version=body.version
+        db, key.project, key.model, body.path, body.version, key.account.email
     )
     db.commit()
     return {"undo": undo}

@@ -213,8 +213,8 @@ It is VS Code in the browser, with the files of the model, for editors and owner
 | Run and debug | **▷** above the code, or F5 to stop at a breakpoint. A file of any folder finds the others of the model, as in a training (`from features.more import add`) |
 | Extensions | Python, Pyright (basedpyright), Ruff, the debugger, Jupyter, Error Lens, autoDocstring, Python Indent, YAML, TOML and Material Icon Theme. Others can be added from Open VSX |
 
-- **Viewers** see the same screen, and read the files without VS Code.
-- **When VS Code does not answer**, the screen says so and gives the simple editor of Nexus, with the same files. If the page stays empty, press **Change to the simple editor**, at the end of the **Train** panel. Where there is no VS Code, that one opens directly. It will go away when every place where Nexus runs has VS Code.
+- **Viewers** see the same screen, and only read the files, as plain text without VS Code.
+- **VS Code is the only editor.** When it does not answer, its place says why and has **Try again**. Meanwhile, training, comparing and making versions still work, but nobody can change the files.
 - **If two people change the same file**, nothing is lost: VS Code shows both texts and asks which one stays.
 - **There is no data in VS Code**, on purpose. It has a terminal and internet, so records of customers never go there, and neither does what the code says while it trains. To try the code with data, press **Train**. To try something in the terminal or in a notebook, invent a small table.
 - **When its server starts again**, VS Code opens again by itself, with what you had written. If it does not come back in a minute, the page keeps the text and says so: do not close it, and press **Try again**.
@@ -226,7 +226,7 @@ It is VS Code in the browser, with the files of the model, for editors and owner
 - The key that VS Code has opens only the files of one model, and ends with the session of the person.
 - **Licences.** VS Code here is code-server, which is open source (MIT) and uses the Open VSX store. The store of Microsoft is only for Microsoft's own VS Code, so Pylance and GitHub Copilot are not here.
 - **Kiro needs an account and a licence.** On your own computer you can use a personal account. For the code of a company, use only the subscription of the company. To leave Kiro out, write `NEXUS_EDITOR_KIRO=no` in `.env` and start `scripts/dev.sh` again.
-- On one computer there is one VS Code for everybody who uses it, with one terminal and one login of Kiro. On the server of AWS each person has their own, a Pod of Kubernetes with the same image (`person_editors.py`). It ends 10 minutes after they close it, and what they had there stays. Three people can have it open at once; while it is full, the others get the simple editor. It has another address, so the code of people never shares one with the session of Nexus.
+- On one computer there is one VS Code for everybody who uses it, with one terminal and one login of Kiro. On the server of AWS each person has their own, a Pod of Kubernetes with the same image (`person_editors.py`). It ends 10 minutes after they close it, and what they had there stays. Three people can have it open at once; while it is full, the others are told to try again in some minutes. It has another address, so the code of people never shares one with the session of Nexus.
 
 **To update VS Code**, once a month, or in days when there is a security problem:
 

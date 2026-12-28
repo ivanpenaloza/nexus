@@ -14,7 +14,7 @@ import { Terminal } from './terminal';
 import { TrainPanel } from './train-panel';
 import { VersionPanel } from './version-panel';
 
-import type { ReactNode, Ref } from 'react';
+import type { Ref } from 'react';
 import type { FilesState, TrainingDetail, Trainings } from '../types';
 
 export const PANELS = [
@@ -39,7 +39,6 @@ type Props = {
   show: (next: { training?: string; panel?: Panel }) => void;
   isFolded: boolean;
   onFold: (isFolded: boolean) => void;
-  help?: ReactNode;
 };
 
 const FOCUS = { ':focus-visible': { outline: '3px solid #0B5CAD', outlineOffset: '-3px' } };
@@ -201,11 +200,6 @@ function Inside(props: Props) {
       {panel === 'train' && state.libraries.length > 0 && (
         <p className={css({ margin: 0, fontSize: '13px', lineHeight: '19px', color: '#56707A' })}>
           Libraries of a training: {state.libraries.join(' · ')}
-        </p>
-      )}
-      {panel === 'train' && props.help && (
-        <p className={css({ margin: 0, fontSize: '13px', lineHeight: '19px', color: '#56707A' })}>
-          {props.help}
         </p>
       )}
     </>

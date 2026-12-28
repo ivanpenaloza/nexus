@@ -1,27 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Button } from 'baseui/button';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useApi } from '../../api/api-context';
 import { useProject } from '../../api/hooks';
-import { Loaded, Loading } from '../../components/layout';
+import { Loaded } from '../../components/layout';
 import { useProjectKey } from '../../pages/use-project-key';
 import { useFilesState } from '../hooks';
 import { ProcessSteps } from '../process-steps';
 import { NoFiles } from '../trainings/no-files';
 import { FullPage } from './full-page';
-import { nameOf, unsavedIn } from './keeper';
-import { Notice, PlainButton } from './notice';
+import { ReadFiles } from './read-files';
 import { VsCodeFrame } from './vscode-frame';
 import { Head, Workbench } from './workbench';
 
 import type { FilesState } from '../types';
 import type { Undo } from './workbench';
-
-// Only for viewers, and for editors when there is no VS Code.
-const SimpleEditor = lazy(() =>
-  import('./simple-editor').then((page) => ({ default: page.SimpleEditor }))
-);
 
 export function EditorPage() {
   const project = useProjectKey();
@@ -64,7 +56,7 @@ function Editor({ project, model }: { project: string; model: string }) {
   );
 }
 
-/** VS Code, for whoever can write. The simple editor is for reading, and when it does not open. */
+/** VS Code, for whoever can write. Viewers read the files without it. */
 function Files(props: { project: string; model: string; canEdit: boolean; state: FilesState }) {
   const { project, model, canEdit, state } = props;
   const { pathname, search, state: given } = useLocation();
@@ -79,62 +71,13 @@ function Files(props: { project: string; model: string; canEdit: boolean; state:
       ? { said: `These are the files of ${from.codeOf}`, code: from.undo }
       : null
   );
-  const [instead, setInstead] = useState<'off' | 'chosen' | null>(null);
-  const shared = { project, model, canEdit, undo, setUndo };
-  const turnOff = useCallback(() => setInstead('off'), []);
-  const choose = () => setInstead('chosen');
-
-  if (canEdit && state.has_vscode && !instead) {
-    return (
-      <Workbench
-        {...shared}
-        state={state}
-        help={
-          <>
-            Does VS Code not open?{' '}
-            <PlainButton onPress={choose}>Change to the simple editor</PlainButton>
-          </>
-        }
-      >
-        <LeftBehind project={project} model={model} onLook={choose} />
-        <VsCodeFrame project={project} model={model} onOff={turnOff} onSimple={choose} />
-      </Workbench>
-    );
-  }
   return (
-    <Suspense fallback={<Loading />}>
-      <SimpleEditor
-        {...shared}
-        firstFile={from?.codeOf ? 'nexus.yaml' : null}
-        instead={canEdit ? instead : null}
-        onVsCode={() => setInstead(null)}
-      />
-    </Suspense>
-  );
-}
-
-/** Text of the simple editor that could not be saved. VS Code does not have it, so it is said. */
-function LeftBehind(props: { project: string; model: string; onLook: () => void }) {
-  const { email } = useApi();
-  const look = () => unsavedIn(nameOf(email, props.project, props.model)).join(', ');
-  const [files, setFiles] = useState(look);
-  // It can still be on its way to Nexus, from the page of before.
-  useEffect(() => {
-    if (!files) return;
-    const again = setInterval(() => setFiles(look()), 2000);
-    return () => clearInterval(again);
-  });
-  if (!files) return null;
-  return (
-    <Notice
-      isWarning
-      action={
-        <Button size="compact" kind="tertiary" onClick={props.onLook}>
-          Look at it
-        </Button>
-      }
-    >
-      What you wrote before in the simple editor is not saved: {files}.
-    </Notice>
+    <Workbench {...{ project, model, canEdit, state, undo, setUndo }}>
+      {canEdit ? (
+        <VsCodeFrame project={project} model={model} />
+      ) : (
+        <ReadFiles project={project} model={model} />
+      )}
+    </Workbench>
   );
 }

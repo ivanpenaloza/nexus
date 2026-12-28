@@ -33,8 +33,8 @@ log = logging.getLogger(__name__)
 ANSWER_SECONDS = (2, 5)  # to connect, and to answer
 CODE, DOOR = 8080, 8090  # editor/nexus_editor/__main__.py
 TICKET_SECONDS = 60
-OFF = "VS Code is not on. Try again in a moment, or use the simple editor."
-FULL = "Everybody's VS Code is in use now. Use the simple editor, or try again in some minutes."
+OFF = "VS Code is not on. Try again in a moment."
+FULL = "Every VS Code of this server is in use now. Try again in some minutes."
 SLOW = "VS Code is still getting ready. Try again in a minute."
 
 

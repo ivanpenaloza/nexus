@@ -49,7 +49,7 @@ What is inside the $85, before tax:
 
 **What costs nothing, and why:** there is no domain, because CloudFront gives an address; no encryption key of our own, because those of AWS are free; no logs in CloudWatch, because they stay on the server; and no firewall (WAF), because a small function of CloudFront lets in only our addresses. CloudFront, its private link to the server, Parameter Store and the budget are inside the free amounts of AWS.
 
-**With the $85, three people can have VS Code in the browser open at once.** It runs in the same server, so it costs nothing more. While it is full, the others write in the simple editor of Nexus. For everybody, VS Code goes on the computer of each person, and that is NOT built yet.
+**With the $85, three people can have VS Code in the browser open at once.** It runs in the same server, so it costs nothing more. While it is full, the others wait until one closes it. For everybody, VS Code goes on the computer of each person, and that is NOT built yet.
 
 These are estimates, with the public prices of AWS in Oregon on 28 December 2026. The machines, the disks and the hours come from the code; the files, the questions and the tests are guesses until there is a month of real use. `node docs/architecture/source/costs.mjs` shows every line. Change a price or a size there, and the build says which texts to correct.
 

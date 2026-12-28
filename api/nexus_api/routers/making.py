@@ -24,8 +24,7 @@ from nexus_api.making import (
     versions,
     workspace,
 )
-from nexus_api.making.recipe import Kind, WrongRecipe
-from nexus_api.making.recipe import read as read_recipe
+from nexus_api.making.recipe import Kind
 from nexus_api.models import (
     Account,
     AccountSession,
@@ -40,8 +39,6 @@ from nexus_api.training import Source
 
 everything = APIRouter(prefix="/projects/{project_key}", tags=["making models"])
 router = APIRouter(prefix="/projects/{project_key}/models/{model_key}", tags=["making models"])
-
-Path = Annotated[str, Field(min_length=1, max_length=workspace.LONGEST_PATH)]
 
 
 def _can_edit(db: Session, project: Project, caller: Account) -> bool:
@@ -99,67 +96,6 @@ def create_files(model_key: str, project: Editable, db: Db, caller: Caller):
     return workspace.out(db, model, space)
 
 
-class FileIn(BaseModel):
-    path: Path
-    text: str
-    version: int | None  # the one it was read with; none for a new file
-
-
-@router.put("/workspace/file")
-def save_file(model_key: str, body: FileIn, project: Editable, db: Db, caller: Caller):
-    model = find_model(db, project, model_key)
-    space, file = workspace.save(
-        db, project, model, body.path, body.text, body.version, caller.email
-    )
-    db.commit()
-    files = workspace.texts(space)
-    try:
-        recipe = read_recipe(files, model.model_type)
-    except WrongRecipe:
-        recipe = None
-    return {
-        "path": file.path,
-        "version": file.version,
-        "kind": recipe.kind if recipe else "other",
-        "train_file": recipe.train if recipe else None,
-        "why_not": workspace.why_not(db, model, files),
-    }
-
-
-class PlaceIn(BaseModel):
-    path: Path
-
-
-class MoveIn(BaseModel):
-    path: Path
-    to: Path
-
-
-@router.post("/workspace/folder")
-def new_folder(model_key: str, body: PlaceIn, project: Editable, db: Db, caller: Caller):
-    model = find_model(db, project, model_key)
-    space = workspace.new_folder(db, project, model, body.path, caller.email)
-    db.commit()
-    return workspace.out(db, model, space)
-
-
-@router.post("/workspace/move")
-def move(model_key: str, body: MoveIn, project: Editable, db: Db, caller: Caller):
-    """Another name or another folder, for a file or a folder with what is inside."""
-    model = find_model(db, project, model_key)
-    space = workspace.move(db, project, model, body.path, body.to, caller.email)
-    db.commit()
-    return workspace.out(db, model, space)
-
-
-@router.post("/workspace/remove")
-def remove(model_key: str, body: PlaceIn, project: Editable, db: Db, caller: Caller):
-    model = find_model(db, project, model_key)
-    space, undo = workspace.remove(db, project, model, body.path, caller.email)
-    db.commit()
-    return workspace.out(db, model, space, undo)
-
-
 class CodeIn(BaseModel):
     code: str = Field(max_length=32)
 
@@ -213,7 +149,7 @@ def open_vscode(
     model = find_model(db, project, model_key)
     place = editors.get_editors()
     if place is None:
-        raise fail(404, "not-found", "This Nexus has no VS Code. Use the simple editor.")
+        raise fail(404, "not-found", "This Nexus has no VS Code. The files can only be read.")
     if workspace.of(db, model) is None:
         raise fail(409, "not-ready", "Create the files of this model first.")
     bench = editors.Bench(caller.id, project.key, model.key, token_digest(token))

@@ -12,8 +12,6 @@ import type { Unsaved } from '../types';
 
 const FRAME = 'nexus-vscode';
 const SLOW_MS = 25_000;
-/** This Nexus has no VS Code, or it is not on. Any other problem would also stop the other editor. */
-const OFF = [404, 503];
 /** While its server starts again, there is no answer, or this one. */
 const STARTING = [0, 503];
 const RETURN_MS = 60_000;
@@ -23,15 +21,7 @@ const MOST_FILES = 20;
 const MOST_TEXT = 200_000;
 
 /** The complete VS Code, with the files of a model. What is saved there is saved in Nexus. */
-export function VsCodeFrame(props: {
-  project: string;
-  model: string;
-  /** It is not on. */
-  onOff: () => void;
-  /** The person does not want to wait for it. */
-  onSimple: () => void;
-}) {
-  const { project, model, onOff, onSimple } = props;
+export function VsCodeFrame({ project, model }: { project: string; model: string }) {
   const [css] = useStyletron();
   const { mutate, data: entrance, error } = useOpenVsCode(project, model);
   useFilesState(project, model, true); // what is saved there changes what can be trained
@@ -117,10 +107,6 @@ export function VsCodeFrame(props: {
       isOver = true;
     };
   }, [entrance]);
-  const isOff = error instanceof ApiError && OFF.includes(error.status);
-  useEffect(() => {
-    if (isOff && !isReturning && left.length === 0) onOff();
-  }, [isOff, isReturning, left, onOff]);
   useEffect(() => {
     if (isShown) return;
     const slow = setTimeout(() => setIsSlow(true), SLOW_MS);
@@ -174,14 +160,7 @@ export function VsCodeFrame(props: {
             <span role="status">VS Code is taking long to open.</span>
           )}
           {(isBlocked || (!isReturning && (error || isSlow))) && (
-            <div className={css({ display: 'flex', flexWrap: 'wrap', gap: '8px' })}>
-              <Button onClick={again}>Try again</Button>
-              {left.length === 0 && (
-                <Button kind="secondary" onClick={onSimple}>
-                  Use the simple editor
-                </Button>
-              )}
-            </div>
+            <Button onClick={again}>Try again</Button>
           )}
         </div>
       )}

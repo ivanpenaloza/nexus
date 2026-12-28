@@ -20,7 +20,7 @@ from nexus_api.making.editors import Bench, EditorsDown, Entrance, Unsaved
 
 log = logging.getLogger(__name__)
 
-OFF = "VS Code is not on. Try again in a moment, or use the simple editor."
+OFF = "VS Code is not on. Try again in a moment."
 MOST_WAIT = 20  # the door answers in 15 seconds or less
 
 

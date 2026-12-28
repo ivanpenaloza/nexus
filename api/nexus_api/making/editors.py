@@ -155,5 +155,5 @@ def _connect() -> Editors | None:
     try:
         return OneEditor.of(settings)
     except RuntimeError as no:
-        log.warning("%s Models use the simple editor.", no)
+        log.warning("%s The files of the models are only read.", no)
         return None

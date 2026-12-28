@@ -18,7 +18,7 @@ import { PANELS, Results } from './results';
 import { useAction } from './use-action';
 
 import type { ReactNode } from 'react';
-import type { FilesState, ModelKind, Workspace } from '../types';
+import type { FilesState, ModelKind } from '../types';
 import type { Panel } from './results';
 
 /** What was done, and the copy that brings back what was there before. */
@@ -64,7 +64,7 @@ export function Head(props: { project: string; model: string; children?: ReactNo
   );
 }
 
-/** What is around the code, whichever the editor is: the kind of model, Train and the results. */
+/** What is around the code: the kind of model, Train and the results. */
 export function Workbench(props: {
   project: string;
   model: string;
@@ -72,15 +72,10 @@ export function Workbench(props: {
   state: FilesState;
   undo: Undo | null;
   setUndo: (undo: Undo | null) => void;
-  /** Saves what is written. The API does it by itself for VS Code. */
-  save?: () => Promise<void>;
-  onKind?: (files: Workspace) => void;
-  /** What to do when the editor does not work. */
-  help?: ReactNode;
   children: ReactNode;
 }) {
   const [css] = useStyletron();
-  const { project, model, canEdit, state, undo, setUndo, save, onKind } = props;
+  const { project, model, canEdit, state, undo, setUndo } = props;
   const [address, setAddress] = useSearchParams();
   const asked = PANELS.find((one) => one.id === address.get('panel'))?.id;
   // Who comes for one panel, as from Make version, sees it.
@@ -135,7 +130,6 @@ export function Workbench(props: {
   const restore = useRestore(project, model);
   const setKind = useSetKind(project, model);
   const start = useAction(async () => {
-    await save?.();
     const before = folds.current;
     const started = await train.mutateAsync({ long: long.isLong });
     long.say(false);
@@ -146,18 +140,15 @@ export function Workbench(props: {
   });
   const bringBack = useAction(async () => {
     if (!undo) return;
-    await save?.();
     const back = await restore.mutateAsync({ code: undo.code });
     // What was written since then went away too, so this can also be undone.
     setUndo(back.undo ? { said: 'The files are as they were before', code: back.undo } : null);
   });
   const chooseKind = useAction(async (kind: ModelKind) => {
-    await save?.();
     const changed = await setKind.mutateAsync({ kind });
     if (changed.undo && changed.train_file) {
       setUndo({ said: `nexus.yaml now trains ${changed.train_file}`, code: changed.undo });
     }
-    onKind?.(changed);
   });
   const isBusy =
     start.isGoing || ours.some(isMoving) || (training.data ? isMoving(training.data) : false);
@@ -249,7 +240,6 @@ export function Workbench(props: {
           {...{ project, model, canEdit, state, list, training, panel, show, isFolded }}
           trainingKey={key}
           onFold={fold}
-          help={props.help}
         />
       </div>
     </>

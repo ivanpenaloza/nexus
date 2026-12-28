@@ -42,7 +42,7 @@ Nexus enters with the key that Kubernetes writes in the Secret `nexus` of `nexus
 | `NEXUS_RUNNER_IMAGE` | The image that runs the code |
 | `NEXUS_EDITORS_PLACE` | `kubernetes`. Without it, VS Code is the container of one computer |
 | `NEXUS_EDITOR_IMAGE`, `NEXUS_EDITOR_API` | The image of VS Code, and where its Pods find the API |
-| `NEXUS_EDITOR_SCREEN` | The address of VS Code for the browser. Empty: there is only the simple editor |
+| `NEXUS_EDITOR_SCREEN` | The address of VS Code for the browser. Empty: there is no VS Code, and the files are only read |
 | `NEXUS_JOB_SIZES` | Other sizes for a kind of job, for larger machines |
 
 ## What changes in EKS

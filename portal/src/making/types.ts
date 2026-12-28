@@ -32,8 +32,6 @@ export type FilesState = {
   why_not: string | null;
   /** The libraries that the code can use, as "xgboost-cpu 3.5.0". */
   libraries: string[];
-  /** Whether this Nexus has VS Code in the browser. */
-  has_vscode: boolean;
 };
 
 export type Workspace = FilesState & {
@@ -44,10 +42,10 @@ export type Workspace = FilesState & {
   undo: string | null;
 };
 
-/** How the browser goes into VS Code: it sends these fields, as a form, to this address. */
 /** What VS Code had not saved when it lost its server. `seen` is when it last read the file. */
 export type Unsaved = { path: string; text: string; seen: number };
 
+/** How the browser goes into VS Code: it sends these fields, as a form, to this address. */
 export type VsCodeEntrance = { address: string; fields: Record<string, string> };
 
 // Trainings ---------------------------------------------------------------------

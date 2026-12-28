@@ -62,7 +62,6 @@ def texts(person) -> dict[str, str]:
 
 
 def test_a_model_is_written_in_vscode(studio, runner, beside):  # noqa: F811
-    assert ok(studio.get(W))["has_vscode"] is True
     folder, bench = open_it(studio, beside)
     assert (folder / "training/trees.py").read_text() == texts(studio)["training/trees.py"]
 
@@ -145,7 +144,7 @@ def test_how_the_files_are_is_said_without_them(studio, grace, runner, beside): 
     asked, all_of_it = ok(studio.get(f"{W}/state")), ok(studio.get(W))
     assert asked == {name: all_of_it[name] for name in asked}
     assert set(all_of_it) - set(asked) == {"files", "folders", "training_set", "undo"}
-    assert asked["kind"] == "trees" and asked["has_vscode"] is True and asked["why_not"] is None
+    assert asked["kind"] == "trees" and asked["why_not"] is None
     save(studio, "nexus.yaml", lambda text: text.replace("train:", "trains:"))
     broken = ok(studio.get(f"{W}/state"))
     assert broken["kind"] == "other" and "nexus.yaml" in broken["why_not"]
@@ -300,10 +299,10 @@ def test_when_vscode_is_not_there(bank, runner, beside, monkeypatch):  # noqa: F
     ok(bank.post(W), 201)
     beside.turn_off()
     said = bank.post(f"{M}/vscode")
-    assert said.status_code == 503 and "simple editor" in said.json()["detail"]["message"]
+    assert said.status_code == 503 and "Try again" in said.json()["detail"]["message"]
     monkeypatch.setattr(editors, "_connect", lambda: None)
     assert bank.post(f"{M}/vscode").status_code == 404
-    assert ok(bank.get(W))["has_vscode"] is False
+    assert ok(bank.get(W))["files"]  # they are still read
 
 
 def test_the_chat_offers_kiro_only_to_who_has_vscode(studio, grace, runner, beside):  # noqa: F811

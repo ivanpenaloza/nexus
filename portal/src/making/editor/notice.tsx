@@ -23,25 +23,3 @@ export function Notice(props: { children: ReactNode; action?: ReactNode; isWarni
     </div>
   );
 }
-
-/** A button inside a sentence. */
-export function PlainButton(props: { children: ReactNode; onPress: () => void }) {
-  const [css] = useStyletron();
-  return (
-    <button
-      type="button"
-      onClick={props.onPress}
-      className={css({
-        padding: 0,
-        border: 0,
-        font: 'inherit',
-        color: 'inherit',
-        backgroundColor: 'transparent',
-        textDecoration: 'underline',
-        cursor: 'pointer',
-      })}
-    >
-      {props.children}
-    </button>
-  );
-}

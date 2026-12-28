@@ -61,7 +61,7 @@ RUN mkdir runner/nexus_runner && touch runner/nexus_runner/__init__.py \
 COPY --from=code /usr/lib/code-server /usr/lib/code-server
 RUN ln -s /usr/lib/code-server/bin/code-server /usr/bin/code-server
 COPY --from=kiro /kiro/bin/ /usr/local/bin/
-# The folders of a model have the same icons as in the simple editor.
+# The folders of a model have the same icons as in the pages of Nexus.
 RUN python -c "import json, pathlib; \
     file = next(pathlib.Path('/usr/lib/code-server/lib/vscode/extensions').glob('pkief.*/dist/material-icons.json')); \
     icons = json.loads(file.read_text()); own = {'training': 'folder-robot', 'inference': 'folder-target'}; \

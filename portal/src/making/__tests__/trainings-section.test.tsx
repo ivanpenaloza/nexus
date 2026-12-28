@@ -71,7 +71,7 @@ it('opens the code of a training, and says whose it is', async () => {
   expect(within(await rowOf('Run 3')).queryByRole('button', { name: 'Open code' })).toBeNull();
   await userEvent.click(within(await rowOf('Run 44')).getByRole('button', { name: 'Open code' }));
   expect(await screen.findByText(/These are the files of Run 44/)).toBeDefined();
-  expect(sent).toHaveLength(1);
+  expect(sent.map((one) => one.path)).toEqual([`${API}/trainings/44/open-code`, `${API}/vscode`]);
   expect(window.location.pathname).toBe(`${PAGE}/editor`);
 });
 
@@ -101,7 +101,7 @@ it('trains from the list, and creates the files of a model that has none', async
     answers: { [`POST ${API}/workspace`]: () => empty.change({ exists: true }) },
   });
   await userEvent.click(await screen.findByRole('button', { name: 'Create the files' }));
-  expect(await screen.findByRole('navigation', { name: 'Files of the model' })).toBeDefined();
+  expect(await screen.findByTitle('VS Code')).toBeDefined();
 });
 
 it('shows viewers the results without the buttons', async () => {

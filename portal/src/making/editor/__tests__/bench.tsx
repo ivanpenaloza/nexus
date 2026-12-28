@@ -3,7 +3,6 @@ import { vi } from 'vitest';
 
 import { ACCESS_SESSION_STORAGE_KEY } from '../../../access/constants';
 import { App } from '../../../app';
-import { forgetKeepers } from '../keeper';
 
 import type { Training, TrainingDetail, Workspace } from '../../types';
 
@@ -40,7 +39,6 @@ export const WORKSPACE: Workspace = {
   why_not: null,
   libraries: ['xgboost-cpu 3.5.0', 'scikit-learn 1.10.0'],
   undo: null,
-  has_vscode: false,
 };
 
 export const RUN: TrainingDetail = {
@@ -117,7 +115,7 @@ type Sent = { method: string; path: string; body: Record<string, unknown> | unde
 type Reply = { status?: number; body: unknown };
 type Answer = Reply | ((body: Record<string, unknown> | undefined) => Reply);
 
-/** Opens a page with an API that remembers the files. */
+/** Opens a page with an API that remembers what is asked of it. */
 export function openPage(
   address: string,
   options: {
@@ -162,8 +160,8 @@ export function openPage(
     },
     [`GET ${of}/workspace`]: () => ({ body: workspace }),
     [`GET ${of}/workspace/state`]: () => {
-      const { exists, kind, train_file, why_not, libraries, has_vscode } = workspace;
-      return { body: { exists, kind, train_file, why_not, libraries, has_vscode } };
+      const { exists, kind, train_file, why_not, libraries } = workspace;
+      return { body: { exists, kind, train_file, why_not, libraries } };
     },
     [`GET ${of}/trainings`]: {
       body: {
@@ -174,25 +172,7 @@ export function openPage(
       },
     },
     ...Object.fromEntries(trainings.map((t) => [`GET ${of}/trainings/${t.key}`, { body: t }])),
-    [`PUT ${of}/workspace/file`]: (body) => {
-      const { path, text, version } = body as { path: string; text: string; version: number };
-      const file = { path, text, version: (version ?? 0) + 1 };
-      change({ files: [...workspace.files.filter((f) => f.path !== path), file] });
-      const { kind, train_file, why_not } = workspace;
-      return { body: { path, version: file.version, kind, train_file, why_not } };
-    },
-    [`POST ${of}/workspace/remove`]: (body) =>
-      change({
-        files: workspace.files.filter((f) => f.path !== body?.path),
-        undo: 'before-this',
-      }),
     [`POST ${of}/workspace/restore`]: () => change({ files: WORKSPACE.files, undo: null }),
-    [`POST ${of}/workspace/move`]: (body) =>
-      change({
-        files: workspace.files.map((f) =>
-          f.path === body?.path ? { ...f, path: String(body.to) } : f
-        ),
-      }),
     [`POST ${of}/workspace/kind`]: (body) =>
       change({
         kind: body?.kind as Workspace['kind'],
@@ -233,7 +213,6 @@ export function openPage(
 export function closePage() {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  forgetKeepers();
   window.localStorage.clear();
   window.history.pushState({}, '', '/');
 }

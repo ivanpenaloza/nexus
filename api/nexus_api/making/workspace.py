@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from nexus_api import audit
 from nexus_api.clock import aware, now
 from nexus_api.deps import fail
-from nexus_api.making import editors, jobs, recipe, starter, training_sets
+from nexus_api.making import jobs, recipe, starter, training_sets
 from nexus_api.making.recipe import Kind, Recipe, WrongRecipe
 from nexus_api.models import (
     AuditRecord,
@@ -126,7 +126,6 @@ def _state(db: Session, model: Model, files: Files | None, found: Recipe | None)
         "train_file": found.train if found else None,
         "why_not": why_not(db, model, files),
         "libraries": (runner.libraries() if runner else None) or [],
-        "has_vscode": editors.get_editors() is not None,
     }
 
 
@@ -247,63 +246,24 @@ def save(
     return space, file
 
 
-def new_folder(db: Session, project: Project, model: Model, path: str, by: str) -> Workspace:
-    space = _to_change(db, model)
-    _check_place(space, check_name(path))
-    space.folders = sorted({*space.folders, path})
-    _check_size(space)
-    _said(db, project, model, by, "code.folder-added", folder=path)
-    return space
-
-
-def move(db: Session, project: Project, model: Model, path: str, to: str, by: str) -> Workspace:
-    """Another name or place, for a file or for a folder with everything inside."""
-    space = _to_change(db, model)
-    _check_there(space, path)
-    if to == path:
-        return space
-    check_name(to)
-    if to.startswith(f"{path}/"):
-        raise fail(422, "bad-name", "A folder cannot go inside itself.")
-    _check_place(space, to)
-
-    def moved(one: str) -> str:
-        return to + one[len(path) :] if one == path or one.startswith(f"{path}/") else one
-
-    files = {moved(file.path): file.text for file in space.files}
-    for name in files:
-        check_name(name)
-    folders = {moved(folder) for folder in folders_of(space)}
-    _write(space, files, by)
-    space.folders = sorted(folders)
-    _said(db, project, model, by, "code.moved", what=path, to=to)
-    db.flush()
-    return space
-
-
 def remove(
-    db: Session, project: Project, model: Model, path: str, by: str, version: int | None = None
+    db: Session, project: Project, model: Model, path: str, version: int, by: str
 ) -> tuple[Workspace, str]:
-    """With a version, only that file and only if nobody changed it since."""
+    """One file, only if nobody changed it since."""
     space = _to_change(db, model)
-    _check_there(space, path)
-    if version is not None and version not in [f.version for f in space.files if f.path == path]:
+    file = next((file for file in space.files if file.path == path), None)
+    if file is None:
+        raise fail(404, "not-found", "That is no longer there.")
+    if file.version != version:
         raise fail(409, "changed", "Someone saved this file after you opened it.")
-
-    def stays(one: str) -> bool:
-        return one != path and not one.startswith(f"{path}/")
-
-    files = {name: text for name, text in texts(space).items() if stays(name)}
+    files = {name: text for name, text in texts(space).items() if name != path}
     if not files:
         raise fail(409, "last-file", "A model needs one file or more.")
-    code = (_same_copy(db, space, by, path) if version else None) or keep_copy(db, space, by)
-    known = folders_of(space)
-    if version is not None:
-        # In VS Code the folder went away with its last file. One that stayed here could not be
-        # seen nor deleted from there.
-        used = {above for name in files for above in _above(name)}
-        known = [one for one in space.folders if one in used or one not in _above(path)]
-    folders = [folder for folder in known if stays(folder)]
+    code = _same_copy(db, space, by, path) or keep_copy(db, space, by)
+    # In VS Code the folder went away with its last file. One that stayed here could not be seen
+    # nor deleted from there.
+    used = {above for name in files for above in _above(name)}
+    folders = [one for one in space.folders if one in used or one not in _above(path)]
     _write(space, files, by)
     space.folders = folders
     _said(db, project, model, by, "code.removed", what=path)
@@ -323,11 +283,6 @@ def _same_copy(db: Session, space: Workspace, by: str, path: str) -> str | None:
     if last is None or last.created_by != by or now() - aware(last.created_at) > TOGETHER:
         return None
     return last.code if last.files.get(path) == texts(space)[path] else None
-
-
-def _check_there(space: Workspace, path: str) -> None:
-    if path not in {file.path for file in space.files} and path not in folders_of(space):
-        raise fail(404, "not-found", "That is no longer there.")
 
 
 def replace(

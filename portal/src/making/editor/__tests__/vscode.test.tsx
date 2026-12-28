@@ -1,9 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { EditorView } from '@codemirror/view';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { forgetKeepers } from '../keeper';
 import { closePage, MODEL, NETWORK, openPage, PAGE, PROJECT, RUN } from './bench';
 
 import type { TrainingDetail } from '../../types';
@@ -15,7 +13,7 @@ const API = `/api/projects/${PROJECT}/models/${MODEL}`;
 const OPEN = `POST ${API}/vscode`;
 const ENTRANCE = { address: 'http://localhost:5280/login?to=x', fields: { password: 'secret' } };
 const OFF = { detail: { error: 'unavailable', message: 'VS Code is not on.' } };
-const ON = { workspace: { has_vscode: true }, answers: { [OPEN]: { body: ENTRANCE } } };
+const ON = { answers: { [OPEN]: { body: ENTRANCE } } };
 
 const submitted = vi.fn();
 beforeEach(() => {
@@ -32,7 +30,6 @@ afterEach(() => {
 });
 
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
-const simple = () => screen.findByRole('textbox', { name: /^Code of/ });
 
 it('is VS Code, and goes in with a form, so the password is never in an address', async () => {
   openPage(EDITOR, ON);
@@ -40,7 +37,6 @@ it('is VS Code, and goes in with a form, so the password is never in an address'
   const frame = screen.getByTitle<HTMLIFrameElement>('VS Code');
   expect(submitted).toHaveBeenCalledWith(ENTRANCE.address, frame.name, ENTRANCE.fields);
   expect(window.location.href).not.toContain('secret');
-  expect(screen.queryByRole('textbox', { name: /^Code of/ })).toBeNull();
 });
 
 it('goes on from the address that VS Code had before', async () => {
@@ -108,41 +104,23 @@ it('folds the results in a thin bar, and remembers it', async () => {
   expect(screen.getByRole('button', { name: 'Fold the results away' })).toBeDefined();
 });
 
-it('gives the simple editor when VS Code is off, says so, and tries again', async () => {
+it.each([
+  [503, 'VS Code is not on.'],
+  [404, 'This Nexus has no VS Code.'],
+  [403, 'You can no longer change this.'],
+])('says why VS Code does not open, and tries again: %i', async (status, message) => {
   let isOn = false;
-  openPage(EDITOR, {
-    ...ON,
-    answers: { [OPEN]: () => (isOn ? { body: ENTRANCE } : { status: 503, body: OFF }) },
-  });
-  expect(await simple()).toBeDefined();
-  expect(screen.getByText(/VS Code does not answer/)).toBeDefined();
+  const body = { detail: { error: 'x', message } };
+  openPage(EDITOR, { answers: { [OPEN]: () => (isOn ? { body: ENTRANCE } : { status, body }) } });
+  expect(await screen.findByText(message)).toBeDefined();
+  // The rest of the page goes on.
+  expect(screen.getByRole('button', { name: 'Train again' })).toHaveProperty('disabled', false);
   await press('Try again');
-  expect(await simple()).toBeDefined();
+  expect(await screen.findByText(message)).toBeDefined();
   isOn = true;
   await press('Try again');
   await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1));
-  expect(screen.queryByText(/VS Code does not answer/)).toBeNull();
-});
-
-it('does not hide any other problem behind the simple editor', async () => {
-  const body = { detail: { error: 'not-allowed', message: 'You can no longer change this.' } };
-  openPage(EDITOR, { ...ON, answers: { [OPEN]: { status: 403, body } } });
-  expect(await screen.findByText('You can no longer change this.')).toBeDefined();
-  await press('Use the simple editor');
-  expect(await simple()).toBeDefined();
-});
-
-it('never opens for a viewer, nor where there is none', async () => {
-  const { sent } = openPage(EDITOR, { ...ON, role: 'viewer' });
-  expect(await simple()).toBeDefined();
-  expect(screen.getByText(/You can read these files/)).toBeDefined();
-  expect(sent).toEqual([]);
-  cleanup();
-  closePage();
-  openPage(EDITOR);
-  expect(await simple()).toBeDefined();
-  expect(screen.queryByTitle('VS Code')).toBeNull();
-  expect(screen.queryByText(/VS Code/)).toBeNull();
+  expect(screen.queryByText(message)).toBeNull();
 });
 
 it('opens the code of a training, says it once, and can go back', async () => {
@@ -213,7 +191,7 @@ it('says why it cannot train and that a training failed, also when folded', asyn
   window.localStorage.setItem(FOLDED, 'yes');
   openPage(EDITOR, {
     ...ON,
-    workspace: { has_vscode: true, why_not: 'Prepare its training set first.' },
+    workspace: { why_not: 'Prepare its training set first.' },
     trainings: [{ ...RUN, state: 'failed', problem: 'No memory.', validation: {}, points: [] }],
   });
   expect(await screen.findByText(/Prepare its training set first/)).toBeDefined();
@@ -259,41 +237,13 @@ it('says when the browser cannot reach VS Code, instead of a broken frame', asyn
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('lets the person choose the simple editor, and go back', async () => {
-  openPage(EDITOR, ON);
-  await press('Change to the simple editor');
-  expect(await simple()).toBeDefined();
-  expect(screen.queryByText(/does not answer/)).toBeNull();
-  await press('Open VS Code');
-  expect(await screen.findByTitle('VS Code')).toBeDefined();
-});
-
-it('never leaves out of sight what the simple editor could not save', async () => {
-  const taken = { detail: { error: 'changed', message: 'Someone saved it.' } };
-  const answers = { ...ON.answers, [`PUT ${API}/workspace/file`]: { status: 409, body: taken } };
-  openPage(EDITOR, { ...ON, answers });
-  await press('Change to the simple editor');
-  const view = EditorView.findFromDOM(await simple())!;
-  view.dispatch({ changes: { from: 0, insert: '# mine\n' } });
-  await press('Open VS Code');
-  expect(await screen.findByText(/Someone else changed this file too/)).toBeDefined();
-  expect(screen.getByText(/Some text is not saved yet/)).toBeDefined();
-  expect(screen.queryByTitle('VS Code')).toBeNull();
-
-  // Another day, VS Code opens first.
-  cleanup();
-  forgetKeepers();
-  openPage(EDITOR, { ...ON, answers });
-  expect(await screen.findByText(/is not saved: training\/trees.py/)).toBeDefined();
-  await press('Look at it');
-  expect((await simple()).textContent).toContain('# mine');
-});
-
 it('asks how the files are only while VS Code is open', async () => {
   const asked = async (role: string) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     openPage(EDITOR, { ...ON, role });
-    await (role === 'viewer' ? simple() : screen.findByTitle('VS Code'));
+    await (role === 'viewer'
+      ? screen.findByText(/You can read these files/)
+      : screen.findByTitle('VS Code'));
     await vi.advanceTimersByTimeAsync(8000);
     const calls = vi.mocked(window.fetch).mock.calls.map(([path]) => path);
     cleanup();
@@ -359,15 +309,6 @@ it('gives the way out again when the second try is slow too', async () => {
   }
 });
 
-it('stops saying that text is not saved once it is', async () => {
-  const name = `nexus.unsaved.lucia@nexus.example.${PROJECT}.${MODEL}`;
-  window.localStorage.setItem(name, JSON.stringify([{ path: 'a.py', text: 'x', version: 1 }]));
-  openPage(EDITOR, ON);
-  expect(await screen.findByText(/is not saved: a.py/)).toBeDefined();
-  window.localStorage.removeItem(name);
-  await waitFor(() => expect(screen.queryByText(/is not saved/)).toBeNull(), { timeout: 4000 });
-});
-
 const ORIGIN = 'http://localhost:5280';
 const theFrame = () => screen.getByTitle<HTMLIFrameElement>('VS Code');
 const says = (data: unknown, origin = ORIGIN, source = theFrame().contentWindow) =>
@@ -407,7 +348,6 @@ it('opens again by itself when its server starts again, with what was not saved'
   expect(sent.map((one) => one.body?.unsaved)).toEqual([[], LEFT, LEFT]);
   fireEvent.load(theFrame());
   expect(screen.queryByText(/It is opening again/)).toBeNull();
-  expect(screen.queryByText(/VS Code does not answer/)).toBeNull();
 });
 
 it('keeps what was not saved when VS Code does not come back', async () => {
@@ -423,7 +363,6 @@ it('keeps what was not saved when VS Code does not come back', async () => {
   says(GONE);
   const alert = await screen.findByText(/is only in this page/, {}, { timeout: 10_000 });
   expect(alert.textContent).toContain('training/trees.py');
-  expect(screen.queryByRole('button', { name: 'Use the simple editor' })).toBeNull();
   isOn = true;
   await press('Try again');
   await waitFor(() => expect(submitted).toHaveBeenCalledTimes(2));

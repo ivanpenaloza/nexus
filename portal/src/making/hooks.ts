@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useApi } from '../api/api-context';
@@ -36,7 +35,6 @@ export function useWorkspace(project: string, model: string) {
   return useQuery({
     queryKey: ['making', project, model, 'workspace'],
     queryFn: () => api.get<Workspace>(`${at(project, model)}/workspace`),
-    staleTime: Infinity, // what the person is writing is never replaced by a second reading
   });
 }
 
@@ -101,12 +99,13 @@ function useChange<In, Out>(project: string, run: (api: ApiClient, body: In) => 
   return useMutation({
     mutationFn: (body: In) => run(api, body),
     onSettled: () => {
-      const isWorkspace = (key: readonly unknown[]) => key[3] === 'workspace';
-      void client.invalidateQueries({
-        queryKey: ['making', project],
-        predicate: ({ queryKey }) => !isWorkspace(queryKey),
-      });
-      for (const queryKey of [['data', project], ['pipelines'], ['projects', project]]) {
+      const touched = [
+        ['making', project],
+        ['data', project],
+        ['pipelines'],
+        ['projects', project],
+      ];
+      for (const queryKey of touched) {
         void client.invalidateQueries({ queryKey });
       }
     },
@@ -133,37 +132,6 @@ function useFilesChange<In>(
 export const useCreateFiles = (project: string, model: string) =>
   useFilesChange<void>(project, model, (api, path) => api.send('POST', path));
 
-/** Saves one file. `version` is the one it was read with, or null for a new file. */
-export function useSaveFile(project: string, model: string) {
-  const { api } = useApi();
-  return useMutation({
-    mutationFn: (file: { path: string; text: string; version: number | null }) =>
-      api.send<{
-        path: string;
-        version: number;
-        kind: Workspace['kind'];
-        train_file: string | null;
-        why_not: string | null;
-      }>('PUT', `${at(project, model)}/workspace/file`, file),
-  });
-}
-
-export const useNewFolder = (project: string, model: string) =>
-  useFilesChange<{ path: string }>(project, model, (api, path, body) =>
-    api.send('POST', `${path}/folder`, body)
-  );
-
-/** Another name or another folder, for a file or a folder with what is inside. */
-export const useMove = (project: string, model: string) =>
-  useFilesChange<{ path: string; to: string }>(project, model, (api, path, body) =>
-    api.send('POST', `${path}/move`, body)
-  );
-
-export const useRemove = (project: string, model: string) =>
-  useFilesChange<{ path: string }>(project, model, (api, path, body) =>
-    api.send('POST', `${path}/remove`, body)
-  );
-
 /** Brings back the files as they were: `undo` of a workspace. */
 export const useRestore = (project: string, model: string) =>
   useFilesChange<{ code: string }>(project, model, (api, path, body) =>
@@ -173,17 +141,6 @@ export const useRestore = (project: string, model: string) =>
 /** Leaves VS Code ready with the files of the model. What is saved there changes them. */
 export function useOpenVsCode(project: string, model: string) {
   const { api } = useApi();
-  const client = useQueryClient();
-  // What was read before is old as soon as VS Code writes, so whoever needs it reads it again.
-  useEffect(() => {
-    const isOld = () =>
-      void client.invalidateQueries({
-        queryKey: ['making', project, model, 'workspace'],
-        refetchType: 'none',
-      });
-    isOld();
-    return isOld;
-  }, [client, project, model]);
   return useMutation({
     mutationFn: (unsaved: Unsaved[]) =>
       api.send<VsCodeEntrance>('POST', `${at(project, model)}/vscode`, { unsaved }),

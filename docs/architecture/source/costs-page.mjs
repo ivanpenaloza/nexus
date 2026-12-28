@@ -33,7 +33,7 @@ All three are calculated in the same way: on from Monday to Friday, 8:00 to 18:0
 ${rows.join('\n')}
 | **Total** | ${PLANS.map((s) => `**${total(s).toFixed(2)}**`).join(' | ')} |
 
-- **Now** has no machines for code: VS Code in the browser runs in the same server, for three people at once. While it is full, the others use the simple editor of Nexus. The price assumes that later people use VS Code on their own computers, which is not built yet.
+- **Now** has no machines for code: VS Code in the browser runs in the same server, for three people at once. While it is full, the others wait until one closes it. The price assumes that later people use VS Code on their own computers, which is not built yet.
 - **EKS** has ${EDITOR_MACHINES === 2 ? 'two' : EDITOR_MACHINES} machines for code, because one is enough for 8 people. Without them it is $${withoutCode('eks')}, and the North Star is $${withoutCode('north')}.
 - In EKS, the cluster and its load balancer are paid also at night: together they are about $${Math.round(night)} with tax.
 

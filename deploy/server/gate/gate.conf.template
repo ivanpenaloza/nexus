@@ -62,6 +62,6 @@ server {
 
   location @closed {
     default_type text/plain;
-    return 403 "VS Code is closed here. Open the model again in Nexus. If this appears again, your browser does not keep the cookies of VS Code: allow them, or use the simple editor.";
+    return 403 "VS Code is closed here. Open the model again in Nexus. If this appears again, your browser does not keep the cookies of VS Code: allow them.";
   }
 }

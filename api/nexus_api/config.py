@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     # each block, and a few hours for the whole pipeline. Each training is asked with it.
     longest_work_hours: int = Field(default=0, ge=0)
     # VS Code in the browser: where Nexus asks for a folder, where people see it, and what opens
-    # both. Without a door there is only the simple editor.
+    # both. Without a door the files are only read.
     editor_door: str = ""
     editor_screen: str = ""
     editor_password: SecretStr = SecretStr("")

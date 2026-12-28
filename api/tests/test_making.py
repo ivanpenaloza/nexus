@@ -17,7 +17,8 @@ from nexus_api import db
 from nexus_api.config import get_settings
 from nexus_api.making import jobs, loop, production, told, trainings, versions
 from nexus_api.making.folder_jobs import FolderJobs
-from nexus_api.models import AuditRecord, Evaluation, Training
+from nexus_api.models import AuditRecord, EditorKey, Evaluation, Model, Project, Training
+from nexus_api.security import token_digest
 from nexus_api.tracker import TrackerLink
 from tests.conftest import Person, turn
 from tests.test_assistant_tools import use
@@ -150,10 +151,42 @@ def ok(answer, status=200):
     return answer.json()
 
 
+class VsCode:
+    """Writes the files of the model as the VS Code of a person does: with a key of its own."""
+
+    def __init__(self, person: Person) -> None:
+        self.client, key = person.client, f"vscode of {person.email}"
+        with db.new_session() as session:
+            digest = token_digest(key)
+            if session.get(EditorKey, digest) is None:
+                model = select(Model.id).join(Project).where(Model.key == "card-default")
+                here = model.where(Project.key == P.removeprefix("/projects/"))
+                its = token_digest(person.token)
+                session.add(
+                    EditorKey(digest=digest, session_digest=its, model_id=session.scalar(here))
+                )
+                session.commit()
+        self.headers = {"Authorization": f"Bearer {key}"}
+
+    def put(self, file: dict):
+        return self.client.put("/api/editor/file", json=file, headers=self.headers)
+
+    def remove(self, path: str, version: int):
+        asked = {"path": path, "version": version}
+        return self.client.post("/api/editor/remove", json=asked, headers=self.headers)
+
+
+def file_of(person, path: str) -> dict:
+    return next(file for file in ok(person.get(W))["files"] if file["path"] == path)
+
+
 def save(person, path: str, change) -> dict:
-    there = next(f for f in ok(person.get(W))["files"] if f["path"] == path)
-    text = change(there["text"])
-    return ok(person.put(f"{W}/file", json=there | {"text": text}))
+    there = file_of(person, path)
+    return ok(VsCode(person).put(there | {"text": change(there["text"])}))
+
+
+def remove(person, path: str) -> dict:
+    return ok(VsCode(person).remove(path, file_of(person, path)["version"]))
 
 
 def quick(text: str) -> str:
@@ -316,7 +349,7 @@ def test_the_models_from_before_pytorch_go_on_as_they_were(studio, runner):
         return before + after.split("\n", 1)[1]
 
     save(studio, "uv.lock", without_it)
-    ok(studio.post(f"{W}/remove", json={"path": "training/pytorch.py"}))
+    remove(studio, "training/pytorch.py")
     assert trained(studio, runner)["state"] == "finished"
 
     save(studio, "features/more.py", lambda text: "import torch\n" + text)
@@ -557,20 +590,20 @@ def paths(space: dict) -> list[str]:
     return [file["path"] for file in space["files"]]
 
 
-def test_files_and_folders_are_made_moved_deleted_and_brought_back(studio):
+def test_files_are_made_deleted_and_brought_back_with_their_folders(studio):
+    vscode = VsCode(studio)
     new = {"path": "features/extra/ratio.py", "text": "x = 1\n", "version": None}
-    made = ok(studio.put(f"{W}/file", json=new))
-    assert studio.put(f"{W}/file", json=new).status_code == 409
-    space = ok(studio.post(f"{W}/folder", json={"path": "notes"}))
-    assert {"features", "features/extra", "notes"} <= set(space["folders"])
-    space = ok(studio.post(f"{W}/move", json={"path": "features/extra", "to": "own"}))
-    assert "own/ratio.py" in paths(space) and "features/extra" not in space["folders"]
-    space = ok(studio.post(f"{W}/remove", json={"path": "own"}))
-    assert "own/ratio.py" not in paths(space) and "own" not in space["folders"]
-    space = ok(studio.post(f"{W}/restore", json={"code": space["undo"]}))
-    back = next(f for f in space["files"] if f["path"] == "own/ratio.py")
+    made = ok(vscode.put(new))
+    assert vscode.put(new).status_code == 409
+    assert {"features", "features/extra"} <= set(ok(studio.get(W))["folders"])
+    undo = remove(studio, "features/extra/ratio.py")["undo"]
+    space = ok(studio.get(W))
+    assert "features/extra/ratio.py" not in paths(space)
+    assert "features/extra" not in space["folders"] and "features" in space["folders"]
+    space = ok(studio.post(f"{W}/restore", json={"code": undo}))
+    back = next(f for f in space["files"] if f["path"] == "features/extra/ratio.py")
     assert back["text"] == "x = 1\n" and back["version"] > made["version"]
-    assert {"own", "notes"} <= set(space["folders"])
+    assert "features/extra" in space["folders"]
 
 
 @pytest.mark.parametrize(
@@ -585,45 +618,40 @@ def test_files_and_folders_are_made_moved_deleted_and_brought_back(studio):
 )
 def test_names_that_cannot_be(studio, path, status):
     asked = {"path": path, "text": "", "version": None}
-    assert studio.put(f"{W}/file", json=asked).status_code == status
-    assert studio.post(f"{W}/folder", json={"path": path}).status_code == status
-    if status == 422:
-        moved = {"path": "uv.lock", "to": path}
-        assert studio.post(f"{W}/move", json=moved).status_code == status
+    assert VsCode(studio).put(asked).status_code == status
 
 
-def test_a_folder_never_goes_inside_itself_and_a_model_keeps_one_file(studio):
-    asked = {"path": "training", "to": "training/old/training"}
-    assert studio.post(f"{W}/move", json=asked).status_code == 422
+def test_a_model_keeps_one_file(studio):
     for path in paths(ok(studio.get(W)))[:-1]:
-        ok(studio.post(f"{W}/remove", json={"path": path}))
-    last = paths(ok(studio.get(W)))
-    assert studio.post(f"{W}/remove", json={"path": last[0]}).status_code == 409
+        remove(studio, path)
+    [last] = ok(studio.get(W))["files"]
+    assert VsCode(studio).remove(last["path"], last["version"]).status_code == 409
 
 
 def test_nobody_writes_over_what_another_person_saved(studio, client, runner):
     grace = join(studio, client, "editor")
-    mine = next(f for f in ok(studio.get(W))["files"] if f["path"] == "README.md")
-    ok(grace.put(f"{W}/file", json=mine | {"text": "of grace"}))
-    late = studio.put(f"{W}/file", json=mine | {"text": "of ada"})
+    mine = file_of(studio, "README.md")
+    save(grace, "README.md", lambda _: "of grace")
+    late = VsCode(studio).put(mine | {"text": "of ada"})
     assert late.status_code == 409 and "grace@bank.com saved" in late.json()["detail"]["message"]
-    ok(grace.post(f"{W}/remove", json={"path": "README.md"}))
-    gone = studio.put(f"{W}/file", json=mine | {"text": "of ada"})
+    assert VsCode(studio).remove("README.md", mine["version"]).status_code == 409
+    remove(grace, "README.md")
+    gone = VsCode(studio).put(mine | {"text": "of ada"})
     assert gone.json()["detail"]["error"] == "file-gone"
+    assert VsCode(studio).remove("README.md", mine["version"]).status_code == 404
 
 
 def test_a_save_whose_answer_was_lost_can_be_sent_again(studio):
-    mine = next(f for f in ok(studio.get(W))["files"] if f["path"] == "README.md")
-    body = mine | {"text": "of ada"}
-    saved = ok(studio.put(f"{W}/file", json=body))
-    assert ok(studio.put(f"{W}/file", json=body)) == saved
-    assert studio.put(f"{W}/file", json=body | {"text": "other"}).status_code == 409
+    vscode, body = VsCode(studio), file_of(studio, "README.md") | {"text": "of ada"}
+    saved = ok(vscode.put(body))
+    assert ok(vscode.put(body)) == saved
+    assert vscode.put(body | {"text": "other"}).status_code == 409
 
 
 def test_files_that_are_not_code_are_refused(studio):
     for text in ("x" * 200_001, "a\x00b"):
         asked = {"path": "big.txt", "text": text, "version": None}
-        assert studio.put(f"{W}/file", json=asked).status_code in (413, 422)
+        assert VsCode(studio).put(asked).status_code in (413, 422)
     assert "big.txt" not in paths(ok(studio.get(W)))
 
 
@@ -631,7 +659,7 @@ def test_the_code_of_a_training_opens_as_it_was(studio, runner):
     trained(studio, runner)
     old = {f["path"]: f["text"] for f in ok(studio.get(W))["files"]}
     save(studio, "nexus.yaml", lambda t: t.replace("max_depth: 3", "max_depth: 5"))
-    ok(studio.post(f"{W}/remove", json={"path": "README.md"}))
+    remove(studio, "README.md")
     space = ok(studio.post(f"{M}/trainings/1/open-code"))
     assert {f["path"]: f["text"] for f in space["files"]} == old
     back = ok(studio.post(f"{W}/restore", json={"code": space["undo"]}))
@@ -668,8 +696,8 @@ def test_each_training_keeps_its_settings_and_only_those_that_change_are_columns
     ],
 )
 def test_a_recipe_that_is_wrong_says_what_to_correct(studio, text, why):
-    said = save(studio, "nexus.yaml", lambda _: text)
-    assert why in said["why_not"]
+    save(studio, "nexus.yaml", lambda _: text)
+    assert why in ok(studio.get(f"{W}/state"))["why_not"]
     refused = studio.post(f"{M}/trainings")
     assert refused.status_code == 409 and why in refused.json()["detail"]["message"]
 
@@ -694,12 +722,11 @@ def test_people_who_only_look_see_no_log_and_change_nothing(studio, client, runn
     ok(grace.get(W))
     ok(grace.get(f"{M}/production"))
     ok(grace.get(f"{P}/system"))
-    file = {"path": "x.py", "text": "", "version": None}
+    vscode = VsCode(grace)
+    assert vscode.put({"path": "x.py", "text": "", "version": None}).status_code == 403
+    assert vscode.remove("README.md", 1).status_code == 403
     for method, path, body in [
         ("POST", W, None),
-        ("PUT", f"{W}/file", file),
-        *(("POST", f"{W}/{n}", {"path": "a"}) for n in ("folder", "remove")),
-        ("POST", f"{W}/move", {"path": "a", "to": "b"}),
         ("POST", f"{W}/restore", {"code": "x"}),
         ("POST", f"{W}/kind", {"kind": "trees"}),
         ("POST", f"{M}/trainings", None),
@@ -743,7 +770,7 @@ def test_where_the_bank_asks_for_it_nobody_approves_their_own_version(studio, ru
 
 def test_every_change_is_in_the_activity(studio, runner):
     version_of(studio, runner, trained(studio, runner))
-    ok(studio.post(f"{W}/remove", json={"path": "README.md"}))
+    remove(studio, "README.md")
     with db.new_session() as session:
         said = list(session.scalars(select(AuditRecord.action)))
     assert {
