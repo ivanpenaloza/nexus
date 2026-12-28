@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from nexus_api import db
 from nexus_api.config import get_settings
-from nexus_api.making import jobs, loop, production, told, versions
+from nexus_api.making import jobs, loop, production, told, trainings, versions
 from nexus_api.making.folder_jobs import FolderJobs
 from nexus_api.models import AuditRecord, Evaluation, Training
 from nexus_api.tracker import TrackerLink
@@ -508,6 +508,27 @@ def test_a_long_training_is_asked_only_where_there_is_a_place_for_it(studio, run
     ok(studio.post(f"{M}/trainings", json={}), 201)
     runner.finish()
     assert asked[-1].place == "short"
+
+
+def test_a_model_is_on_the_disk_before_it_has_its_name(studio, runner, monkeypatch):
+    drafts, real = [], files.on_disk
+
+    def on_disk(path: Path) -> None:
+        if path.name.startswith(".model."):
+            drafts.append(path)
+            assert path.stat().st_size and not list(path.parent.glob("model.*"))
+        real(path)
+
+    monkeypatch.setattr(files, "on_disk", on_disk)
+    assert trained(studio, runner)["state"] == "finished"
+    with db.new_session() as session:  # twice at once, each one with its own draft
+        training = session.scalar(select(Training))
+        model = files.root() / training.model_file
+        kept = model.read_bytes()
+        left = model.rename(model.with_name("left")).rename(runner.supervisor.jobs / model.name)
+        assert trainings.keep_model(training, left) == training.model_file
+    assert model.read_bytes() == kept and len({one.name for one in drafts}) == 2
+    assert [one.name for one in model.parent.iterdir()] == [model.name]
 
 
 def test_a_training_says_what_it_waits_for(studio, runner, monkeypatch):

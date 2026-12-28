@@ -4,6 +4,9 @@ What every place must do is in ``test_jobs_contract.py``; a real cluster, in
 ``scripts/tests/kubernetes.sh``.
 """
 
+import errno
+import io
+import os
 import re
 import shutil
 import time
@@ -224,6 +227,47 @@ def test_the_shared_folder_can_be_away_for_a_while(place, tmp_path):
         runner.folders["long"] = shared
     place.runner.stop("one")
     assert wait(place, "one").state == "stopped"
+
+
+def remembered_as_missing(monkeypatch, *paths: Path) -> None:
+    """As a folder of the network: a file that another machine wrote is not there until somebody
+    opens its folder."""
+    hidden = {str(path) for path in paths}
+
+    def looking(real):
+        def look(path, *args, **more):
+            if isinstance(path, str | Path) and str(path) in hidden:
+                raise FileNotFoundError(errno.ENOENT, "it is missing", str(path))
+            return real(path, *args, **more)
+
+        return look
+
+    def opened(folder, real=os.scandir):
+        hidden.difference_update({one for one in hidden if str(Path(one).parent) == str(folder)})
+        return real(folder)
+
+    monkeypatch.setattr(os, "stat", looking(os.stat))
+    monkeypatch.setattr(io, "open", looking(io.open))
+    monkeypatch.setattr(os, "scandir", opened)
+
+
+def test_what_the_other_machine_has_just_written_is_not_taken_as_missing(place, monkeypatch):
+    """It would be a lost training, and it would be done again after days."""
+    place.on()
+    place.runner.start(long(files=CODE))
+    out = place.fake.folders["long-jobs"] / "one/out"
+    until(lambda: all(one.phase == "Succeeded" for one in place.fake.pods.values()))
+    late = place.another_api()
+    late.times = replace(place.times, long_end=0)  # it decides at the first look
+    model = next(out.glob("model.*"))
+    with monkeypatch.context() as patch:
+        remembered_as_missing(patch, out / "end.json", out / "started", model)
+        assert not (out / "end.json").exists() and not model.is_file()
+        ended = late.progress("one")
+        assert (ended.state, ended.was_lost) == ("finished", False)
+    with monkeypatch.context() as patch:
+        remembered_as_missing(patch, model)
+        assert late.left("one") == model
 
 
 # When a machine goes away ---------------------------------------------------------------

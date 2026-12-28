@@ -3,6 +3,7 @@
 The processes are really killed, the supervisor too, as when a machine loses its power.
 """
 
+import errno
 import json
 import os
 import pickle
@@ -10,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -315,6 +317,38 @@ def test_a_training_that_cannot_be_saved_still_ends(tmp_path):
     assert place.wait(folder)["state"] == "finished"
     log = (folder / "out" / "log.txt").read_text()
     assert log.count("This training cannot save its progress") == 1
+
+
+@pytest.mark.parametrize("written", ["stop", "out/end.json"])
+def test_what_another_machine_has_just_written_is_seen(tmp_path, monkeypatch, written):
+    """In a shared folder a file that was missing stays missing until its folder is opened."""
+    place = Place(tmp_path)
+    folder = place.leave("one")
+    file = folder / written
+    file.write_text('{"state": "stopped"}')
+    hidden = {str(file)}
+
+    def look(path, *args, real=os.stat, **more):
+        if isinstance(path, str | Path) and str(path) in hidden:
+            raise FileNotFoundError(errno.ENOENT, "it is missing", str(path))
+        return real(path, *args, **more)
+
+    def opened(path, real=os.scandir):
+        if str(path) == str(file.parent):
+            hidden.clear()
+        return real(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "stat", look)
+        patch.setattr(os, "scandir", opened)
+        assert not file.exists()
+        late = threading.Event()
+        limit = threading.Timer(20, late.set)  # if it never sees the file, it says so and ends
+        limit.start()
+        assert place.supervisor.only("one", late)
+        limit.cancel()
+    assert json.loads((folder / "out/end.json").read_text())["state"] == "stopped"
+    assert not (folder / "out/started").exists()  # its code never ran
 
 
 def test_one_job_ends_with_a_number_that_says_what_happened(tmp_path):

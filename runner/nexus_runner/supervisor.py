@@ -55,6 +55,7 @@ MOST_ROOM, MOST_FILES, ROOM_SECONDS = 2048 * MB, 20_000, 1
 MINUTES = {"train": 20, "score": 10}
 AT_ONCE = {"train": 1, "score": 1}
 MOST_THREADS = 4
+ASK_SECONDS = 2  # how late what another machine wrote can be seen
 SHOW_SECONDS = 5  # how late another machine can see the log and the curve
 MOST_TROUBLE = 60  # times in a row that it can fail to look at its only job, one each second
 STOPPED = 128 + signal.SIGTERM
@@ -129,7 +130,7 @@ class Supervisor:
         self.jobs, self.work, self.alone, self.minutes = jobs, work, alone, minutes
         self.room, self.save_seconds = room, save_seconds
         self.running: dict[str, Running] = {}
-        self.next_beat = 0.0
+        self.next_beat = self.next_ask = 0.0
         self.libraries = libraries()
 
     # The loop ---------------------------------------------------------------
@@ -161,7 +162,7 @@ class Supervisor:
         if Path(job).name != job or not (folder / "job.json").is_file():
             raise LookupError(f"There is no job called {job}")
         trouble = 0
-        while not (folder / "out" / "end.json").exists():
+        while not self._has_ended(folder):
             if not folder.is_dir() and not self.running:
                 raise LookupError(f"The job {job} is not there any more")
             if stopping.is_set():
@@ -186,6 +187,16 @@ class Supervisor:
                 stopping.wait(1)
             stopping.wait(0.1)
         return True
+
+    def _has_ended(self, folder: Path) -> bool:
+        """Its folder can be shared with another machine. This one remembers for up to a minute
+        that a file was missing, as "stop" or "started", and opening the folder makes it ask."""
+        if time.monotonic() >= self.next_ask:
+            self.next_ask = time.monotonic() + ASK_SECONDS
+            for place in (folder, folder / "out"):
+                with suppress(OSError):  # whoever looks for a file there finds it out
+                    os.scandir(place).close()
+        return (folder / "out" / "end.json").exists()
 
     def leave(self) -> None:
         """It was told to stop. The jobs are cut, with their last progress, and nothing says that

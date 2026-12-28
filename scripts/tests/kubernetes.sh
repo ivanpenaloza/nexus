@@ -38,9 +38,10 @@ fi
 
 mkdir -m 750 "$FOLDER/jobs" "$FOLDER/long-jobs"
 echo "Making a cluster of two machines"
+# With "--subnet" the server has the same address when it comes back, as in AWS.
 # What the server keeps for itself leaves room for one training and some scores, as in AWS.
 k3d cluster create "$CLUSTER" --image "$K3S" --servers 1 --agents 1 --no-lb \
-  --api-port "127.0.0.1:$PORT" --timeout 180s \
+  --api-port "127.0.0.1:$PORT" --timeout 180s --subnet auto \
   --kubeconfig-update-default=false --kubeconfig-switch-context=false \
   --servers-memory 6g --agents-memory 3500m \
   --runtime-label "com.docker.compose.project=nexus-tests@server:*;agent:*" \
@@ -64,8 +65,7 @@ ONCE=$(kubectl apply -k deploy/kubernetes/k3s 2>&1) || { echo "It could not be a
 AGAIN=$(kubectl apply -k deploy/kubernetes/k3s 2>&1) || { echo "The second time: $AGAIN"; exit 1; }
 if grep -v ' unchanged$' <<<"$AGAIN"; then echo "It is not the same twice."; exit 1; fi
 # Kubernetes accepts the objects of EKS too. Their placeholders are replaced by any name.
-kubectl kustomize deploy/kubernetes/eks | sed 's/<file-system>/fs-1/; s/<runner-image>/image/' |
-  sed '/^kind: Namespace/,/^---/!b' >"$FOLDER/eks.yaml"
+kubectl kustomize deploy/kubernetes/eks | sed 's/<file-system>/fs-1/; s/<runner-image>/image/' >"$FOLDER/eks.yaml"
 kubectl create --dry-run=client --validate=strict -f "$FOLDER/eks.yaml" >/dev/null
 
 # The key of Nexus, made as deploy/server/nexus.sh does.

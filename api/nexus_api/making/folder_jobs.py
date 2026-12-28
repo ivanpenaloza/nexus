@@ -10,10 +10,13 @@ import re
 import shutil
 import time
 from collections.abc import Iterator
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+
+from nexus_blocks import files
 
 from nexus_api.making.jobs import ENDED, Job, Progress
 from nexus_api.making.told import words
@@ -75,6 +78,7 @@ class FolderJobs:
         folder = self._folder(job)
         if not folder.is_dir():
             return None
+        _ask_again(folder)
         # Read first: if it ends while the rest is read, the next look has everything.
         end = _json(folder / "out" / "end.json")
         begun = (folder / "out" / "started").exists()
@@ -106,6 +110,7 @@ class FolderJobs:
             (out / name).unlink(missing_ok=True)
 
     def left(self, job: str) -> Path | None:
+        _ask_again(self._folder(job))
         found = (self._folder(job) / "out" / name for name in LEFT)
         return next((path for path in found if path.is_file()), None)
 
@@ -155,6 +160,14 @@ class FolderJobs:
             raise ValueError(f"'{state}' is not an end")
         about = {"state": state, "problem": problem} | ({"lost": True} if lost else {})
         _write(self._folder(job) / "out" / "end.json", json.dumps(about))
+
+
+def _ask_again(folder: Path) -> None:
+    """The folder of the long jobs is shared, and what the other machine has just written there
+    would look as if it was missing."""
+    for name in ("out", "out/progress"):
+        with suppress(FileNotFoundError):
+            files.ask_again(folder / name)
 
 
 def _mark() -> str:

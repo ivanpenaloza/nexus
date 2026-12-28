@@ -286,8 +286,9 @@ def keep_model(training: Training, left: Path | None) -> str:
     folder = lake.trained_folder(_key_of(training, project), training.model.key, training.code)
     place = storage.root() / folder / left.name
     place.parent.mkdir(parents=True, exist_ok=True)
-    draft = place.with_name(f".{place.name}.part")
+    draft = place.with_name(f".{place.name}.{uuid4().hex}")
     shutil.copyfile(left, draft)
+    storage.on_disk(draft)
     draft.replace(place)
     return f"{folder}/{place.name}"
 

@@ -211,6 +211,10 @@ class Test:
             ended = self.wait(id)
             assert "must return the model" in ended.problem, (ended.problem, ended.log)
             could = [line for line in ended.log.splitlines() if ": YES" in line]
+            # The only supervisor of its Pod is its own, so the only name that it finds is its own.
+            names = [line for line in could if line.startswith("find the names of the jobs")]
+            assert all(id in line and "trains" not in line for line in names), names
+            could = [line for line in could if line not in names]
             assert len(could) == 1 and could[0].startswith("write in its own folder"), could
             assert ended.log.count(": no, ") > 30 and "left one behind" in ended.log, ended.log
         # Without the runner, so it is known that the rule of Kubernetes also works.
