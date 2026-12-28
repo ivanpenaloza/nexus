@@ -287,6 +287,9 @@ services:
     cpus: 4
     mem_limit: 4g
     memswap_limit: 4g
+    # It comes back when it ends by a problem, as without memory. Not when the computer starts:
+    # alone, without the rest of Nexus, it is of no use.
+    restart: on-failure
 
   portal:
     image: node:24-slim

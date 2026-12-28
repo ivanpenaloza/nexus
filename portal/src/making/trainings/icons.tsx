@@ -11,6 +11,10 @@ const DRAWN = {
   remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   open: 'M6 9l6 6 6-6',
   shut: 'M9 6l6 6-6 6',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  tag: 'M20 12l-8 8-9-9V3h8ZM7.5 7.5h.01',
+  fold: 'M13 5l7 7-7 7M4 5l7 7-7 7',
+  unfold: 'M11 5l-7 7 7 7M20 5l-7 7 7 7',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',
 } as const;

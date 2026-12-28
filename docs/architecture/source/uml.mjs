@@ -205,7 +205,7 @@ function flowchart() {
 
 const makeVersion = () => sequence({ id: '11-sequence', title: 'What happens when someone presses Make a version', notation: 'UML sequence diagram',
   claim: 'Airflow gives the orders, but the code of a person only runs in closed containers, and only Nexus registers the version.', left: 96, top: 24, gap: 186,
-  parts: [{ id: 'p', t: 'Person', s: 'portal or VS Code' }, { id: 'n', t: 'Nexus API' }, { id: 'a', t: 'Airflow' }, { id: 'k', t: 'Closed container', s: 'k3s, later EKS' }, { id: 's', t: 'Amazon S3' }, { id: 'm', t: 'MLflow' }],
+  parts: [{ id: 'p', t: 'Person', s: 'in the portal' }, { id: 'n', t: 'Nexus API' }, { id: 'a', t: 'Airflow' }, { id: 'k', t: 'Closed container', s: 'k3s, later EKS' }, { id: 's', t: 'Amazon S3' }, { id: 'm', t: 'MLflow' }],
   messages: [{ a: 'p', b: 'n', t: 'Make a version' }, { a: 'n', b: 'n', t: 'May this person do it?' }, { a: 'n', b: 'a', t: 'start Train' }, { a: 'n', b: 'p', t: 'It has started', back: 1 },
     { a: 'a', b: 's', t: 'read the exact version of the data' }, { a: 'a', b: 's', t: 'write the training set' }, { a: 'a', b: 'k', t: 'check the code' }, { a: 'k', b: 'a', t: 'result', back: 1 },
     { frame: 'alt', t: '[the code does not pass]' }, { a: 'a', b: 'n', t: 'file, reason and fix' }, { a: 'n', b: 'p', t: 'It stopped, and how to fix it', back: 1 }, { other: '[the code passes]' },

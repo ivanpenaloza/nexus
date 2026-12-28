@@ -35,7 +35,6 @@ PATHS = {
     "system": "/p/:project/system",
     "features": "/p/:project/data-and-features",
     "editor": "/p/:project/models/:model/editor",
-    "vscode": "/p/:project/models/:model/vscode",
     "production": "/p/:project/models/:model/production",
     "new_evaluation": "/p/:project/evaluations/new",
     "evaluation": "/p/:project/evaluations/:evaluation",
@@ -57,7 +56,6 @@ ScreenName = Literal[
     "system",
     "features",
     "editor",
-    "vscode",
     "production",
     "new_evaluation",
     "evaluation",
@@ -118,7 +116,7 @@ def _check(db: Session, caller: Account, place: Place) -> tuple[str, dict[str, A
     simple |= {"engine": "Engine", "shared": "Shared with me"}
     if place.screen in simple:
         return simple[place.screen], {}
-    minimum = "editor" if place.screen in ("new_evaluation", "vscode") else "viewer"
+    minimum = "editor" if place.screen == "new_evaluation" else "viewer"
     project = ProjectAccess(minimum)(place.project, db, caller)
     match place.screen:
         case "project":
@@ -135,8 +133,6 @@ def _check(db: Session, caller: Account, place: Place) -> tuple[str, dict[str, A
             return f"Data and features of {project.name}", {}
         case "editor":
             return f"Files of {find_model(db, project, place.model).name}", {}
-        case "vscode":
-            return f"{find_model(db, project, place.model).name} in VS Code", {}
         case "production":
             return f"Production of {find_model(db, project, place.model).name}", {}
         case "new_evaluation":

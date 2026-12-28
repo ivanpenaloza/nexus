@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useApi } from '../api/api-context';
@@ -6,6 +7,7 @@ import type { ApiClient } from '../api/client';
 import type { TableDetail } from '../data/types';
 import type {
   CustomerScore,
+  FilesState,
   ModelKind,
   Production,
   Scoring,
@@ -14,6 +16,7 @@ import type {
   Training,
   TrainingDetail,
   Trainings,
+  Unsaved,
   VsCodeEntrance,
   Workspace,
 } from './types';
@@ -34,6 +37,16 @@ export function useWorkspace(project: string, model: string) {
     queryKey: ['making', project, model, 'workspace'],
     queryFn: () => api.get<Workspace>(`${at(project, model)}/workspace`),
     staleTime: Infinity, // what the person is writing is never replaced by a second reading
+  });
+}
+
+/** How the files are, without their text. While VS Code is open it is asked again and again. */
+export function useFilesState(project: string, model: string, isLive = false) {
+  const { api } = useApi();
+  return useQuery({
+    queryKey: ['making', project, model, 'state'],
+    queryFn: () => api.get<FilesState>(`${at(project, model)}/workspace/state`),
+    refetchInterval: isLive ? LIST_MS : false,
   });
 }
 
@@ -112,6 +125,7 @@ function useFilesChange<In>(
     mutationFn: (body: In) => run(api, `${at(project, model)}/workspace`, body),
     onSuccess: (files) => {
       client.setQueryData(['making', project, model, 'workspace'], files);
+      void client.invalidateQueries({ queryKey: ['making', project, model, 'state'] });
     },
   });
 }
@@ -160,9 +174,19 @@ export const useRestore = (project: string, model: string) =>
 export function useOpenVsCode(project: string, model: string) {
   const { api } = useApi();
   const client = useQueryClient();
+  // What was read before is old as soon as VS Code writes, so whoever needs it reads it again.
+  useEffect(() => {
+    const isOld = () =>
+      void client.invalidateQueries({
+        queryKey: ['making', project, model, 'workspace'],
+        refetchType: 'none',
+      });
+    isOld();
+    return isOld;
+  }, [client, project, model]);
   return useMutation({
-    mutationFn: () => api.send<VsCodeEntrance>('POST', `${at(project, model)}/vscode`),
-    onMutate: () => client.removeQueries({ queryKey: ['making', project, model, 'workspace'] }),
+    mutationFn: (unsaved: Unsaved[]) =>
+      api.send<VsCodeEntrance>('POST', `${at(project, model)}/vscode`, { unsaved }),
   });
 }
 

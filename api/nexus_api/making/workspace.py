@@ -35,6 +35,7 @@ LONGEST_PATH, MOST_FILES, MOST_FOLDERS = 160, 200, 200
 LARGEST_FILE, LARGEST_ALL = 200_000, 2_000_000
 MOST_COPIES = 20
 SAY_AGAIN = timedelta(minutes=30)  # saving is by itself, so the activity says it once in a while
+TOGETHER = timedelta(seconds=30)  # files that go away one after another went together
 
 Files = dict[str, str]
 
@@ -104,17 +105,36 @@ def ready(
     return found, version, libraries
 
 
+def state(db: Session, model: Model, space: Workspace | None) -> dict[str, Any]:
+    """How the files are, without their text: a page can ask it every few seconds."""
+    files = texts(space) if space else None
+    return _state(db, model, files, _recipe(model, files))
+
+
+def _recipe(model: Model, files: Files | None) -> Recipe | None:
+    try:
+        return recipe.read(files, model.model_type) if files is not None else None
+    except WrongRecipe:
+        return None
+
+
+def _state(db: Session, model: Model, files: Files | None, found: Recipe | None) -> dict[str, Any]:
+    runner = jobs.get_runner()
+    return {
+        "exists": files is not None,
+        "kind": found.kind if found else "trees" if files is None else "other",
+        "train_file": found.train if found else None,
+        "why_not": why_not(db, model, files),
+        "libraries": (runner.libraries() if runner else None) or [],
+        "has_vscode": editors.get_editors() is not None,
+    }
+
+
 def out(db: Session, model: Model, space: Workspace | None, undo: str | None = None):
     files = texts(space) if space else None
-    runner = jobs.get_runner()
-    found, version = None, None
-    try:
-        found = recipe.read(files, model.model_type) if files is not None else None
-        version = training_sets.version_of(db, model, found.number if found else None)
-    except WrongRecipe:
-        version = training_sets.version_of(db, model, None)
-    return {
-        "exists": space is not None,
+    found = _recipe(model, files)
+    version = training_sets.version_of(db, model, found.number if found else None)
+    return _state(db, model, files, found) | {
         "files": [
             {"path": file.path, "text": file.text, "version": file.version}
             for file in sorted(space.files, key=lambda f: f.path)
@@ -122,13 +142,8 @@ def out(db: Session, model: Model, space: Workspace | None, undo: str | None = N
         if space
         else [],
         "folders": folders_of(space) if space else [],
-        "kind": found.kind if found else "trees" if space is None else "other",
-        "train_file": found.train if found else None,
         "training_set": training_sets.used(db, version) if version else None,
-        "why_not": why_not(db, model, files),
-        "libraries": (runner.libraries() if runner else None) or [],
         "undo": undo,
-        "has_vscode": editors.get_editors() is not None,
     }
 
 
@@ -226,7 +241,7 @@ def save(
         raise fail(409, "changed", f"{file.changed_by} saved this file after you opened it.")
     else:
         _put(space, file, text, by)
-        _said_once(db, project, model, by)
+        said_once(db, project, model, by, "code.changed")
     _check_size(space)
     db.flush()
     return space, file
@@ -281,13 +296,33 @@ def remove(
     files = {name: text for name, text in texts(space).items() if stays(name)}
     if not files:
         raise fail(409, "last-file", "A model needs one file or more.")
-    code = keep_copy(db, space, by)
-    folders = [folder for folder in folders_of(space) if stays(folder)]
+    code = (_same_copy(db, space, by, path) if version else None) or keep_copy(db, space, by)
+    known = folders_of(space)
+    if version is not None:
+        # In VS Code the folder went away with its last file. One that stayed here could not be
+        # seen nor deleted from there.
+        used = {above for name in files for above in _above(name)}
+        known = [one for one in space.folders if one in used or one not in _above(path)]
+    folders = [folder for folder in known if stays(folder)]
     _write(space, files, by)
     space.folders = folders
     _said(db, project, model, by, "code.removed", what=path)
     db.flush()
     return space, code
+
+
+def _same_copy(db: Session, space: Workspace, by: str, path: str) -> str | None:
+    """VS Code deletes a folder file by file. One copy is enough for all of them, or the copies
+    that undo other things would be pushed out."""
+    last = db.scalar(
+        select(WorkspaceCopy)
+        .where(WorkspaceCopy.workspace_id == space.id)
+        .order_by(WorkspaceCopy.id.desc())
+        .limit(1)
+    )
+    if last is None or last.created_by != by or now() - aware(last.created_at) > TOGETHER:
+        return None
+    return last.code if last.files.get(path) == texts(space)[path] else None
 
 
 def _check_there(space: Workspace, path: str) -> None:
@@ -379,13 +414,13 @@ def _said(db: Session, project: Project, model: Model, by: str, action: str, **d
     audit.record(db, by, action, project=project, target=model.key, **detail)
 
 
-def _said_once(db: Session, project: Project, model: Model, by: str) -> None:
+def said_once(db: Session, project: Project, model: Model, by: str, action: str) -> None:
     last = db.scalar(
         select(AuditRecord)
         .where(AuditRecord.project_id == project.id, AuditRecord.user_name == by)
-        .where(AuditRecord.action == "code.changed", AuditRecord.target == model.key)
+        .where(AuditRecord.action == action, AuditRecord.target == model.key)
         .order_by(AuditRecord.id.desc())
         .limit(1)
     )
     if last is None or now() - aware(last.at) > SAY_AGAIN:
-        _said(db, project, model, by, "code.changed")
+        _said(db, project, model, by, action)

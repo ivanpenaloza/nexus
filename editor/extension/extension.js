@@ -1,31 +1,25 @@
-// Nexus inside VS Code: whether the files are saved, the button that trains, and Kiro.
+// Nexus inside VS Code: whether the files are saved, and Kiro. Training is in Nexus, beside it.
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
 
 const { ask } = require('./door');
+const { listen } = require('./listen');
+const { save } = require('./save');
 const words = require('./words');
-
-const LOOK_MS = 1500;
-const TRAINING_MS = 700;
 
 let folder;
 let state;
-let training;
-let output;
 let view;
 let savedItem;
-let trainItem;
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const refused = new Set(); // what was already said
 
 function activate(context) {
   folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!folder || !folder.includes(`${path.sep}work${path.sep}`)) return;
 
-  output = vscode.window.createOutputChannel('Nexus: training');
   view = new ModelView();
-  // The Train button is the first thing at the left of the bar below.
-  trainItem = vscode.window.createStatusBarItem('nexus.train', vscode.StatusBarAlignment.Left, 1000);
   savedItem = vscode.window.createStatusBarItem('nexus.saved', vscode.StatusBarAlignment.Left, 999);
   const hasKiro = (process.env.PATH ?? '')
     .split(path.delimiter)
@@ -51,13 +45,8 @@ function activate(context) {
       }
     });
   context.subscriptions.push(
-    output,
-    trainItem,
     savedItem,
     vscode.window.registerTreeDataProvider('nexus.model', view),
-    does('nexus.train', train),
-    does('nexus.stop', stop),
-    does('nexus.log', () => output.show(true)),
     does('nexus.choose', choose),
     does('nexus.kiro', () => kiro('Kiro', 'kiro-cli whoami || kiro-cli login --use-device-flow; kiro-cli chat')),
     does('nexus.kiroSignIn', () => kiro('Kiro: sign in', 'kiro-cli login --use-device-flow'))
@@ -65,19 +54,45 @@ function activate(context) {
   draw();
   void openFirst();
 
-  let isOver = false;
-  context.subscriptions.push({ dispose: () => (isOver = true) });
-  void (async () => {
-    while (!isOver) {
-      try {
-        state = await ask('GET', '/state', { folder });
-      } catch (problem) {
-        state = { problem: problem.message, waiting: [], refused: {}, conflicts: {}, files: 0 };
-      }
+  const window = randomUUID();
+  const listening = listen({
+    look: (about) => ask('GET', '/state', { folder, window, ...about }),
+    show: (now) => {
+      state = now;
       draw();
-      await wait(LOOK_MS);
-    }
-  })();
+      // Without an answer nothing is known of the files, and they would be said again.
+      const said = now.problem ? '' : words.newlyRefused(now, refused);
+      if (said) void vscode.window.showWarningMessage(said);
+    },
+    save: saveNow,
+  });
+  context.subscriptions.push(
+    { dispose: listening.stop },
+    // Whoever presses something outside can be leaving the page, and VS Code goes away with it.
+    vscode.window.onDidChangeWindowState((now) => {
+      if (!now.focused) void vscode.workspace.saveAll(false);
+    })
+  );
+}
+
+/** Saves what was written in this window. Says a file that could not be saved. */
+function saveNow() {
+  const nameOf = (one) => vscode.workspace.asRelativePath(one.uri);
+  return save({
+    unsaved: () =>
+      [...vscode.workspace.textDocuments, ...vscode.workspace.notebookDocuments]
+        .filter((one) => one.isDirty && !one.isUntitled)
+        .map(nameOf),
+    saveAll: () => vscode.workspace.saveAll(false),
+    onSaved: (tell) => {
+      const listening = [
+        vscode.workspace.onDidSaveTextDocument((one) => tell(nameOf(one))),
+        vscode.workspace.onDidSaveNotebookDocument((one) => tell(nameOf(one))),
+      ];
+      return () => listening.forEach((one) => one.dispose());
+    },
+    pause: () => new Promise((done) => setTimeout(done, 100)),
+  });
 }
 
 /** An empty window says nothing: the file that nexus.yaml trains with is a good place to begin. */
@@ -102,73 +117,7 @@ function draw() {
   const hasConflicts = Object.keys(state?.conflicts ?? {}).length > 0;
   savedItem.command = hasConflicts ? 'nexus.choose' : 'nexus.model.focus';
   savedItem.show();
-
-  const isTraining = words.isMoving(training);
-  trainItem.name = 'Train in Nexus';
-  trainItem.text = isTraining ? '$(debug-stop) Stop' : '$(play) Train';
-  trainItem.tooltip = isTraining
-    ? words.training(training)
-    : 'Nexus trains with these files, where the data is.';
-  trainItem.command = isTraining ? 'nexus.stop' : 'nexus.train';
-  trainItem.show();
-  void vscode.commands.executeCommand('setContext', 'nexus.isTraining', isTraining);
   view.refresh();
-}
-
-// Training ----------------------------------------------------------------------------
-
-async function train() {
-  if (words.isMoving(training)) return;
-  if (!(await vscode.workspace.saveAll(false))) throw new Error('Some files could not be saved.');
-  training = await ask('POST', '/train', { folder });
-  output.clear();
-  output.show(true);
-  output.appendLine(`${training.name}: Nexus trains with the files as they are now.`);
-  draw();
-  await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: training.name, cancellable: true },
-    async (progress, cancelled) => {
-      cancelled.onCancellationRequested(() => vscode.commands.executeCommand('nexus.stop'));
-      await follow(progress);
-    }
-  );
-  const said = words.training(training);
-  output.appendLine('');
-  output.appendLine(said);
-  if (training.state === 'finished') void vscode.window.showInformationMessage(said);
-  else if (training.state === 'failed') void vscode.window.showErrorMessage(said);
-}
-
-/** Until it ends: the checks and what the code says, in the panel below. */
-async function follow(progress) {
-  const checked = new Set();
-  let lines = 0;
-  let failures = 0;
-  for (;;) {
-    for (const check of training.checks) {
-      if (!['passed', 'failed'].includes(check.state) || checked.has(check.name)) continue;
-      checked.add(check.name);
-      const isFine = check.state === 'passed';
-      output.appendLine(`${isFine ? '✓' : '✗'} ${check.name}${check.why ? `. ${check.why}` : ''}`);
-    }
-    for (const line of words.newLines(lines, training.log)) output.appendLine(line);
-    lines = training.log.length;
-    progress.report({ message: words.training(training).replace(`${training.name}: `, '') });
-    draw();
-    if (!words.isMoving(training)) return;
-    await wait(TRAINING_MS);
-    try {
-      training = await ask('GET', '/training', { folder, key: training.key });
-      failures = 0;
-    } catch (problem) {
-      // Nexus goes on training although it does not answer for a moment.
-      if (++failures > 20) throw problem;
-    }
-  }
-}
-
-async function stop() {
-  if (words.isMoving(training)) await ask('POST', '/stop', { folder, key: training.key });
 }
 
 // Two people, one file --------------------------------------------------------------
@@ -219,7 +168,7 @@ class ModelView {
 
   refresh() {
     // Only when something is different, or the list would blink.
-    const now = JSON.stringify([state, training?.state, training?.points?.length]);
+    const now = JSON.stringify({ ...state, save: undefined });
     if (now === this.drawn) return;
     this.drawn = now;
     this.changed.fire();
@@ -238,13 +187,7 @@ class ModelView {
     for (const [file, why] of Object.entries(state?.refused ?? {})) {
       rows.push(row(file, 'warning', { said: why, about: why }));
     }
-    if (training) {
-      const icon = { finished: 'pass', failed: 'error', stopped: 'circle-slash' }[training.state];
-      const said = words.training(training);
-      rows.push(row(said, icon ?? 'loading~spin', { command: 'nexus.log', about: said }));
-    } else {
-      rows.push(row('Train', 'play', { command: 'nexus.train', said: 'in Nexus, with the data' }));
-    }
+    rows.push(row('Train is at the right, in Nexus', 'info'));
     if (this.hasKiro) {
       rows.push(row('Open Kiro', 'sparkle', { command: 'nexus.kiro', said: 'in the terminal' }));
     }

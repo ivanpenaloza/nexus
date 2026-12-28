@@ -1,6 +1,7 @@
 """What every place with VS Code must do. The container beside Nexus is one."""
 
 import threading
+from contextlib import contextmanager
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -9,7 +10,8 @@ from nexus_editor import door
 from nexus_editor.nexus import Closed, Nexus
 
 from nexus_api.config import Settings
-from nexus_api.making.editors import Bench, EditorsDown
+from nexus_api.making import editors
+from nexus_api.making.editors import Bench, EditorsDown, Unsaved
 from nexus_api.making.one_editor import OneEditor
 
 PASSWORD = "p" * 32
@@ -33,6 +35,36 @@ class Beside:
         to = parse_qs(urlparse(entrance.address).query)["to"][0]
         return self.home / parse_qs(urlparse(to).query)["folder"][0]
 
+    @contextmanager
+    def window(self, folder, save_all):
+        """What the extension does while a window of VS Code is open."""
+        over, seen, problems = threading.Event(), threading.Event(), []
+
+        def look() -> None:
+            saved = 0
+            while not over.is_set():
+                about = {"folder": str(folder), "window": "one", "wait": "1", "saved": str(saved)}
+                try:
+                    asked = self.client.get("/state", params=about).json()["save"]
+                    if asked > saved:
+                        save_all()
+                        saved = asked
+                except (httpx.HTTPError, OSError, LookupError, ValueError) as no:
+                    problems.append(no)
+                    return
+                finally:
+                    seen.set()
+
+        looking = threading.Thread(target=look, daemon=True)
+        looking.start()
+        assert seen.wait(60)
+        try:
+            yield
+        finally:
+            over.set()
+            looking.join(60)
+        assert problems == []
+
     def turn_off(self) -> None:
         self.close()
         self.editors.door.close()  # with the line that was still open
@@ -50,7 +82,7 @@ def answers(self, method, path, body=None):
     if self.key == "over":
         raise Closed(401, "no-session", "Your session in Nexus ended.")
     if path == "/files":
-        return {"files": [{"path": "a.py", "version": 1}]}
+        return {"workspace": 1, "files": [{"path": "a.py", "version": 1}]}
     return {"path": "a.py", "version": 1, "text": f"for {self.key}"}
 
 
@@ -84,6 +116,31 @@ def test_a_key_that_opens_nothing_and_a_place_that_is_off(place):
         place.editors.open(BENCH, "one")
 
 
+def test_what_the_person_wrote_is_left_in_nexus(place):
+    entrance = place.editors.open(BENCH, "one")
+    assert place.editors.settle(BENCH) is None  # no window is open
+    folder = place.folder(entrance)
+    with place.window(folder, lambda: (folder / "photo.png").write_bytes(b"\xff")):
+        assert place.editors.settle(BENCH, to_train=True) is None  # it is not code
+    with place.window(folder, lambda: (folder / "b.py").write_bytes(b"\xff")):
+        assert "b.py is not saved" in place.editors.settle(BENCH, to_train=True)
+        assert place.editors.settle(BENCH) is None  # nothing would be written over it
+        assert place.editors.settle(Bench(8, BENCH.project, BENCH.model)) is None  # another person
+
+
+def test_what_a_window_left_goes_in_its_file(place):
+    folder = place.folder(place.editors.open(BENCH, "one"))
+    seen = (folder / "a.py").stat().st_mtime_ns / 1e6
+    place.editors.open(BENCH, "two", [Unsaved("a.py", "typed", seen), Unsaved("../b", "x", 0)])
+    assert (folder / "a.py").read_text() == "typed" and not (folder.parent / "b").exists()
+
+
+def test_nobody_waits_for_a_place_that_is_off(place):
+    place.editors.open(BENCH, "one")
+    place.turn_off()
+    assert place.editors.settle(BENCH) is None
+
+
 # Only of the container beside Nexus ----------------------------------------------------------
 
 
@@ -95,17 +152,30 @@ def test_the_door_opens_only_with_its_password_and_to_its_own_folders(tmp_path, 
         assert beside.client.post("/open", json=[]).status_code == 400
         assert beside.client.post("/open", json={"person": "p7"}).status_code == 400
         folder = beside.client.post("/open", json=about).json()["folder"]
-        assert beside.client.get("/state", params={"folder": folder}).json()["files"] == 1
+        assert (
+            beside.client.get("/state", params={"folder": folder, "window": "one"}).json()["files"]
+            == 1
+        )
         for other in ("/etc", str(tmp_path / "work"), f"{folder}/.."):
-            assert beside.client.get("/state", params={"folder": other}).status_code == 409
+            assert (
+                beside.client.get("/state", params={"folder": other, "window": "one"}).status_code
+                == 409
+            )
         for wrong in ({}, {"X-Nexus-Door": "no"}):
             beside.client.headers.pop("X-Nexus-Door", None)
-            got = beside.client.get("/state", params={"folder": folder}, headers=wrong)
+            got = beside.client.get(
+                "/state", params={"folder": folder, "window": "one"}, headers=wrong
+            )
             assert got.status_code == 401
     finally:
         beside.close()
 
 
-def test_one_vscode_for_everybody_is_never_for_a_server():
+def test_one_vscode_for_everybody_is_never_for_a_server(monkeypatch):
     with pytest.raises(RuntimeError):
         OneEditor.of(Settings(environment="production", editor_door="http://editor"))
+    # And Nexus goes on there, without VS Code.
+    monkeypatch.setattr(
+        editors, "get_settings", lambda: Settings(environment="production", editor_door="http://x")
+    )
+    assert editors._connect.__wrapped__() is None

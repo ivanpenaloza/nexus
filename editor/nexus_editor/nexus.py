@@ -1,4 +1,4 @@
-"""Nexus, as this container sees it: the files and the trainings of one model."""
+"""Nexus, as this container sees it: the files of one model."""
 
 from __future__ import annotations
 
@@ -44,15 +44,6 @@ class Nexus:
 
     def remove(self, path: str, version: int) -> None:
         self.ask("POST", "/remove", {"path": path, "version": version})
-
-    def train(self) -> dict[str, Any]:
-        return self.ask("POST", "/trainings")
-
-    def training(self, key: str) -> dict[str, Any]:
-        return self.ask("GET", f"/trainings/{urllib.parse.quote(key, safe='')}")
-
-    def stop(self, key: str) -> dict[str, Any]:
-        return self.ask("POST", f"/trainings/{urllib.parse.quote(key, safe='')}/stop")
 
     def ask(self, method: str, path: str, body: Any = None) -> Any:
         asked = urllib.request.Request(

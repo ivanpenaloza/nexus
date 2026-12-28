@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 import xgboost as xgb
 from fastapi.testclient import TestClient
-from nexus_api import config, db, storage
+from nexus_api import audit, config, db, storage
 from nexus_api.db import Base
 from nexus_api.models import (
     Account,
@@ -206,6 +206,14 @@ def test_looking_at_records_does_not_count_as_working_in_the_project(nexus):
     view = "west=-93.1&south=17.8&east=-92.8&north=18.1"
     found = ada.call("GET", f"/projects/{PROJECT}/evaluations/{last}/records?{view}")
     assert found["records"]
+    assert not seed.used_by_people(nexus, project, seeded)
+
+
+def test_opening_the_editor_does_not_count_as_working_in_the_project(nexus):
+    """The page opens VS Code by itself, so it is only looking."""
+    project, seeded = seed.find(nexus)
+    audit.record(nexus, "ada@bank.com", "code.vscode-opened", project=project)
+    nexus.commit()
     assert not seed.used_by_people(nexus, project, seeded)
 
 

@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     # Where Nexus leaves the code of people for the runner. Empty: the editor cannot train.
     jobs_folder: str = ""
     # VS Code in the browser: where Nexus asks for a folder, where people see it, and what opens
-    # both. Without a door there is only the editor of Nexus.
+    # both. Without a door there is only the simple editor.
     editor_door: str = ""
     editor_screen: str = ""
     editor_password: SecretStr = SecretStr("")

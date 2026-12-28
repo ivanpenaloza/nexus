@@ -186,8 +186,6 @@ def test_the_screens_where_models_are_made(ada, evaluated):
     assert "in production" not in found  # nothing is
     title, found = offered(ada, f"{page}/editor")
     assert "the files of Card default" in title and "first files" in found
-    title, found = offered(ada, f"{page}/vscode")
-    assert "the files of Card default" in title and "How do I train from VS Code?" in found
     _, found = offered(ada, f"{page}/production")
     assert "What happens when a version goes to production?" in found
     stage = "/projects/retail-risk/models/card-default/versions/3/stage"

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BaseProvider, createLightTheme } from 'baseui';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Client as Styletron } from 'styletron-engine-atomic';
 import { Provider as StyletronProvider } from 'styletron-react';
 
@@ -40,9 +40,13 @@ const EditorPage = lazy(() =>
   import('./making/editor/editor-page').then((page) => ({ default: page.EditorPage }))
 );
 
-const VsCodePage = lazy(() =>
-  import('./making/editor/vscode-page').then((page) => ({ default: page.VsCodePage }))
-);
+// VS Code had its own page, and people can have kept its address.
+const OLD_VSCODE = '/p/:project/models/:model/vscode';
+
+function ToEditor() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={pathname.replace(/vscode\/?$/, 'editor') + search} replace />;
+}
 
 const engine = new Styletron();
 const theme = createLightTheme(NEXUS_OVERRIDES);
@@ -97,14 +101,7 @@ export function App({ accounts = defaultAccounts }: { accounts?: AccountStore })
                         </Suspense>
                       }
                     />
-                    <Route
-                      path="/p/:project/models/:model/vscode"
-                      element={
-                        <Suspense fallback={<Loading />}>
-                          <VsCodePage />
-                        </Suspense>
-                      }
-                    />
+                    <Route path={OLD_VSCODE} element={<ToEditor />} />
                     <Route
                       path="/p/:project/models/:model/production"
                       element={<ProductionPage />}

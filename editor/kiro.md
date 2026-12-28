@@ -16,8 +16,8 @@ it. Every file that you save here is saved in Nexus.
 - `uv.lock` has the exact libraries. Do not add others: a training has no internet to install them.
 
 There are no records of customers here, and there must never be. Do not ask for them, do not write
-them in a file, and do not try to train in the terminal: the person presses **Train** in the bar
-below, and Nexus trains where the data is. When you need a table to try something, invent a small
+them in a file, and do not try to train in the terminal: the person presses **Train** at the
+right, in Nexus, and Nexus trains where the data is. When you need a table to try something, invent a small
 one.
 
 Names of files can have only letters, numbers, `.`, `-` and `_`. A file can have up to 200 KB.

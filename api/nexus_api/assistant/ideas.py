@@ -19,7 +19,8 @@ from nexus_api.assistant import ownership, rank, screens
 from nexus_api.assistant.screens import Place
 from nexus_api.deps import ProjectAccess
 from nexus_api.making import scoring, trainings, workspace
-from nexus_api.models import Account, Evaluation, Model, Pipeline, Project, Training
+from nexus_api.making.editors import get_editors
+from nexus_api.models import Account, Evaluation, Model, Pipeline, Project, ProjectMember, Training
 from nexus_api.pipelines import datasets, parts, show
 from nexus_api.routers.evaluations import find_evaluation, latest_evaluations
 from nexus_api.routers.pipelines import _find_run, find_pipeline, list_pipelines
@@ -304,7 +305,10 @@ def _features(db: Session, caller: Account, place: Place) -> Ideas:
 
 @on("editor")
 def _editor(db: Session, caller: Account, place: Place) -> Ideas:
-    model = find_model(db, _project(db, caller, place), place.model)
+    project = _project(db, caller, place)
+    model = find_model(db, project, place.model)
+    member = db.get(ProjectMember, (project.id, caller.id))
+    can_edit = member is not None and member.role != "viewer"
     name = _short(model.name)
     title = f"What do you want to know about the files of {name}?"
     if workspace.of(db, model) is None:
@@ -319,17 +323,9 @@ def _editor(db: Session, caller: Account, place: Place) -> Ideas:
         *ideas,
         "What does each file do?",
         "What is the difference between training and making a version?",
-        "How do I go back to the files of an earlier training?",
-    ]
-
-
-@on("vscode")
-def _vscode(db: Session, caller: Account, place: Place) -> Ideas:
-    title, ideas = _editor(db, caller, place)
-    return title, [
-        *ideas[:-1],
-        "How do I train from VS Code?",
-        "What can Kiro see in VS Code?",
+        "What can Kiro see in VS Code?"
+        if get_editors() and can_edit
+        else "How do I go back to the files of an earlier training?",
     ]
 
 

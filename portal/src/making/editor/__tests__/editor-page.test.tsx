@@ -178,7 +178,9 @@ it('lets viewers look, and change nothing', async () => {
   openPage(EDITOR, { role: 'viewer', trainings: [{ ...RUN, log: [] }] });
   const text = await code('training/trees.py');
   expect(EditorView.findFromDOM(text)?.state.readOnly).toBe(true);
-  expect(screen.getByText('Only editors and owners see what the code writes.')).toBeDefined();
+  expect(
+    await screen.findByText('Only editors and owners see what the code writes.')
+  ).toBeDefined();
   expect(await screen.findByRole('heading', { name: 'Run 45' })).toBeDefined();
   for (const name of ['New file', 'Delete', /^Train/, 'Neural network', 'Make a version', 'Stop']) {
     const found = screen.queryAllByRole('button', { name });

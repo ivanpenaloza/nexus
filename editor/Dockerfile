@@ -5,6 +5,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git less nano procps unzip && rm -rf /var/lib/apt/lists/*
 
 # Everything that is downloaded has an exact version and, when its author gives it, its sha256.
+# Copilot comes inside code-server, part of it with a licence of GitHub, so it is taken out. What
+# is left, @microsoft/copilot-sdk, is MIT and does nothing alone; the server of VS Code imports it.
+# So the log says once that "Agent Host" cannot start: it is the AI of VS Code, and it stays off.
 FROM base AS code
 ARG CODE_SERVER=4.151.0
 COPY editor/extensions.txt /extensions.txt
@@ -15,7 +18,9 @@ RUN set -eu; arch=$(dpkg --print-architecture); \
     esac; \
     curl -fsSL -o /code.deb "https://github.com/coder/code-server/releases/download/v$CODE_SERVER/code-server_${CODE_SERVER}_$arch.deb"; \
     echo "$sha  /code.deb" | sha256sum --check --quiet; \
-    dpkg -i /code.deb >/dev/null
+    dpkg -i /code.deb >/dev/null; \
+    cd /usr/lib/code-server/lib/vscode; \
+    rm -rf extensions/copilot node_modules/@vscode/copilot-api node_modules/@microsoft/copilot-sdk-linux-*
 # They go with the ones that VS Code brings, so they change only with this image. What a person
 # installs goes to their own folder.
 RUN set -eu; \
@@ -30,6 +35,9 @@ RUN set -eu; for one in /extensions/ms-python.debugpy-*; do \
       ln -s /tmp/debugpy "$one/.noConfigDebugAdapterEndpoints"; \
     done; \
     cp -r /extensions/. /usr/lib/code-server/lib/vscode/extensions/
+# What does not work in a page and has no setting, as New File. It stops here if VS Code changed.
+COPY editor/fix_vscode.py /fix_vscode.py
+RUN python /fix_vscode.py /usr/lib/code-server/lib/vscode
 
 FROM base AS kiro
 ARG KIRO=yes KIRO_VERSION=3.14.0
@@ -53,14 +61,20 @@ RUN mkdir runner/nexus_runner && touch runner/nexus_runner/__init__.py \
 COPY --from=code /usr/lib/code-server /usr/lib/code-server
 RUN ln -s /usr/lib/code-server/bin/code-server /usr/bin/code-server
 COPY --from=kiro /kiro/bin/ /usr/local/bin/
-# The folders of a model have the same icons as in the editor of Nexus.
+# The folders of a model have the same icons as in the simple editor.
 RUN python -c "import json, pathlib; \
     file = next(pathlib.Path('/usr/lib/code-server/lib/vscode/extensions').glob('pkief.*/dist/material-icons.json')); \
     icons = json.loads(file.read_text()); own = {'training': 'folder-robot', 'inference': 'folder-target'}; \
     icons['folderNames'].update(own); \
     icons['folderNamesExpanded'].update({name: icon + '-open' for name, icon in own.items()}); \
     file.write_text(json.dumps(icons))"
-COPY editor/extension /usr/lib/code-server/lib/vscode/extensions/nexus
+# Browsers keep the files of an extension for a year, by their address. So its folder has a name
+# that changes with what is inside, or people would go on seeing the icon of before.
+COPY editor/extension /tmp/extension
+RUN set -eu; cd /tmp/extension; \
+    mark=$(find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12); \
+    cp -r /tmp/extension "/usr/lib/code-server/lib/vscode/extensions/nexus-$mark"; \
+    rm -rf /tmp/extension
 COPY editor/nexus_editor nexus_editor
 COPY editor/kiro.md kiro.md
 

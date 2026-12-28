@@ -1,7 +1,7 @@
 {
   "name": "nexus",
   "displayName": "Nexus",
-  "description": "Saves the files of a model in Nexus, trains it there, and shows how it goes.",
+  "description": "Says whether the files of a model are saved in Nexus, and opens Kiro.",
   "version": "1.0.0",
   "publisher": "nexus",
   "private": true,
@@ -21,24 +21,6 @@
   ],
   "contributes": {
     "commands": [
-      {
-        "command": "nexus.train",
-        "title": "Train",
-        "category": "Nexus",
-        "icon": "$(play)"
-      },
-      {
-        "command": "nexus.stop",
-        "title": "Stop the training",
-        "category": "Nexus",
-        "icon": "$(debug-stop)"
-      },
-      {
-        "command": "nexus.log",
-        "title": "Show what the training says",
-        "category": "Nexus",
-        "icon": "$(output)"
-      },
       {
         "command": "nexus.choose",
         "title": "Choose between two texts of a file",
@@ -75,23 +57,7 @@
       ]
     },
     "menus": {
-      "view/title": [
-        {
-          "command": "nexus.train",
-          "when": "view == nexus.model && !nexus.isTraining",
-          "group": "navigation"
-        },
-        {
-          "command": "nexus.stop",
-          "when": "view == nexus.model && nexus.isTraining",
-          "group": "navigation"
-        }
-      ],
       "commandPalette": [
-        {
-          "command": "nexus.stop",
-          "when": "nexus.isTraining"
-        },
         {
           "command": "nexus.kiro",
           "when": "nexus.hasKiro"
@@ -105,15 +71,16 @@
     "configurationDefaults": {
       "workbench.iconTheme": "material-icon-theme",
       "workbench.startupEditor": "none",
-      "workbench.welcomePage.walkthroughs.openOnInstall": false,
       "chat.disableAIFeatures": true,
       "files.autoSave": "afterDelay",
+      "files.autoSaveDelay": 400,
       "files.exclude": {
         "**/__pycache__": true,
         "**/.pytest_cache": true,
         "**/.ruff_cache": true
       },
       "editor.fontSize": 14,
+      "editor.minimap.enabled": false,
       "editor.formatOnSave": false,
       "editor.bracketPairColorization.enabled": true,
       "editor.rulers": [
@@ -127,16 +94,27 @@
       "python.terminal.activateEnvironment": false,
       "basedpyright.analysis.typeCheckingMode": "basic",
       "basedpyright.analysis.autoImportCompletions": true,
-      "basedpyright.analysis.diagnosticMode": "workspace",
+      "basedpyright.analysis.diagnosticMode": "openFilesOnly",
       "basedpyright.analysis.inlayHints.variableTypes": false,
+      "errorLens.enabledDiagnosticLevels": [
+        "error"
+      ],
       "ruff.lineLength": 100,
-      "redhat.telemetry.enabled": false,
       "[python]": {
         "editor.defaultFormatter": "charliermarsh.ruff",
         "editor.formatOnType": true,
         "editor.tabSize": 4
       },
-      "basedpyright.analysis.inlayHints.functionReturnTypes": false
+      "basedpyright.analysis.inlayHints.functionReturnTypes": false,
+      "ruff.lint.select": [
+        "E4",
+        "E7",
+        "E9",
+        "F"
+      ],
+      "jupyter.notebookFileRoot": "${workspaceFolder}",
+      "explorer.incrementalNaming": "smart",
+      "workbench.editor.untitled.labelFormat": "name"
     }
   }
 }

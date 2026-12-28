@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { useApi } from '../../api/api-context';
 import { useSaveFile } from '../hooks';
-import { keeperOf } from './keeper';
+import { keeperOf, nameOf } from './keeper';
 
 import type { Workspace } from '../types';
 import type { Keeper, Link, OpenFile } from './keeper';
@@ -39,7 +39,7 @@ export function useFiles(
     };
   }, [api, client, model, project, save]);
 
-  const name = `nexus.unsaved.${email}.${project}.${model}`;
+  const name = nameOf(email, project, model);
   const keeper = useMemo(() => keeperOf(name, link), [name, link]);
   const files = useSyncExternalStore(keeper.subscribe, keeper.all);
 

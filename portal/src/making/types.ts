@@ -20,27 +20,34 @@ export type TrainingSetUsed = {
 /** The kinds that Nexus writes the first code of. */
 export type ModelKind = 'trees' | 'network' | 'pytorch';
 
-export type Workspace = {
+/** How the files of a model are, without their text. */
+export type FilesState = {
   /** False until someone creates the files of this model. */
   exists: boolean;
-  files: CodeFile[];
-  folders: string[];
   /** What nexus.yaml says to train; `other` is a file that the person wrote. */
   kind: ModelKind | 'other';
   /** The file that nexus.yaml trains with. */
   train_file: string | null;
-  training_set: TrainingSetUsed | null;
   /** Why it cannot train now, in words for the person; null when it can. */
   why_not: string | null;
   /** The libraries that the code can use, as "xgboost-cpu 3.5.0". */
   libraries: string[];
-  /** What was there before the last change that took something away. `restore` brings it back. */
-  undo: string | null;
   /** Whether this Nexus has VS Code in the browser. */
   has_vscode: boolean;
 };
 
+export type Workspace = FilesState & {
+  files: CodeFile[];
+  folders: string[];
+  training_set: TrainingSetUsed | null;
+  /** What was there before the last change that took something away. `restore` brings it back. */
+  undo: string | null;
+};
+
 /** How the browser goes into VS Code: it sends these fields, as a form, to this address. */
+/** What VS Code had not saved when it lost its server. `seen` is when it last read the file. */
+export type Unsaved = { path: string; text: string; seen: number };
+
 export type VsCodeEntrance = { address: string; fields: Record<string, string> };
 
 // Trainings ---------------------------------------------------------------------

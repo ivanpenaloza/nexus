@@ -190,7 +190,7 @@ export const PARTS = {
 // Each process, step by step: from, to, what happens. `in` says in which stages it exists.
 export const PROCESSES = [
   { id: 'train', name: 'Make a version', in: [0], steps: [
-    ['people', 'portal', 'A person writes the files of a model, in the editor of Nexus or in VS Code, and presses Train.'],
+    ['people', 'portal', 'A person writes the files of a model, in VS Code inside Nexus, and presses Train. What is not saved is saved first.'],
     ['portal', 'api', 'Nexus keeps the files exactly as they are, and checks that they have no passwords.'],
     ['api', 'runner', 'The code trains alone, without network. It never gets the ids of customers nor the test records.'],
     ['runner', 'folder', 'Nexus takes out the model and keeps it with the files that made it.'],
@@ -198,7 +198,7 @@ export const PROCESSES = [
     ['api', 'runner', 'The model scores the test records, without their answers. Nexus measures the KPIs itself.'],
     ['api', 'portal', 'If the limits are met there is a new version, and an owner can put it in production.']] },
   { id: 'train', name: 'Make a version', in: [1, 3, 4, 5], steps: [
-    ['people', 'api', 'A person presses Make a version, in the portal or in VS Code.'],
+    ['people', 'api', 'A person presses Make a version, in the portal, beside VS Code.'],
     ['api', 'airflow', 'Nexus checks that the person may do it, and starts the Train pipeline.'],
     ['gold', 'airflow', 'Airflow reads the exact version of the data that the model asks for.'],
     ['airflow', 'ml', 'It writes the training set: train, validation and test. No customer is in two parts.'],
@@ -226,10 +226,10 @@ export const PROCESSES = [
   { id: 'write', name: 'Write a model', in: [1, 3, 4, 5], steps: [
     ['people', 'editors', 'A person opens VS Code in the browser. Their own container starts.'],
     ['editors', 'codecommit', 'The code is saved in the repository of the project.'],
-    ['editors', 'api', 'They press Try.'],
+    ['people', 'api', 'They press Train, in Nexus, beside the code.'],
     ['api', 'airflow', 'Nexus starts a trial, which makes no version.'],
     ['airflow', 'trainings', 'The code trains in a closed container.'],
-    ['airflow', 'editors', 'The results appear in VS Code, on validation records only.']] },
+    ['airflow', 'api', 'The results appear in Nexus, beside the code, on validation records only.']] },
   { id: 'score', name: 'Score every day', in: [1, 3], steps: [
     ['schedule', 'api', 'EventBridge turns the server on, if it is off.'],
     ['gold', 'airflow', 'Airflow reads the new data and the version in production.'],

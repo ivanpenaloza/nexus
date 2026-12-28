@@ -1,4 +1,4 @@
-"""What VS Code asks of Nexus: the files and the trainings of one model, and nothing else.
+"""What VS Code asks of Nexus: the files of one model, and nothing else.
 
 It comes with a key made for that (``making/editors.py``). The person is looked for in the project
 each time, so nobody goes on writing after they are taken out of it.
@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 
 from nexus_api.clock import aware, now
 from nexus_api.deps import ROLES, Db, bearer_token, fail
-from nexus_api.making import loop, trainings, workspace
+from nexus_api.making import workspace
 from nexus_api.models import (
     Account,
     AccountSession,
@@ -25,7 +25,6 @@ from nexus_api.models import (
 )
 from nexus_api.routers.making import FileIn, Path, PlaceIn
 from nexus_api.security import token_digest
-from nexus_api.training import Source
 
 router = APIRouter(prefix="/editor", tags=["VS Code"])
 
@@ -64,6 +63,7 @@ def list_files(key: Key, db: Db):
     """Asked every second, so it says only the version of each file."""
     space = _files(db, key)
     return {
+        "workspace": space.id,  # another one, when the model was made again with the same name
         "files": [{"path": file.path, "version": file.version} for file in space.files],
         "folders": workspace.folders_of(space),
     }
@@ -97,25 +97,3 @@ def remove_file(body: RemoveIn, key: Key, db: Db):
     )
     db.commit()
     return {"undo": undo}
-
-
-@router.post("/trainings", status_code=201)
-def train(key: Key, db: Db, source: Source):
-    training = trainings.start(db, key.project, key.model, key.account.email, source)
-    db.commit()
-    loop.wake.set()
-    return trainings.detail(training, can_edit=True)
-
-
-@router.get("/trainings/{number}")
-def one_training(number: str, key: Key, db: Db):
-    return trainings.detail(trainings.find(db, key.model, number), can_edit=True)
-
-
-@router.post("/trainings/{number}/stop")
-def stop_training(number: str, key: Key, db: Db):
-    training = trainings.find(db, key.model, number, lock=True)
-    trainings.stop(db, key.project, key.model, training, key.account.email)
-    db.commit()
-    loop.wake.set()
-    return trainings.detail(training, can_edit=True)

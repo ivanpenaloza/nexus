@@ -2,8 +2,15 @@
 export const systemPath = (project: string) => `/p/${project}/system`;
 export const flowPath = (project: string) => `/p/${project}/data-and-features`;
 export const modelPath = (project: string, model: string) => `/p/${project}/models/${model}`;
-export const editorPath = (project: string, model: string, training?: string) =>
-  `${modelPath(project, model)}/editor${training ? `?training=${training}` : ''}`;
-export const vscodePath = (project: string, model: string) => `${modelPath(project, model)}/vscode`;
+/** With a panel, it opens also for whoever left the results folded. */
+export const editorPath = (
+  project: string,
+  model: string,
+  training?: string,
+  panel?: 'train' | 'version'
+) => {
+  const about = new URLSearchParams({ ...(training && { training }), ...(panel && { panel }) });
+  return `${modelPath(project, model)}/editor?${about}`.replace(/\?$/, '');
+};
 export const productionPath = (project: string, model: string) =>
   `${modelPath(project, model)}/production`;

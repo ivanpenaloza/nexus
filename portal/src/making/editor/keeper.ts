@@ -247,5 +247,20 @@ export function keeperOf(name: string, link: Link): Keeper {
   return keeper;
 }
 
+export const nameOf = (email: string, project: string, model: string) =>
+  `nexus.unsaved.${email}.${project}.${model}`;
+
+/** The files with text that only this browser has, without opening them. */
+export function unsavedIn(name: string): string[] {
+  const known = keepers.get(name);
+  if (known) return known.all().flatMap((file) => (file.state === 'saved' ? [] : [file.path]));
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(name) ?? '[]') as { path: string }[];
+    return kept.map((file) => file.path);
+  } catch {
+    return [];
+  }
+}
+
 /** For tests, where each one begins with nothing. */
 export const forgetKeepers = () => keepers.clear();

@@ -64,10 +64,30 @@ def whole_system(project: Viewable, db: Db):
 # Files ---------------------------------------------------------------
 
 
+def _settle(
+    db: Session, project: Project, model: Model, caller: Account, *, to_train: bool = False
+) -> None:
+    """What the person has just written in VS Code comes to Nexus before the files are used."""
+    place = editors.get_editors()
+    if place is None:
+        return
+    db.commit()  # VS Code saves with other connections, and nothing is held while it does
+    why = place.settle(editors.Bench(caller.id, project.key, model.key), to_train=to_train)
+    if why:
+        raise fail(409, "not-saved", why)
+
+
 @router.get("/workspace")
 def see_files(model_key: str, project: Viewable, db: Db):
     model = find_model(db, project, model_key)
     return workspace.out(db, model, workspace.of(db, model))
+
+
+@router.get("/workspace/state")
+def see_state(model_key: str, project: Viewable, db: Db):
+    """The same without the text of the files, to ask it often."""
+    model = find_model(db, project, model_key)
+    return workspace.state(db, model, workspace.of(db, model))
 
 
 @router.post("/workspace", status_code=201)
@@ -148,6 +168,7 @@ class CodeIn(BaseModel):
 def restore(model_key: str, body: CodeIn, project: Editable, db: Db, caller: Caller):
     """The files as they were before a change that took something away."""
     model = find_model(db, project, model_key)
+    _settle(db, project, model, caller)
     space, undo = workspace.restore(db, project, model, body.code, caller.email)
     db.commit()
     return workspace.out(db, model, space, undo)
@@ -160,9 +181,20 @@ class KindIn(BaseModel):
 @router.post("/workspace/kind")
 def set_kind(model_key: str, body: KindIn, project: Editable, db: Db, caller: Caller):
     model = find_model(db, project, model_key)
+    _settle(db, project, model, caller)
     space, undo = workspace.set_kind(db, project, model, body.kind, caller.email)
     db.commit()
     return workspace.out(db, model, space, undo)
+
+
+class UnsavedIn(BaseModel):
+    path: str = Field(max_length=400)
+    text: str = Field(max_length=200_000)
+    seen: float = 0
+
+
+class OpeningIn(BaseModel):
+    unsaved: list[UnsavedIn] = Field(default=[], max_length=20)
 
 
 @router.post("/vscode")
@@ -172,19 +204,31 @@ def open_vscode(
     db: Db,
     caller: Caller,
     token: Annotated[str, Depends(bearer_token)],
+    body: OpeningIn | None = None,
 ):
-    """Leaves VS Code ready with the files of this model, and says how the browser goes in."""
+    """Leaves VS Code ready with the files of this model, and says how the browser goes in.
+
+    ``unsaved`` is what a window had written when it lost its server.
+    """
     model = find_model(db, project, model_key)
     place = editors.get_editors()
     if place is None:
-        raise fail(404, "not-found", "This Nexus has no VS Code. Use the editor of Nexus.")
+        raise fail(404, "not-found", "This Nexus has no VS Code. Use the simple editor.")
     if workspace.of(db, model) is None:
         raise fail(409, "not-ready", "Create the files of this model first.")
-    key = editors.new_key(db, db.get(AccountSession, token_digest(token)), model)
-    audit.record(db, caller.email, "code.vscode-opened", project=project, target=model.key)
-    db.commit()  # VS Code comes for the files with the key before this ends
+    bench = editors.Bench(caller.id, project.key, model.key)
+    left = [editors.Unsaved(one.path, one.text, one.seen) for one in body.unsaved] if body else []
+    mine = token_digest(token)
+    db.commit()  # nothing is held while this waits for its turn, nor while VS Code gets ready
     try:
-        entrance = place.open(editors.Bench(caller.id, project.key, model.key), key)
+        with editors.one_at_a_time(mine, bench):
+            session = db.get(AccountSession, mine)
+            if session is None:  # they logged out in the meantime
+                raise fail(401, "no-session", "Your session in Nexus ended.")
+            key = editors.new_key(db, session, model)
+            workspace.said_once(db, project, model, caller.email, "code.vscode-opened")
+            db.commit()  # VS Code comes for the files with the key before this ends
+            entrance = place.open(bench, key, left)
     except editors.EditorsDown as no:
         raise fail(503, "unavailable", str(no)) from no
     return {"address": entrance.address, "fields": dict(entrance.fields)}
@@ -204,6 +248,7 @@ def list_trainings(model_key: str, project: Viewable, db: Db, caller: Caller, so
 def train(model_key: str, project: Editable, db: Db, caller: Caller, source: Source):
     """Tries the files as they are now. The results are on validation records."""
     model = find_model(db, project, model_key)
+    _settle(db, project, model, caller, to_train=True)
     training = trainings.start(db, project, model, caller.email, source)
     db.commit()
     loop.wake.set()
@@ -236,6 +281,7 @@ def open_code(model_key: str, key: str, project: Editable, db: Db, caller: Calle
     """The files exactly as they were in a training. Those of now are kept, to go back."""
     model = find_model(db, project, model_key)
     training = trainings.find(db, model, key)
+    _settle(db, project, model, caller)
     files, folders = dict(training.files), list(training.folders)
     space, undo = workspace.replace(
         db,

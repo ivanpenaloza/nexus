@@ -17,6 +17,8 @@ The customers are invented. The AUC, the KS and the changes of the features are 
 
 The design of the training was chosen on 2026-12-27 from five: everything inside the editor. The list of trainings, as in MLflow, is the first thing on the page of each model.
 
+On 2026-12-28 the editor inside Nexus became VS Code, with Train, Compare and Version beside it in a panel that folds away (alternative B of three). The screen of Training here still shows the editor of before.
+
 ## Changing it
 
 The screens are in `source/screens/`: for each one, its HTML and its logic. Then make the file again:

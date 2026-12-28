@@ -61,7 +61,8 @@ OWNER, TRAINER, EVALUATOR, VIEWER = (
 )
 MLFLOW = "MLflow"  # who adds the versions that Nexus finds there
 # What Nexus does by itself, and only looking, is not working in a project.
-NOBODY, LOOKING = ("Schedule", MLFLOW, NEXUS), ("records.opened", "customer.scored")
+NOBODY = ("Schedule", MLFLOW, NEXUS)
+LOOKING = ("records.opened", "customer.scored", "code.vscode-opened")
 PEOPLE = {OWNER: "owner", TRAINER: "editor", EVALUATOR: "editor", VIEWER: "viewer"}
 
 

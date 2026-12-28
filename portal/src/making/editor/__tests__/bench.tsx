@@ -143,6 +143,10 @@ export function openPage(
       ],
     },
     [`GET ${of}/workspace`]: () => ({ body: workspace }),
+    [`GET ${of}/workspace/state`]: () => {
+      const { exists, kind, train_file, why_not, libraries, has_vscode } = workspace;
+      return { body: { exists, kind, train_file, why_not, libraries, has_vscode } };
+    },
     [`GET ${of}/trainings`]: {
       body: {
         trainings: [...trainings, ...(options.others ?? [])],

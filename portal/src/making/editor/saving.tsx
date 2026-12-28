@@ -54,7 +54,6 @@ export function StatusBar(props: {
   files: OpenFile[];
   keeper: Keeper;
   canEdit: boolean;
-  libraries: string[];
   onOpen: (path: string) => void;
 }) {
   const [css] = useStyletron();
@@ -104,7 +103,6 @@ export function StatusBar(props: {
           Look at {lastOf(wrong.path)}
         </button>
       )}
-      <span className={css({ marginLeft: 'auto' })}>{props.libraries.join(' · ')}</span>
     </div>
   );
 }

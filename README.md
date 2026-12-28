@@ -41,7 +41,7 @@ Then open http://localhost:5180 and create an account with your email. For now i
 
 The database has no port on the computer. To look inside: `docker compose exec db psql -U nexus`.
 
-Changes to files under `portal/`, `api/`, `kpi/` and `blocks/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 2.3 GB of memory, up to 1.5 GB more while pipelines run and up to 2 GB more while a model trains. With VS Code open it uses about 1 GB more. It can never pass 13.2 GB.
+Changes to files under `portal/`, `api/`, `kpi/` and `blocks/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 2.3 GB of memory, up to 1.5 GB more while pipelines run and up to 2 GB more while a model trains. Each window of VS Code uses about 1.4 GB more, until a minute or two after it is closed. It can never pass 13.2 GB.
 
 The first start writes random passwords for the tools to `.env`, which git ignores. Keep that file: without it the tools cannot open their databases again, except after `--reset`. It also has `NEXUS_ID_KEY`, which changes the ids of customers for codes: with another key, new files no longer join with the old ones. `NEXUS_ORGANIZATION` in the same file is the first word of the name of every bucket (up to 13 lower-case letters, digits or hyphens). Choose it before uploading data, because the files do not follow a new name.
 
@@ -180,7 +180,7 @@ Four screens, joined by the steps at the top of each one. Open them from a proje
 | **Production** | The version in use, its results month after month, how much the customers changed, and the scores |
 
 1. **Prepare the training set** in Data and features.
-2. **Create the files.** On the page of the model, Nexus writes the first ones, and they work as they are. Create, rename, move and delete folders and files as you need. They are saved by themselves. The icons are those of Material Icon Theme for VS Code, served by Nexus.
+2. **Create the files.** On the page of the model, Nexus writes the first ones, and they work as they are. Create, rename, move and delete folders and files as you need, in the editor. They are saved by themselves.
 3. **Train.** Choose trees (XGBoost), a neural network (scikit-learn) or a PyTorch network, change the settings in `nexus.yaml`, and press **Train**. The curves and the log appear while it runs. A training is only a try. It keeps exactly the files and the data that it used, so its files can be opened again later.
 4. **Compare** the trainings, on validation data.
 5. **Make a version.** Nexus scores the test records with the model of that training, measures the KPIs itself, and compares them with the limits of `nexus.yaml`. If one is not met, no version is made.
@@ -196,26 +196,43 @@ Four screens, joined by the steps at the top of each one. Open them from a proje
 | `tests/` | Tests, which run before each training |
 | `uv.lock` | The version of each library |
 
-### VS Code in the browser
+### The editor
 
-**Open in VS Code**, in the files of a model, opens the complete VS Code inside Nexus. It is for editors and owners.
+It is VS Code in the browser, with the files of the model, for editors and owners. Everything else is around it.
 
-| What | How |
+| Where | What |
 |---|---|
+| Above | The kind of model, and **Train**. It first saves what you have written, also what you had not saved. If VS Code does not say that it saved, Nexus tells you and does not train with old text |
+| **Train**, **Compare** and **Version**, at the right | The curve, the KPIs, the checks and what the code said; the trainings beside each other; and making a version. They fold into a thin bar, to give the code more room, and stay as you left them |
 | Files | The same ones as in Nexus. What you save appears in Nexus in a second or two, and the other way round. The bar below says **Saved in Nexus** |
 | Autocomplete | Of Python, with exactly the libraries that a training has |
-| **Train**, in the bar below | Nexus trains with those files, where the data is. The checks and the log appear in the panel |
 | **Kiro**, in the bar below | The AI assistant of AWS for code, in the terminal. The first time it asks how to sign in and gives a link and a code |
+| Run and debug | **▷** above the code, or F5 to stop at a breakpoint. A file of any folder finds the others of the model, as in a training (`from features.more import add`) |
 | Extensions | Python, Pyright (basedpyright), Ruff, the debugger, Jupyter, Error Lens, autoDocstring, Python Indent, YAML, TOML and Material Icon Theme. Others can be added from Open VSX |
 
+- **Viewers** see the same screen, and read the files without VS Code.
+- **When VS Code does not answer**, the screen says so and gives the simple editor of Nexus, with the same files. If the page stays empty, press **Change to the simple editor**, at the end of the **Train** panel. Where there is no VS Code, that one opens directly. It will go away when every place where Nexus runs has VS Code.
 - **If two people change the same file**, nothing is lost: VS Code shows both texts and asks which one stays.
-- **There is no data in VS Code**, on purpose. It has a terminal and internet, so records of customers never go there. To try the code with data, press **Train**. To try something in the terminal or in a notebook, invent a small table.
-- The key that VS Code has opens only the files and trainings of one model, and ends with the session of the person.
+- **There is no data in VS Code**, on purpose. It has a terminal and internet, so records of customers never go there, and neither does what the code says while it trains. To try the code with data, press **Train**. To try something in the terminal or in a notebook, invent a small table.
+- **When its server starts again**, VS Code opens again by itself, with what you had written. If it does not come back in a minute, the page keeps the text and says so: do not close it, and press **Try again**.
+- **The first time that you copy or paste a file, or paste in the terminal**, the browser asks for the clipboard. Press **Allow**. In the terminal, copy with Ctrl+Shift+C and paste with Ctrl+Shift+V.
+- **What you leave running in a terminal** ends some minutes after you close the page of the model.
+- **Results that are not text**, as a picture or a `.npy`, and files over 200 KB stay only in VS Code, which says so. They do not stop **Train**, but code that Nexus does not have does.
+- **A training has only the libraries of `uv.lock`.** What you install with `pip` in the terminal works there, and not in a training. To add one for everybody, see [What to know](#what-to-know).
+- New files in folders that tools make (`env`, `venv`, `node_modules`, `__pycache__`, and those that begin with a point) and empty folders are not saved in Nexus.
+- The key that VS Code has opens only the files of one model, and ends with the session of the person.
 - **Licences.** VS Code here is code-server, which is open source (MIT) and uses the Open VSX store. The store of Microsoft is only for Microsoft's own VS Code, so Pylance and GitHub Copilot are not here.
 - **Kiro needs an account and a licence.** On your own computer you can use a personal account. For the code of a company, use only the subscription of the company. To leave Kiro out, write `NEXUS_EDITOR_KIRO=no` in `.env` and start `scripts/dev.sh` again.
-- If the network does not let the computer download VS Code or Kiro, `scripts/dev.sh` says so, and Nexus works with its own editor.
 - On one computer there is one VS Code for everybody who uses it, with one terminal and one login of Kiro. A server needs one container for each person: that adapter of `Editors` is not built yet, and Nexus refuses to use this one outside a computer.
-- To change the extensions, edit `editor/extensions.txt`, with exact versions.
+
+**To update VS Code**, once a month, or in days when there is a security problem:
+
+1. Make a change with only that: never together with the libraries of the models (`runner/pyproject.toml`), which stop every model until its `uv.lock` has them.
+2. In `editor/Dockerfile`, write the new version of code-server and its two sha256. In `editor/extensions.txt`, the exact version of each extension, from Open VSX.
+3. Keep the image of before (`docker tag`), to go back to it if something goes wrong.
+4. Copilot comes inside code-server, and `editor/Dockerfile` takes it out. Look at whether the new version brings more of it.
+5. `editor/fix_vscode.py` corrects what does not work in VS Code inside a page and has no setting: New File after pressing something outside it, coming back when its server starts again, and signing out. If the new version has other text there, the image is not built, and the file says what each correction is for.
+6. Build it with another name, run `NEXUS_EDITOR_IMAGE=<name> editor/tests/container.sh`, and look at it in the browser: completing, Ruff, the debugger, a notebook, the files in both directions, and Train. Press Compare or Train at the right, and then New File with a file of a folder open: the box for the name has to appear. Last, write something and run `docker restart nexus-editor-1` at once: VS Code has to come back alone, with that text.
 
 ### What to know
 
@@ -473,7 +490,7 @@ Nothing is deployed at the moment: the platform is being built locally first, so
 
 ## Not built yet
 
-- VS Code on a server, with one container for each person.
+- VS Code on a server, with one container for each person. Then the simple editor of Nexus can go away.
 - In the editor: branches, models that are not of yes or no, and training again by itself or telling the owners when the AUC falls.
 - Sources that are not files: the map of Data and features shows Data lake and Databases as not connected.
 - A screen to build a pipeline block by block.

@@ -177,7 +177,7 @@ function RowActions(props: { project: string; model: string; training: Training 
       <Button
         kind="tertiary"
         size="compact"
-        onClick={() => navigate(editorPath(project, model, training.key))}
+        onClick={() => navigate(editorPath(project, model, training.key, 'train'))}
       >
         See it train
       </Button>
@@ -194,9 +194,9 @@ function RowActions(props: { project: string; model: string; training: Training 
             openCode.mutate(
               { training: training.key },
               {
-                onSuccess: () =>
+                onSuccess: ({ undo }) =>
                   navigate(editorPath(project, model, training.key), {
-                    state: { codeOf: training.name },
+                    state: { codeOf: training.name, undo },
                   }),
               }
             )
@@ -211,7 +211,7 @@ function RowActions(props: { project: string; model: string; training: Training 
             kind="secondary"
             size="compact"
             disabled={training.no_version !== null}
-            onClick={() => navigate(`${editorPath(project, model, training.key)}&panel=version`)}
+            onClick={() => navigate(editorPath(project, model, training.key, 'version'))}
           >
             Make version
           </Button>

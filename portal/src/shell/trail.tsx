@@ -36,7 +36,7 @@ export function Trail(props: { steps: Step[] }) {
         })}
       >
         {steps.map((step, index) => (
-          <li key={step.label} className={css({ display: 'flex', gap: theme.sizing.scale300 })}>
+          <li key={index} className={css({ display: 'flex', gap: theme.sizing.scale300 })}>
             {index > 0 && <span aria-hidden>/</span>}
             {step.to ? (
               <Link to={step.to} className={css({ color: theme.colors.linkText })}>

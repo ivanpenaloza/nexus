@@ -1,8 +1,5 @@
 // What is said to the person. Without VS Code, so it is tested alone (editor/tests/words.test.js).
 
-const MOVING = ['waiting', 'checking', 'training'];
-const isMoving = (training) => Boolean(training) && MOVING.includes(training.state);
-
 const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
 /** The state of the files: an icon of VS Code, a few words, and the whole reason. */
@@ -25,35 +22,16 @@ function saved(state) {
   return { icon: 'check', text: 'Saved in Nexus', isWrong: false };
 }
 
-const IN_WORDS = {
-  waiting: 'Waiting',
-  checking: 'Checking the code',
-  training: 'Training',
-  finished: 'Finished',
-  failed: 'Failed',
-  stopped: 'Stopped',
-};
-
-const auc = (value) => (typeof value === 'number' ? value.toFixed(3) : null);
-
-/** One line about a training. */
-function training(one) {
-  if (isMoving(one)) {
-    const last = one.points?.at(-1);
-    const step = last ? `, ${(one.unit ?? 'Round').toLowerCase()} ${last.step + 1}` : '';
-    const now = last ? `, AUC ${auc(last.val_auc)} on validation data` : '';
-    return `${one.name}: ${IN_WORDS[one.state].toLowerCase()}${step}${now}`;
-  }
-  const reached = auc(one.validation?.auc);
-  if (one.state === 'finished' && reached) {
-    return `${one.name}: finished. AUC ${reached} on validation data`;
-  }
-  return `${one.name}: ${IN_WORDS[one.state].toLowerCase()}. ${one.problem ?? ''}`.trim();
+/** A message for the files that Nexus has just refused. Each one is said once, until it is saved. */
+function newlyRefused(state, said) {
+  const refused = Object.entries(state?.refused ?? {});
+  const fresh = refused.filter(([path]) => !said.has(path));
+  said.clear();
+  for (const [path] of refused) said.add(path);
+  if (fresh.length === 0) return '';
+  const [path, why] = fresh[0];
+  const others = fresh.length > 1 ? ` The same happens with ${files(fresh.length - 1)} more.` : '';
+  return `${path} is not saved in Nexus. ${why}${others}`;
 }
 
-/** The new lines of a log that is read whole each time. */
-function newLines(before, now) {
-  return now.length >= before ? now.slice(before) : now;
-}
-
-module.exports = { IN_WORDS, auc, isMoving, newLines, saved, training };
+module.exports = { newlyRefused, saved };

@@ -40,7 +40,7 @@ if vscode || { echo "Trying again without Kiro..." && NEXUS_EDITOR_KIRO=no vscod
   export COMPOSE_PROFILES=editor
 else
   export NEXUS_EDITOR_DOOR=
-  echo "VS Code could not be prepared, so models use the editor of Nexus. The rest works."
+  echo "VS Code could not be prepared, so models use the simple editor of Nexus. The rest works."
 fi
 
 echo "Portal   http://localhost:5180"

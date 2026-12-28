@@ -66,7 +66,21 @@ export function TrainingsTable(props: {
         </span>
       ),
     },
-    { header: 'Model', narrow: !isSmall, cell: (t) => (isSmall ? t.kind : t.what) },
+    {
+      header: 'Model',
+      narrow: !isSmall,
+      cell: (t) =>
+        isSmall ? (
+          <span className={css({ display: 'grid' })}>
+            {t.kind}
+            {learningRateOf(t) !== undefined && (
+              <Quiet>Learning rate {sayValue(learningRateOf(t))}</Quiet>
+            )}
+          </span>
+        ) : (
+          t.what
+        ),
+    },
     ...(isSmall
       ? []
       : [{ header: 'When', narrow: true, cell: (t: Training) => whenOf(t.started_at) }]),
@@ -101,12 +115,17 @@ export function TrainingsTable(props: {
             cell: (t: Training) => t.validation.logloss?.toFixed(3) ?? '—',
           },
         ]),
-    {
-      header: 'Learning rate',
-      align: 'right',
-      narrow: true,
-      cell: (t) => (learningRateOf(t) === undefined ? '—' : sayValue(learningRateOf(t))),
-    },
+    ...(isSmall
+      ? []
+      : [
+          {
+            header: 'Learning rate',
+            align: 'right' as const,
+            narrow: true,
+            cell: (t: Training) =>
+              learningRateOf(t) === undefined ? '—' : sayValue(learningRateOf(t)),
+          },
+        ]),
     ...(isSmall
       ? []
       : otherSettings(props.settings.filter((name) => !IN_MODEL.includes(name))).slice(
