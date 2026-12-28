@@ -95,7 +95,7 @@ node-label: ["nexus/trainings=yes"]
 agent-token-file: /etc/rancher/k3s/agent-token
 write-kubeconfig-mode: "0600"
 disable: [traefik, servicelb, metrics-server, local-storage, coredns]
-kubelet-arg: ["system-reserved=memory=9500Mi", "pod-max-pids=512"]
+kubelet-arg: ["system-reserved=memory=10Gi", "pod-max-pids=512"]
 YAML
   use_units k3s.service nexus-machines.service nexus-machines.timer
   # Only when something of it changed: a new start leaves the trainings running.

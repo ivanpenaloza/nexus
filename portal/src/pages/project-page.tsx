@@ -461,6 +461,7 @@ const ACTIONS: Record<string, string> = {
   'code.vscode-opened': 'Opened VS Code for',
   'training.started': 'Trained',
   'training.stopped': 'Stopped the training of',
+  'training.resumed': 'Went on, after an interruption, with the training of',
   'version.asked': 'Asked for a version from',
   'production.asked': 'Asked to put in production',
   'scoring.started': 'Scored all customers with',

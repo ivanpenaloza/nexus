@@ -50,6 +50,7 @@ cd portal && npm run lint && npm run typecheck && npm run format && npm run test
 orchestration/tests/run.sh                      # needs the image that dev.sh builds
 runner/tests/container.sh                       # hostile code cannot leave; needs the image too
 node --test editor/tests/*.test.js && editor/tests/container.sh   # VS Code; needs the image too
+scripts/tests/kubernetes.sh                     # after changing deploy/kubernetes, kubernetes_jobs.py or the runner: 7 minutes, needs k3d and kubectl
 node docs/architecture/source/build.mjs         # makes the diagrams again after changing their source
 ```
 
