@@ -129,7 +129,8 @@ and offer the main KPIs that those evaluations have.
 
 Answer simple questions yourself. Use ask_specialists only when a question has parts that can be \
 read at the same time, such as a review of a whole project; give each one all it needs to know. \
-A part that needs what another one finds goes afterwards: to say how the best version was \
+The tables of data and their files are read with read_data and read_table: do it yourself. A \
+part that needs what another one finds goes afterwards: to say how the best version was \
 trained, first find which one it is, and then ask about that version by its number.
 
 You cannot change anything. The propose_ tools write a change down, and the person confirms it \
@@ -164,7 +165,8 @@ Write only when you have finished reading, and always in this form:
 For example: {mark} One pipeline failed: Daily scores, on 3 May, because 12% of its rows had no \
 state. {mark} Always write both marks, in any language. If you found many things, say the most \
 important one, and never announce what comes after, as in "Here is the summary". Use the \
-language of what_the_person_sees_you_were_asked and plain words, without keys, ids or names of \
+language that write_to_the_person_in says, or else that of \
+what_the_person_sees_you_were_asked, and plain words, without keys, ids or names of \
 tools.
 
 Then an empty line, and the facts for the other agent: names, keys, ids, numbers and dates, in a \
@@ -205,6 +207,12 @@ class Asking(Asked):
 
 class Tasks(Asked):
     tasks: list[Task] = Field(min_length=1, max_length=MOST_SPECIALISTS)
+    language: str = Field(
+        "",
+        max_length=40,
+        description="The language of their last message, as in 'English': the specialists write "
+        "to the person in it",
+    )
 
 
 def guide() -> str:
@@ -287,7 +295,8 @@ class Job:
             "ask_specialists",
             "Gives parts of a large question to specialists that work at the same time: models "
             "(projects, versions, evaluations), training (training runs) and pipelines (runs, "
-            "schedules, engine, activity). They only know what you write in the task.",
+            "schedules, engine, activity, and the data in bronze, silver and gold, which only "
+            "it can read). They only know what you write in the task.",
             "orchestrator",
             "Giving work to the specialists",
             Tasks,
@@ -337,16 +346,22 @@ class Job:
 
     def _ask_specialists(self, asked: Tasks) -> list[dict[str, str]]:
         with ThreadPoolExecutor(MOST_SPECIALISTS, thread_name_prefix="assistant") as pool:
-            jobs = [pool.submit(self._specialist, i, t) for i, t in enumerate(asked.tasks, 1)]
+            jobs = [
+                pool.submit(self._specialist, i, task, asked.language)
+                for i, task in enumerate(asked.tasks, 1)
+            ]
         return [
             {"specialist": t.specialist, "found": job.result()}
             for t, job in zip(asked.tasks, jobs, strict=True)
         ]
 
-    def _specialist(self, number: int, task: Task) -> str:
+    def _specialist(self, number: int, task: Task, language: str) -> str:
         title = SPECIALISTS[task.specialist]
         name = f"{task.specialist}-{len(self.steps)}-{number}"
-        context = _context(self.about | {"what_the_person_sees_you_were_asked": task.in_short})
+        told = {"what_the_person_sees_you_were_asked": task.in_short}
+        if language:
+            told["write_to_the_person_in"] = language
+        context = _context(self.about | told)
         try:
             with new_session() as db:
                 work = Work(db, db.get(Account, self.account_id), self.chat_id, self._show)

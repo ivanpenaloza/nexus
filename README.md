@@ -287,7 +287,7 @@ Before you start: Nexus runs with `scripts/dev.sh`, the assistant is connected (
 | "Asking 1 agent": **Training runs** | It comes afterwards, because the orchestrator first had to learn which version is the best |
 | "Writing the answer", and then "Asked 3 agents" | The orchestrator joins what they found. It takes about 35 seconds |
 
-Press an agent, while it works or afterwards, to see what it was asked, what it did and what it answered. With the sample data, version 3 is the best, with a KS of 47.4% against 45.4% for version 2 on the same test records; it was trained with XGBoost on 12,000 customers; and "Branch applications daily" has a failed run, because 15.8% of its rows had no state and the limit is 5%.
+Press an agent, while it works or afterwards, to see what it was asked, what it did and what it answered. With the sample data, version 3 is the best, with a KS of 47.4% against 45.4% for version 2 on the same test records; it was trained with XGBoost on 12,000 customers; and two pipelines have a failed run: "Branch applications daily", because about 16% of its rows had no state, and "Clean new files", because 9.0% of the rows of a file were not good. The limit of both is 5%.
 
 Then ask something simple, to show the difference: `How many versions does this model have?` No agent is called: the orchestrator reads it by itself in about 3 seconds.
 

@@ -396,6 +396,15 @@ def test_the_person_sees_what_was_asked_and_answered(ada, model, evaluated):
     assert "Buscar la mejor versión" in "".join(map(str, model.talks[1].heard))
 
 
+def test_a_specialist_is_told_the_language_of_the_person(ada, model):
+    """The real one once answered in Spanish to a question in English."""
+    model.specialists = {"look": ["@@ None. @@"]}
+    tasks = [{"specialist": "pipelines", "in_short": "Look", "task": "look"}]
+    model.script = [[("ask_specialists", {"tasks": tasks, "language": "English"})], "ok"]
+    ask(ada, chat_of(ada), "is it ready?")
+    assert '"write_to_the_person_in": "English"' in model.talks[1].heard[-1]
+
+
 def test_a_task_without_words_for_the_person_is_written_again(ada, model):
     tasks = [{"specialist": "models", "task": "uno"}]
     model.script = [[("ask_specialists", {"tasks": tasks})], "ok"]

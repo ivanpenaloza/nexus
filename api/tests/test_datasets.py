@@ -2,7 +2,6 @@
 
 import io
 import shutil
-from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -12,8 +11,10 @@ from nexus_blocks import files, lake
 from sqlalchemy import select
 
 from nexus_api import db, storage
+from nexus_api.clock import now
+from nexus_api.config import get_settings
 from nexus_api.models import AuditRecord, DatasetVersion, PipelineRun
-from nexus_api.pipelines import datasets, engine
+from nexus_api.pipelines import calendar, datasets, engine
 from tests.conftest import turn
 from tests.test_assistant_tools import use
 from tests.test_pipelines import fields_of
@@ -396,7 +397,8 @@ def _all_runs():
 
 
 def test_people_cannot_start_what_follows_its_data(bank, working):
-    today = str(date.today())
+    # The day of the bank: in UTC, where the tests run in AWS, it can already be tomorrow.
+    today = str(calendar.day_of(now(), get_settings().timezone))
     turn(working)
     cleaning = f"{P}/pipelines/clean-new-files"
     assert bank.post(f"{cleaning}/runs", json={"as_of": today}).status_code == 409
