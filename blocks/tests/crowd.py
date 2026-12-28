@@ -39,8 +39,13 @@ def takes(key: str, writer: str) -> bool:
 
 
 def race(writer: str, rounds: int, start: float) -> list[int]:
-    time.sleep(max(0.0, start - time.time()))
-    return [n for n in range(rounds) if takes(f"race/{n:04d}/{lake.MANIFEST}", writer)]
+    """In each round all of them begin at the same moment, also in different machines."""
+    took = []
+    for n in range(rounds):
+        time.sleep(max(0.0, start + n * 0.03 - time.time()))
+        if takes(f"race/{n:04d}/{lake.MANIFEST}", writer):
+            took.append(n)
+    return took
 
 
 def write(draft: lake.Draft) -> lake.Version:
