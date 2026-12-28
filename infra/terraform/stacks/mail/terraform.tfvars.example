@@ -1,3 +1,4 @@
-# Copy it to terraform.tfvars, which git ignores.
+# scripts/server.sh prepare writes it in terraform.tfvars, which git ignores. In test_receivers go the
+# other people who can get mail while Amazon SES is in test mode.
 sender         = "nexus@example.com"
 test_receivers = []

@@ -7,8 +7,8 @@ From an empty laptop of the company to Nexus running in AWS. For the person who 
 | Part | What you get | What it costs |
 |---|---|---|
 | [A. On the laptop](#a-on-the-laptop) | Nexus complete, only for you | Nothing |
-| [B. In AWS](#b-in-aws) | One server for the team, from Monday to Friday, 8:00 to 18:00 | About $75 a month for 10 people, with assistant and tax |
-| [C. What comes next](#c-what-comes-next) | Long trainings, and later EKS | See [infrastructure.md](architecture/infrastructure.md) |
+| [B. In AWS](#b-in-aws) | Nexus for the team, from Monday to Friday, 8:00 to 18:00, with **one command**. Trainings of days go on at night | About $85 a month for 10 people, with assistant and tax ([costs.md](costs.md)) |
+| [C. What comes next](#c-what-comes-next) | EKS, only when it is worth it | See [costs.md](costs.md) |
 
 Do part A first: it shows that everything works before anything costs money.
 
@@ -70,91 +70,88 @@ Open http://localhost:5180, create your account, and then, in another terminal:
 scripts/seed.sh       # the sample project, in about three minutes
 ```
 
-**It works when** you see the project "Credit card default" with its maps, pipelines, data and model. The assistant says that it is not connected: it needs step B.3 and the lines that go in `.env` ([how](../README.md#connect-it-on-your-computer)).
+**It works when** you see the project "Credit card default" with its maps, pipelines, data and model. The assistant says that it is not connected. After part B it can be: `terraform -chdir=infra/terraform/stacks/assistant output -raw env` gives the lines that go in `.env` ([how](../README.md#connect-it-on-your-computer)).
 
 ## B. In AWS
 
-You need the AWS CLI version 2, Terraform 1.11 or newer, part A working, and permission in the account to create networks, machines, databases and roles.
+One command creates everything: the network, the server with Kubernetes (K3s), the machine of the long trainings, the database, the files in S3, the entrance, the passwords, the assistant and the mail. Nothing is made by hand in the console.
 
-### 1. Sign in
+### 1. Before the command
 
-Name the profile `nexus-poc`, so that every command finds it. The region is `us-west-2`.
+You need the AWS CLI version 2, Terraform 1.11 or newer, Docker, and permission in the account to create networks, machines, databases and roles. Sign in with a profile called `nexus-poc`, so that every command finds it. The region is `us-west-2`.
 
 ```bash
 aws configure sso --profile nexus-poc      # or the way of your company
 aws sts get-caller-identity --profile nexus-poc
 ```
 
-**A person looks at the account number:** is it the one that the company gave you for this?
+**Look at the account number:** is it the one that the company gave you for this?
 
-### 2. Prepare
+### 2. The command
 
-```bash
-scripts/server.sh prepare
-```
-
-It writes which account this is, in files that git ignores, and creates one private bucket where Terraform remembers what exists. Keep the file `infra/terraform/bootstrap/terraform.tfstate`.
-
-### 3. The assistant and the mail
-
-Both are separate, and Nexus also works without them.
-
-- **Mail** is needed for people to create accounts on the server. Without it, only the sample people can enter.
-- **The assistant** needs the agreement of the Claude model in Amazon Bedrock, accepted by a person in the console.
-
-For each one, in `infra/terraform/stacks/mail` and `infra/terraform/stacks/assistant` (mail has a `terraform.tfvars.example` to copy to `terraform.tfvars` first):
+A person runs it, in a terminal:
 
 ```bash
-terraform init -backend-config=../../backend.hcl
-terraform plan -var-file=../../terraform.tfvars -out=saved.tfplan      # a person reads it
-terraform apply saved.tfplan && rm saved.tfplan
-terraform output -raw env                                              # the next step needs it
+scripts/server.sh install
 ```
 
-AWS then writes to the address of the mail: open that message and accept it. A new account only sends to addresses that accepted: write the others in `test_receivers`.
+1. It checks the tools, and says what is missing. It brings the street map if it is not there.
+2. It creates one private bucket, where Terraform remembers what exists. **The first time in an account it asks for a yes**, and shows the number of the account.
+3. It asks what only you know, once. Press Enter to accept what is between `[ ]`:
 
-### 4. Choose
+   | It asks | What to write |
+   |---|---|
+   | The end of the emails | Who can have an account, as `company.com` |
+   | A short name | `<organization>`, up to 13 letters. It goes in the names of the files, and never changes later |
+   | The email of the warnings | Who hears about the spending and the problems |
+   | The addresses that can open Nexus | It offers yours. For an office, ask the network team |
+   | Connect the assistant, connect the mail | `yes` or `no`. Without mail nobody can create an account, and only the sample people enter |
+   | The email that Nexus writes from | One whose mail you can read |
 
-Write your choices in `infra/terraform/stacks/server/terraform.tfvars`, which `prepare` created:
+4. It shows the whole plan, how many things it creates, and the price of a month. **It asks for one yes. From there it costs money.** If something would be destroyed or replaced, it says what, and stops.
+5. It creates everything (about 20 minutes), publishes this version (the first time, about half an hour), tests it, and adds the sample project.
 
-| Setting | What to write |
+It ends with the address. **If it stops, correct what it says and run it again:** it asks nothing twice, and goes on from there. It is also the way to publish a new version, or to apply a choice that you changed.
+
+Your answers are in `terraform.tfvars` files that git ignores, in `infra/terraform/stacks/server` and `mail`. Keep them, and `infra/terraform/bootstrap/terraform.tfstate`, in a safe place. To be asked nothing, give them before as variables of the terminal: `NEXUS_EMAIL_DOMAINS`, `NEXUS_ORGANIZATION`, `NEXUS_ALERT_EMAIL`, `NEXUS_ALLOWED_CIDRS`, `NEXUS_CONNECT_ASSISTANT`, `NEXUS_CONNECT_MAIL` and `NEXUS_MAIL_SENDER`. The yes is always of a person.
+
+### 3. What only a person can do
+
+| What | Why it is not in the command |
 |---|---|
-| `allowed_cidrs` | The public addresses that can open Nexus. Yours: `curl -4 https://checkip.amazonaws.com`. For an office, ask the network team |
-| `email_domains`, `organization` | The same as in `.env`. The second never changes once there is data |
-| `alert_email` | Who hears about the spending and the problems |
-| `assistant_role`, `mail_role`, `mail_from` | What step 3 printed: `NEXUS_ASSISTANT_ROLE`, `NEXUS_MAIL_ROLE` and `NEXUS_MAIL_FROM` |
+| Accept the message of AWS in the mail that Nexus writes from | AWS wants to know that the address is yours. Until then Nexus sends no mail |
+| Accept "AWS Notification" in the mail of the warnings | The same. Until then no warning arrives |
+| Accept the agreement of the Claude model, in the console of Amazon Bedrock, if the assistant does not answer | It is a contract of the company |
+| Create your account in Nexus, and then `scripts/server.sh seed you@company.com` | It puts you in the sample project. Running `install` again also does it |
 
-### 5. Look at the plan, and say yes
+A new account of AWS only sends mail to addresses that accepted. For more people, write them in `test_receivers`, in `infra/terraform/stacks/mail/terraform.tfvars`, and run `install` again. For everybody, ask AWS to take Amazon SES out of its test mode.
 
-```bash
-scripts/server.sh check     # everything must say ok
-scripts/server.sh plan      # what would be created: about 65 things, nothing changed nor destroyed
-```
+The sample people, as `lucia@nexus.example`, use the password in Parameter Store, `/nexus-server/passwords/NEXUS_SEED_PASSWORD`.
 
-**A person reads the plan.** From here it costs money. Then **the person** runs this in a terminal, and writes `yes`:
+**It works when** the tests end with "Everything works". If one fails, `install` stops there: read [When something fails](#when-something-fails), and do not let people in.
 
-```bash
-scripts/server.sh apply     # about 20 minutes: the database and CloudFront are slow
-```
+### One step at a time
 
-AWS sends a message to `alert_email`: accept it, or the warnings do not arrive.
+`install` does these in order. Each one can also be run alone:
 
-### 6. Publish and test
+| Command | What it does |
+|---|---|
+| `scripts/server.sh check` | Is everything ready on this computer? It changes nothing |
+| `scripts/server.sh prepare` | The questions, and the bucket of Terraform |
+| `scripts/server.sh plan` | What would change, in the assistant, the mail and the server. It passes the roles of the first two to the server |
+| `scripts/server.sh apply` | Does that plan, after a person writes `yes` |
+| `scripts/server.sh publish` | Makes the images of this commit, and starts them. It only takes what is in a commit |
+| `scripts/server.sh test` | Does it work, and is it closed to everyone else? |
+| `scripts/server.sh seed you@company.com` | The sample project, for you. Without an email, only for the sample people |
 
-```bash
-scripts/server.sh publish   # makes the images of this commit and starts them; the first time, about half an hour
-scripts/server.sh test      # does it work, and is it closed to everyone else?
-```
+### The long trainings
 
-`publish` only takes what is in a commit. `test` must end with "Everything works". If one of its lines fails, stop and read [When something fails](#when-something-fails): do not let people in.
+There is nothing to install or to turn on. When someone marks a training as long, it runs on a machine of its own:
 
-Open the address that it says, create your account, and add the sample project:
-
-```bash
-scripts/server.sh seed you@company.com
-```
-
-Without the mail of step 3 nobody can create an account yet: write no email there, and enter as the sample people. They, as `lucia@nexus.example`, use the password in Parameter Store, `/nexus-server/passwords/NEXUS_SEED_PASSWORD`.
+- The machine is off, and costs almost nothing. It turns on by itself when a long training waits, in a few minutes, and turns off a few minutes after the last one ends. While it is on, it costs about $0.07 an hour.
+- **The server still turns off at 18:00, and the training goes on**, up to 7 days (`longest_work_hours`). Its result is in Nexus when the server is on again.
+- A training saves its progress. If its machine fails, Nexus starts it again from there.
+- `scripts/server.sh status` says if the machine is on, and lists the trainings.
 
 ### Every day
 
@@ -164,28 +161,36 @@ Without the mail of step 3 nobody can create an account yet: write no email ther
 | Turn it on outside the hours | `scripts/server.sh on` |
 | Keep it on some hours more | `scripts/server.sh stay 3` |
 | Turn it off now, if nothing is running | `scripts/server.sh off` |
-| Publish a new version | `scripts/server.sh publish`. It refuses while something is running |
+| Publish a new version | `scripts/server.sh publish`, or `install` if the infrastructure also changed. It refuses while something is running |
 | Open MLflow and Airflow | `scripts/server.sh tools`. It needs the Session Manager plugin of AWS |
-| Let another address in, or change the hours | Change `terraform.tfvars`, then `plan` and `apply` |
+| Let another address in, or change the hours | Change `infra/terraform/stacks/server/terraform.tfvars`, then `plan` and `apply` |
 
-A training or a pipeline that is running keeps the server on until it ends, up to 7 days (`longest_work_hours`). Whoever started it can stop it in Nexus.
+A pipeline or a normal training that is running keeps the server on until it ends. A long training does not need the server. Whoever started them can stop them in Nexus.
 
 ### When something fails
 
 | What you see | What to do |
 |---|---|
-| `check` says MISSING | Do what it says beside it, from the top |
-| "Access denied" in `plan` or `apply` | The person of the account has to give that permission. Do not look for a way around it |
+| `install` or `check` says MISSING | Do what it says beside it, from the top |
+| `install` says that something would be destroyed or replaced | It did nothing. If it was cut while it created things, AWS may have to make one again: run `plan`, read it with care, and `apply`. If you changed `organization`, write the old one again. In any other case, ask who looks after the code |
+| "Error acquiring the state lock" | Someone else is running it. If nobody is, because it was cut: `terraform -chdir=infra/terraform/stacks/<STACK> force-unlock <ID>`, with the ID that it says |
+| "There are changes without a commit" | What runs in AWS is always a commit. Commit them, or take them away |
+| "Access denied" in `install`, `plan` or `apply` | The person of the account has to give that permission. Do not look for a way around it |
 | The page says that Nexus is closed, inside the hours | `scripts/server.sh status`, then `scripts/server.sh on` |
 | "403" when opening the page | Your address changed. Write the new one in `allowed_cidrs`, then `plan` and `apply` |
-| `test` fails in "The voice and other two-way lines" | The private link of CloudFront does not take them. Only the microphone is lost: the rest can be used. Write it down for step C |
-| `test` says that the API does not answer | Wait 15 minutes the first time: the private link is slow to begin. Then `status` |
+| `test` fails in "The voice and other two-way lines" | The private link of CloudFront does not take them. Only the microphone is lost: the rest can be used |
+| `test` says that the API does not answer | `scripts/server.sh status`, and read its last lines. The first time, the private link can take 15 minutes; `install` waits for it |
+| `test` fails in "Kubernetes is ready" or "The folder of S3" | No training can run. `scripts/server.sh status`, and then `scripts/server.sh publish`, which starts them again |
+| `test` fails in a line that begins with "Nexus cannot" or "The code of people" | Let nobody train until it is corrected: the trainings are not as closed as they must be |
+| A long training waits more than 15 minutes for its machine | `scripts/server.sh status`. AWS may have no machine of that size at that moment: it tries again every half minute |
 | It did not turn off at night | `status` says what was running |
 
 ### Take it all away
 
-This deletes the data, so a person decides it and does it. In `infra/terraform/stacks/server`: take out the two lines `prevent_destroy` and write `deletion_protection = false`; empty the two buckets and the images; `plan` and `apply`; and then `terraform destroy` with the same files. A last copy of the database stays, called `nexus-server-last`: delete it in the console if nobody needs it.
+This deletes the data, so a person decides it and does it. Wait until no training is running. In `infra/terraform/stacks/server`: take out the lines `prevent_destroy`, and write `deletion_protection = false` and `disable_api_termination = false`; empty all its buckets, also the old versions of the files, and the images; `plan` and `apply`; and then `terraform destroy` with the same files. The same in `mail` and `assistant`, without the first part. A last copy of the database stays, called `nexus-server-last`: delete it in the console if nobody needs it.
 
 ## C. What comes next
 
-The steps are in [infrastructure.md](architecture/infrastructure.md), with what each one costs and how to know that it is finished. **They are not built yet.** To do one with Copilot, ask for one line of a table each time, as in: "Build *Progress that is saved*, of step 2 in docs/architecture/infrastructure.md". It already knows the rules of the project and the path of a change, which are in `.github/copilot-instructions.md`.
+Only EKS, the Kubernetes that AWS looks after, with a group of machines for each kind of work. **It is not built yet.** [infrastructure.md](architecture/infrastructure.md) says when it is worth it and how to know that it is finished, and [costs.md](costs.md) what it costs. The trainings already run in Kubernetes and the files are already in S3, so those two parts move with settings, and not with new code.
+
+To build a part with Copilot, ask for one line of a table each time. It already knows the rules of the project and the path of a change, which are in `.github/copilot-instructions.md`.

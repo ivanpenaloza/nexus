@@ -127,7 +127,8 @@ variable "hours_text" {
   default     = "It is on from Monday to Friday, 8:00 to 18:00 (Mexico City)."
 }
 
-# From `terraform output` in stacks/assistant and stacks/mail. Empty: that part is not connected.
+# From stacks/assistant and stacks/mail: scripts/server.sh writes them in roles.auto.tfvars. One that
+# a person writes in terraform.tfvars stays instead. Empty: that part is not connected.
 variable "assistant_role" {
   type    = string
   default = ""
