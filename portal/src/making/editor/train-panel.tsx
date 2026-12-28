@@ -10,7 +10,8 @@ import { MarkedWord } from '../../pipelines/marks';
 import { lasted } from '../../pipelines/time';
 import { REFERENCE_LINE, SERIES } from '../../theme/chart-colors';
 import { isMoving, useStopTraining } from '../hooks';
-import { STATES } from '../trainings/words';
+import { LongFacts } from '../trainings/long';
+import { stateOf } from '../trainings/words';
 import { PanelCard, StepList, Tile, Tiles } from './panel-parts';
 
 import type { Data } from 'plotly.js-dist-min';
@@ -33,6 +34,7 @@ export function TrainPanel(props: {
   const { points, unit } = training;
   const last = points.at(-1);
   const isGoing = isMoving(training);
+  const state = stateOf(training);
   // It can stop before the most rounds, when it no longer improves.
   const share =
     training.state === 'finished' ? 1 : (last?.step ?? 0) / Math.max(training.most_steps ?? 0, 1);
@@ -66,7 +68,7 @@ export function TrainPanel(props: {
           <h2 className={css({ ...theme.typography.LabelLarge, fontWeight: 700, margin: 0 })}>
             {training.name}
           </h2>
-          <MarkedWord name={STATES[training.state].mark} word={STATES[training.state].word} />
+          <MarkedWord name={state.mark} word={state.word} />
           <span className={css({ marginLeft: 'auto', color: '#3D5C65' })}>
             {last
               ? `${unit} ${last.step}`
@@ -88,6 +90,9 @@ export function TrainPanel(props: {
           {training.what}
           {training.best_step !== null && `. Best: ${unit.toLowerCase()} ${training.best_step}`}
         </p>
+        <div className={css({ marginTop: '4px', ':empty': { display: 'none' } })}>
+          <LongFacts training={training} />
+        </div>
         {training.problem && (
           <p role="alert" className={css({ margin: '10px 0 0', color: '#8A0031' })}>
             {training.problem}
@@ -107,7 +112,8 @@ export function TrainPanel(props: {
         )}
         {stop.error ? <Problem error={stop.error} /> : null}
       </PanelCard>
-      {(count > 0 || isGoing) && (
+      {/* A machine takes minutes to turn on: until then there is nothing to draw. */}
+      {(count > 0 || (isGoing && !training.waits_for)) && (
         <PanelCard title={`AUC in each ${unit.toLowerCase()}`}>
           <Plot
             label={`AUC in each ${unit.toLowerCase()}, on validation and training data`}

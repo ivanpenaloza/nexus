@@ -203,8 +203,8 @@ export const useOpenCode = (project: string, model: string) =>
   );
 
 export const useTrain = (project: string, model: string) =>
-  useChange<void, TrainingDetail>(project, (api) =>
-    api.send('POST', `${at(project, model)}/trainings`)
+  useChange<{ long: boolean }, TrainingDetail>(project, (api, { long }) =>
+    api.send('POST', `${at(project, model)}/trainings`, long ? { long } : undefined)
   );
 
 export const useStopTraining = (project: string, model: string) =>

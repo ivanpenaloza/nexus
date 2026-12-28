@@ -97,6 +97,22 @@ export const OLD: Training = {
   no_version: 'Only trainings of the editor can be a version.',
 };
 
+/** A long training that lost its machine once, and learns again. */
+export const LONG: TrainingDetail = {
+  ...RUN,
+  key: '46',
+  name: 'Run 46',
+  state: 'training',
+  kind: 'PyTorch network',
+  what: 'PyTorch network, 64 and 32',
+  settings: { layers: '64, 32', learning_rate: 0.001 },
+  validation: {},
+  training: {},
+  unit: 'Epoch',
+  best_step: null,
+  ...{ long: true, saved_at: '2026-12-28T02:00:00Z', resumed: 1, waits_for: null },
+};
+
 type Sent = { method: string; path: string; body: Record<string, unknown> | undefined };
 type Reply = { status?: number; body: unknown };
 type Answer = Reply | ((body: Record<string, unknown> | undefined) => Reply);
@@ -109,6 +125,8 @@ export function openPage(
     workspace?: Partial<Workspace>;
     trainings?: TrainingDetail[];
     others?: Training[];
+    /** Whether there is a machine for long trainings. Without it, the API is an older one. */
+    offersLong?: boolean;
     answers?: Record<string, Answer>;
   } = {}
 ) {
@@ -152,6 +170,7 @@ export function openPage(
         trainings: [...trainings, ...(options.others ?? [])],
         settings: ['max_depth', 'eta', 'layers'],
         record_answers: true,
+        ...(options.offersLong !== undefined && { long: { offered: options.offersLong } }),
       },
     },
     ...Object.fromEntries(trainings.map((t) => [`GET ${of}/trainings/${t.key}`, { body: t }])),

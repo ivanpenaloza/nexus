@@ -6,7 +6,7 @@ import { Loaded, Loading, Problem } from '../../components/layout';
 import { NEXUS_PALETTE } from '../../theme/nexus-theme';
 import { useChosen } from '../trainings/chosen';
 import { Icon } from '../trainings/icons';
-import { STATES } from '../trainings/words';
+import { stateOf } from '../trainings/words';
 import { ComparePanel } from './compare-panel';
 import { STACKED } from './full-page';
 import { PanelCard } from './panel-parts';
@@ -284,6 +284,7 @@ function Folded(props: Props & { openButton: Ref<HTMLButtonElement>; onPress: ()
             ...theme.typography.ParagraphXSmall,
             display: 'grid',
             justifyItems: 'center',
+            textAlign: 'center',
             width: '54px',
             marginTop: '6px',
             paddingTop: '10px',
@@ -292,7 +293,7 @@ function Folded(props: Props & { openButton: Ref<HTMLButtonElement>; onPress: ()
           })}
         >
           {data.name}
-          {data.state !== 'finished' && <span>{STATES[data.state].word}</span>}
+          {data.state !== 'finished' && <span>{stateOf(data).word}</span>}
           {auc !== undefined && (
             <>
               <strong className={css({ color: NEXUS_PALETTE.teal800 })}>

@@ -7,13 +7,14 @@ import { MarkedWord } from '../../pipelines/marks';
 import { isMoving } from '../hooks';
 import { TrainingBox } from './compare-parts';
 import { Badge } from './controls';
+import { LongFacts } from './long';
 import {
   isNew,
   learningRateOf,
   nameOfSetting,
   otherSettings,
   sayValue,
-  STATES,
+  stateOf,
   whenOf,
 } from './words';
 
@@ -60,9 +61,10 @@ export function TrainingsTable(props: {
           {t.version !== null && <Badge>Version {t.version}</Badge>}
           {t.state !== 'finished' && (
             <span title={t.problem ?? undefined}>
-              <MarkedWord name={STATES[t.state].mark} word={STATES[t.state].word} />
+              <MarkedWord name={stateOf(t).mark} word={stateOf(t).word} />
             </span>
           )}
+          <LongFacts training={t} minWidth={isSmall ? undefined : 200} />
         </span>
       ),
     },

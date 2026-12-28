@@ -10,6 +10,8 @@ import { NEXUS_PALETTE } from '../../theme/nexus-theme';
 import { isMoving, useRestore, useSetKind, useTrain, useTraining, useTrainings } from '../hooks';
 import { modelPath } from '../paths';
 import { KindChoice, TrainButton } from '../trainings/controls';
+import { LongChoice } from '../trainings/long';
+import { useLong } from '../trainings/use-long';
 import { STACKED } from './full-page';
 import { Notice } from './notice';
 import { PANELS, Results } from './results';
@@ -129,12 +131,14 @@ export function Workbench(props: {
   }, []);
 
   const train = useTrain(project, model);
+  const long = useLong(project, model, list.data);
   const restore = useRestore(project, model);
   const setKind = useSetKind(project, model);
   const start = useAction(async () => {
     await save?.();
     const before = folds.current;
-    const started = await train.mutateAsync();
+    const started = await train.mutateAsync({ long: long.isLong });
+    long.say(false);
     if (!isHere.current) return;
     // Who folded the results in the meantime wants them folded.
     if (folds.current === before) show({ training: started.key, panel: 'train' });
@@ -157,24 +161,37 @@ export function Workbench(props: {
   });
   const isBusy =
     start.isGoing || ours.some(isMoving) || (training.data ? isMoving(training.data) : false);
+  const cannotTrain = isBusy || chooseKind.isGoing || state.why_not !== null;
   const problem = start.error ?? chooseKind.error ?? bringBack.error;
 
   return (
     <>
       <Head project={project} model={model}>
         {canEdit && (
-          <div className={css({ display: 'flex', flexWrap: 'wrap', gap: '8px' })}>
-            <KindChoice
-              kind={state.kind}
-              isDisabled={isBusy || chooseKind.isGoing}
-              onChoose={(kind) => chooseKind.run(kind)}
-            />
-            <TrainButton
-              hasTrained={ours.length > 0}
-              isStarting={start.isGoing}
-              isDisabled={isBusy || chooseKind.isGoing || state.why_not !== null}
-              onPress={() => start.run()}
-            />
+          <div
+            className={css({
+              display: 'grid',
+              justifyItems: 'end',
+              gap: '8px',
+              [STACKED]: { justifyItems: 'start' },
+            })}
+          >
+            <div className={css({ display: 'flex', flexWrap: 'wrap', gap: '8px' })}>
+              <KindChoice
+                kind={state.kind}
+                isDisabled={isBusy || chooseKind.isGoing}
+                onChoose={(kind) => chooseKind.run(kind)}
+              />
+              <TrainButton
+                hasTrained={ours.length > 0}
+                isStarting={start.isGoing}
+                isDisabled={cannotTrain}
+                onPress={() => start.run()}
+              />
+            </div>
+            {long.isOffered && (
+              <LongChoice isLong={long.isLong} isDisabled={cannotTrain} onSay={long.say} />
+            )}
           </div>
         )}
       </Head>
