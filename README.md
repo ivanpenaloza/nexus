@@ -239,12 +239,13 @@ It is VS Code in the browser, with the files of the model, for editors and owner
 
 ### What to know
 
-- **The code runs alone.** The `runner` container, which on the server is a Pod of Kubernetes for each training, has no network and no passwords, and each training has limits of time, memory and disk. The code never gets the ids of customers, nor the test records with their answers.
+- **The code runs alone.** The `runner` container, which on the server is a Pod of Kubernetes for each training, has no network and no passwords, and each training has limits of time, memory and disk. The network is closed two times: by the container, and by the kernel for each program of that code. The code never gets the ids of customers, nor the test records with their answers.
 - **Changing the features never changes a version in silence.** The version in production gets only the features that it learned from, so adding others is safe. If one of them is taken out, or comes from another place, Nexus stops scoring with that version and says why in Production.
 - If the runner stops while it scores the customers, Nexus asks for the scores again, three times at most.
 - **Only models of yes or no** (binary) can be made here. The others are registered and evaluated as before.
 - `NEXUS_OTHER_APPROVER=true` stops the person who made a version from putting it in production. It is off by default.
-- The libraries are those of `runner/pyproject.toml`: XGBoost, scikit-learn, PyTorch, pandas, NumPy and PyArrow. To add one, write its exact version there and start `scripts/dev.sh` again.
+- The libraries are those of `runner/pyproject.toml`: XGBoost, scikit-learn, PyTorch, pandas, NumPy and PyArrow. To add one, write its exact version there, make `runner/requirements.lock` again with the command of its first lines, and start `scripts/dev.sh` again.
+- **A training that is cut goes on from its saved progress**, saved every 10 minutes and when its machine turns off. The files that Nexus writes already do it. With trees it is `callbacks=[track]`. In a network, the loop is `for epoch in track.epochs(settings["epochs"], network, optimizer):`, without `optimizer` in scikit-learn. With `for epoch in range(...)`, as in older models, the training works and starts from zero after a cut. Only what is given to `track.epochs` is saved, with the best model and the curve.
 - **PyTorch** runs on the processor, without a graphics card. A network gives one number for each record, before the sigmoid, and `track(epoch, prepare, network)` draws its curve and says when to stop. The files of a model from before PyTorch go on as they were; pressing **PyTorch network** adds its code, and its version to `uv.lock`.
 
 ## Pipelines
@@ -495,7 +496,7 @@ One command, `scripts/server.sh install`, creates everything from a clone. A per
 
 **The whole infrastructure costs about $85 a month** for 10 people, with the tests, the assistant and tax. The hours of the machine of the long trainings are apart: $0.07 each. Later, with EKS, it is $258. Every line, for each plan: **[docs/costs.md](docs/costs.md)**.
 
-It is on from Monday to Friday, 8:00 to 18:00. At 18:00 it turns itself off, but never while a short training, a pipeline or an evaluation is running. A long training goes on in its own machine with the server off, and saves its progress every 10 minutes if its code uses `track`.
+It is on from Monday to Friday, 8:00 to 18:00. At 18:00 it turns itself off, but never while a short training, a pipeline or an evaluation is running. A long training goes on in its own machine with the server off, and saves its progress every 10 minutes ([how](#what-to-know)).
 
 `NEXUS_LONGEST_WORK_HOURS` says how long that work can take. The server gives it 7 days. On a computer it is not set, and the limits are 20 minutes for a training, 30 for each step and 6 hours for a pipeline.
 
