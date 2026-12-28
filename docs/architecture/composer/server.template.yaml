@@ -1,9 +1,9 @@
 # ONLY TO LOOK AT, in AWS Infrastructure Composer (before, Application Composer).
 # Nexus is built with Terraform, in infra/terraform. The rule below refuses to create this template.
-# What runs inside the server (Nexus, Airflow, MLflow, the runner) is not an AWS resource, so it is not here:
+# What runs inside the server (Nexus, Airflow, MLflow, K3s, the trainings) is not an AWS resource, so it is not here:
 # it is in docs/architecture/index.html.
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Nexus, first server. One machine of 16 GB and its database. Only a drawing, never to be created.
+Description: Nexus, one server with K3s, its database, its files in S3, and a machine only for long trainings. Only a drawing, never to be created.
 
 Parameters:
   OnlyADrawing:
@@ -100,6 +100,42 @@ Resources:
   DataDiskInServer:
     Type: AWS::EC2::VolumeAttachment
     Properties: { InstanceId: !Ref Server, VolumeId: !Ref DataDisk, Device: /dev/sdf }
+  # Off until a long training waits. The server turns it on, and it turns itself off.
+  LongTrainings:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: m7a.medium
+      ImageId: !Ref Image
+      SubnetId: !Ref Subnet
+      IamInstanceProfile: !Ref LongProfile
+      SecurityGroupIds: [!GetAtt LongDoor.GroupId]
+      InstanceInitiatedShutdownBehavior: stop
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true }
+  LongDoor:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only the server may enter
+      VpcId: !Ref Network
+      SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 10250, ToPort: 10250, SourceSecurityGroupId: !GetAtt ServerDoor.GroupId }]
+  LongProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref LongRole] }
+  LongRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: only-the-trainings
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ["s3files:ClientMount", "s3files:ClientWrite"]
+                Resource: !GetAtt TrainingsFolder.FileSystemArn
   OtherSubnet:
     Type: AWS::EC2::Subnet
     Properties: { VpcId: !Ref Network, CidrBlock: 10.0.2.0/24 }
@@ -149,6 +185,12 @@ Resources:
                 Action: "s3:GetObject"
                 Resource: !Sub "${ProgramsBucket.Arn}/*"
               - Effect: Allow
+                Action: "ec2:StartInstances"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${LongTrainings}"
+              - Effect: Allow
+                Action: ["s3files:ClientMount", "s3files:ClientWrite"]
+                Resource: [!GetAtt BronzeFolder.FileSystemArn, !GetAtt SilverFolder.FileSystemArn, !GetAtt GoldFolder.FileSystemArn, !GetAtt MlFolder.FileSystemArn, !GetAtt TrainingsFolder.FileSystemArn]
+              - Effect: Allow
                 Action: "ssm:GetParameter"
                 Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${AssistantModel}"
               - Effect: Allow
@@ -157,6 +199,67 @@ Resources:
 
   PortalBucket: { Type: "AWS::S3::Bucket" }
   ProgramsBucket: { Type: "AWS::S3::Bucket" }
+
+  # The files: each bucket is seen as a folder by the machines.
+  BronzeBucket:
+    Type: AWS::S3::Bucket
+    Properties: { VersioningConfiguration: { Status: Enabled } }
+  BronzeFolder:
+    Type: AWS::S3Files::FileSystem
+    Properties: { Bucket: !GetAtt BronzeBucket.Arn, RoleArn: !GetAtt FilesRole.Arn }
+  BronzeFolderInNetwork:
+    Type: AWS::S3Files::MountTarget
+    Properties: { FileSystemId: !GetAtt BronzeFolder.FileSystemId, SubnetId: !Ref Subnet, SecurityGroups: [!GetAtt FilesDoor.GroupId] }
+  SilverBucket:
+    Type: AWS::S3::Bucket
+    Properties: { VersioningConfiguration: { Status: Enabled } }
+  SilverFolder:
+    Type: AWS::S3Files::FileSystem
+    Properties: { Bucket: !GetAtt SilverBucket.Arn, RoleArn: !GetAtt FilesRole.Arn }
+  SilverFolderInNetwork:
+    Type: AWS::S3Files::MountTarget
+    Properties: { FileSystemId: !GetAtt SilverFolder.FileSystemId, SubnetId: !Ref Subnet, SecurityGroups: [!GetAtt FilesDoor.GroupId] }
+  GoldBucket:
+    Type: AWS::S3::Bucket
+    Properties: { VersioningConfiguration: { Status: Enabled } }
+  GoldFolder:
+    Type: AWS::S3Files::FileSystem
+    Properties: { Bucket: !GetAtt GoldBucket.Arn, RoleArn: !GetAtt FilesRole.Arn }
+  GoldFolderInNetwork:
+    Type: AWS::S3Files::MountTarget
+    Properties: { FileSystemId: !GetAtt GoldFolder.FileSystemId, SubnetId: !Ref Subnet, SecurityGroups: [!GetAtt FilesDoor.GroupId] }
+  MlBucket:
+    Type: AWS::S3::Bucket
+    Properties: { VersioningConfiguration: { Status: Enabled } }
+  MlFolder:
+    Type: AWS::S3Files::FileSystem
+    Properties: { Bucket: !GetAtt MlBucket.Arn, RoleArn: !GetAtt FilesRole.Arn }
+  MlFolderInNetwork:
+    Type: AWS::S3Files::MountTarget
+    Properties: { FileSystemId: !GetAtt MlFolder.FileSystemId, SubnetId: !Ref Subnet, SecurityGroups: [!GetAtt FilesDoor.GroupId] }
+  TrainingsBucket:
+    Type: AWS::S3::Bucket
+    Properties: { VersioningConfiguration: { Status: Enabled } }
+  TrainingsFolder:
+    Type: AWS::S3Files::FileSystem
+    Properties: { Bucket: !GetAtt TrainingsBucket.Arn, RoleArn: !GetAtt FilesRole.Arn }
+  TrainingsFolderInNetwork:
+    Type: AWS::S3Files::MountTarget
+    Properties: { FileSystemId: !GetAtt TrainingsFolder.FileSystemId, SubnetId: !Ref Subnet, SecurityGroups: [!GetAtt FilesDoor.GroupId] }
+  FilesDoor:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only the two machines may enter
+      VpcId: !Ref Network
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !GetAtt ServerDoor.GroupId }
+        - { IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !GetAtt LongDoor.GroupId }
+  FilesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: elasticfilesystem.amazonaws.com }, Action: "sts:AssumeRole" }]
 
   AssistantModel:
     Type: AWS::SSM::Parameter
@@ -183,6 +286,46 @@ Resources:
         Arn: arn:aws:scheduler:::aws-sdk:ec2:startInstances
         RoleArn: !GetAtt TurnOnRole.Arn
         Input: !Sub '{"InstanceIds":["${Server}"]}'
+  Warnings:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
+  ServerHangs:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_Instance
+      Dimensions: [{ Name: InstanceId, Value: !Ref Server }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions: [!Ref Warnings]
+  LongTrainingsHang:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_Instance
+      Dimensions: [{ Name: InstanceId, Value: !Ref LongTrainings }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions: [!Ref Warnings]
+  DatabaseNearlyFull:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Database }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3221225472
+      ComparisonOperator: LessThanThreshold
+      AlarmActions: [!Ref Warnings]
   SpendingAlert:
     Type: AWS::Budgets::Budget
     Properties:

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nexus architecture</title>
-<meta name="claude:search" content="Interactive architecture of Nexus, a machine learning platform, on a white canvas in the style of AWS Infrastructure Composer (Application Composer): cards with AWS icons, ports and connections. Choose one of six stages, from one computer to Kubernetes in two zones, follow a process along the connections, and press a card to read what it is. Also has a classic flowchart from a file to a model in production, UML component, deployment, activity and sequence diagrams, the data layers and the monthly cost.">
+<meta name="claude:search" content="Interactive architecture of Nexus, a machine learning platform, on a white canvas in the style of AWS Infrastructure Composer (Application Composer): cards with AWS icons, ports and connections. Choose one of four stages, from one computer to Kubernetes in two zones, follow a process along the connections, and press a card to read what it is. Also has a classic flowchart from a file to a model in production, UML component, deployment, activity and sequence diagrams, a training of days, the move from K3s to EKS, the data layers and the monthly cost.">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* Always white: this page looks like the AWS console, by decision, also when the computer is in dark mode. */
@@ -23,7 +23,7 @@ button[aria-pressed=true],button[aria-selected=true],#next{background:var(--blue
 button:disabled{opacity:.45;cursor:default}
 .top{display:flex;flex-wrap:wrap;gap:4px 26px;align-items:center;justify-content:space-between;margin-bottom:14px}
 .top nav{display:flex;flex-wrap:wrap;gap:4px 18px}.top nav a{padding:8px 0}
-#stages{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}
+#stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
 #stages button{border-radius:12px;text-align:left;padding:10px 14px}#stages b{display:block;font-weight:700}#stages span{font-weight:400;font-size:14px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row>span{font-weight:700}
 .scroll{overflow:auto;overscroll-behavior-x:contain}
@@ -47,7 +47,7 @@ figure{margin:0}figcaption{margin:0 0 12px;max-width:80ch}
 .bars div{display:grid;grid-template-columns:minmax(0,18em) minmax(0,1fr) 5.2em;gap:14px;align-items:center}
 .bars i{display:block;height:24px;background:var(--blue);border-radius:3px}.bars b{text-align:right;font-variant-numeric:tabular-nums}
 small{font-size:14px;color:var(--soft)}
-@media(max-width:1000px){#stages{grid-template-columns:repeat(3,minmax(0,1fr))}#step{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){#stages{grid-template-columns:repeat(2,minmax(0,1fr))}#step{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){#stages{grid-template-columns:repeat(2,minmax(0,1fr))}#text{min-height:5.6em;font-size:16px}button{padding:10px 14px}.bars div{grid-template-columns:minmax(0,1fr) 5.2em}.bars i{grid-column:1/-1;grid-row:2;height:14px}}
 @media(prefers-reduced-motion:reduce){#map .flow{animation:none}}
 </style>
@@ -66,11 +66,11 @@ small{font-size:14px;color:var(--soft)}
     <div id="zoom"><button id="full" aria-label="Whole screen" title="Whole screen">⛶</button><button id="in" aria-label="Bigger" title="Bigger">+</button><button id="out" aria-label="Smaller" title="Smaller">−</button></div>
   </div>
   <p style="margin-top:10px"><small>Press any card to read what it is, and what happens to it on the way. Drag the canvas to move it.</small></p>
-  <div class="cols"><div><h3>What changes here</h3><ul id="changes"></ul></div><div><h3>What it needs</h3><p id="needs"></p><h3>How to go back</h3><p id="back"></p></div><div><p id="cost"></p><p id="note"></p><small>“new” and “moved” compare each stage with the one before it. Only “Today” exists now.</small></div></div>
+  <div class="cols"><div><h3>What changes here</h3><ul id="changes"></ul></div><div><h3>What it needs</h3><p id="needs"></p><h3>How to go back</h3><p id="back"></p></div><div><p id="cost"></p><p id="note"></p><small>“new” and “moved” compare each stage with the one before it. “later” is not built yet.</small></div></div>
 </div></section>
 
-<section class="band plane" id="way"><div class="in"><h2>Each stage moves one thing</h2><p id="wayText"></p><div class="scroll wide fig" id="wayFig" tabindex="0" aria-label="The way to the North Star. Scrolls sideways on small screens."></div>
-  <div class="cols"><div><h3>What is kept</h3><p>The images, the files in S3, the closed containers and their safety tests. This is why k3s comes before EKS: the trainings are built once.</p></div><div><h3>What must be built</h3><p>The Kubernetes setup of Nexus, MLflow and Airflow. Until then they run in Docker Compose, so this is the largest piece of work.</p></div><div><h3>What must be tested first</h3><p>In EKS the network rules are not on by default, as they are in k3s. The test “a training has no network” must pass there before anyone moves.</p></div></div>
+<section class="band plane" id="way"><div class="in"><h2>One stage now, then EKS, then the North Star</h2><p id="wayText"></p><div class="scroll wide fig" id="wayFig" tabindex="0" aria-label="The way to the North Star. Scrolls sideways on small screens."></div>
+  <div class="cols"><div><h3>What is kept</h3><p>The images, the Kubernetes files of the trainings, the folders of S3, the database and the safety tests. This is why K3s comes before EKS: the trainings are built once.</p></div><div><h3>What must be written for EKS</h3><p>Its Terraform, the Kubernetes files of Nexus, MLflow and Airflow, and the adapter that gives one VS Code to each person.</p></div><div><h3>What must be tested first</h3><p>In EKS the network rules are not on by default, as they are in K3s. The test “a training has no network” must pass there before anyone moves.</p></div></div>
 </div></section>
 
 <section class="band" id="uml"><div class="in"><h2>Flowchart, UML diagrams and data</h2><div id="tabs" role="tablist" aria-label="Diagram"></div>
@@ -78,10 +78,10 @@ small{font-size:14px;color:var(--soft)}
 </div></section>
 
 <section class="band plane" id="costs"><div class="in"><h2>What each stage costs a month</h2>
-  <p>For 10 people, on from Monday to Friday, 8:00 to 18:00, with the assistant, the tests and tax. AWS list prices in Oregon, 28 December 2026. All are calculated in the same way. They are estimates: nothing runs in AWS yet.</p>
+  <p>For 10 people, on from Monday to Friday, 8:00 to 18:00, with the assistant, the tests and tax. AWS list prices in Oregon, 28 December 2026. All are calculated in the same way. They are estimates, until there is a month of real use.</p>
   <div class="bars" id="bars"></div>
   <h3 id="partsTitle" style="margin-top:32px"></h3><div class="bars" id="barsParts"></div>
-  <div class="cols"><div><h3>What working longer costs</h3><p>While a training or a pipeline is running, the server stays on: about $0.16 an hour, so a whole weekend is about $10. The machine only for long trainings costs about $0.07 an hour: 3 days are about $5.</p></div><div><h3>What could change it</h3><p>The link from CloudFront to the server must be tested in AWS. If it did not work, a load balancer would add about $19. The assistant is counted at 10 cents a question; the measured cost is about 5.</p></div><div><h3>What prevents a surprise</h3><p>A spending alert at $100, a limit of 100 questions a day for each person, which can be changed at once, and a server that turns itself off.</p></div></div>
+  <div class="cols"><div><h3>What working longer costs</h3><p>While a short training or a pipeline is running, the server stays on: about $0.16 an hour, so a whole weekend is about $10. The machine only for long trainings costs about $0.07 an hour: 3 days are about $5. These hours are not in the bars.</p></div><div><h3>What could change it</h3><p>VS Code is counted on the computer of each person, and that is not built yet. In EKS it runs in the browser: two machines, of $33 a month each, are inside its price. The assistant is counted at 10 cents a question; the measured cost is about 5.</p></div><div><h3>What prevents a surprise</h3><p>A spending alert at $100, a limit of 100 questions a day for each person, which can be changed at once, and a server that turns itself off.</p></div></div>
 </div></section>
 
 <script>
@@ -162,7 +162,7 @@ function showStage(i, from) {
   for (const k of ['needs', 'back', 'cost', 'note']) $(k).textContent = s[k]
 }
 
-const NAMES = { '14-flowchart': ['flowchart', 'Flowchart'], '07-components': ['components', 'Components'], '08-deployment-server': ['deployment-server', 'Deployment: first server'], '09-deployment-north-star': ['deployment-north', 'Deployment: North Star'], '10-flow': ['flow', 'Activity (UML)'], '11-sequence': ['sequence', 'Sequence'], '12-data': ['data', 'Data layers'] }
+const NAMES = { '14-flowchart': ['flowchart', 'Flowchart'], '07-components': ['components', 'Components'], '05-from-k3s-to-eks': ['k3s-to-eks', 'From K3s to EKS'], '06-long-training': ['long-training', 'A training of days'], '08-deployment-server': ['deployment-server', 'Deployment: server'], '09-deployment-north-star': ['deployment-north', 'Deployment: North Star'], '10-flow': ['flow', 'Activity (UML)'], '11-sequence': ['sequence', 'Sequence'], '12-data': ['data', 'Data layers'] }
 const tabs = DATA.uml.filter((d) => NAMES[d.id])
 function showUml(d) {
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.d === d.id))
@@ -189,7 +189,7 @@ const way = DATA.uml.find((d) => d.id.startsWith('13'))
 $('wayText').textContent = way.claim; $('wayFig').innerHTML = svg(way, { id: 'way' })
 const inBars = (list, most) => list.map(([t, v]) => `<div><span>${esc(t)}</span><i style="width:${v / most * 100}%"></i><b>$${v.toFixed(0)}</b></div>`).join('')
 $('bars').innerHTML = inBars(DATA.costs.stages, Math.max(...DATA.costs.stages.map(([, v]) => v)))
-$('partsTitle').textContent = `Inside the $${DATA.costs.stages[1][1].toFixed(0)} of “Long trainings”`
+$('partsTitle').textContent = `Inside the $${DATA.costs.stages[0][1].toFixed(0)} of “${DATA.costs.stages[0][0]}”`
 $('barsParts').innerHTML = inBars(DATA.costs.parts, Math.max(...DATA.costs.parts.map(([, v]) => v)))
 function follow(first) {
   const name = location.hash.slice(1)

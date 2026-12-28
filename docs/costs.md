@@ -1,3 +1,5 @@
+<!-- Made by docs/architecture/source/build.mjs. Change costs.mjs or costs-page.mjs there, never this file. -->
+
 # What Nexus costs each month
 
 The whole infrastructure of each plan, in US dollars, for 10 people. Prices of AWS in Oregon (us-west-2), read on 28 December 2026.
@@ -5,8 +7,8 @@ The whole infrastructure of each plan, in US dollars, for 10 people. Prices of A
 | Plan | Total each month, with everything and tax |
 |---|---|
 | **Now: one server with K3s** | **$85** |
-| **EKS: a group of machines for each kind of work** | **$257** |
-| **North Star: EKS in two zones, with a firewall** | **$308** |
+| **EKS: a group of machines for each kind of work** | **$258** |
+| **North Star: EKS in two zones, with a firewall** | **$309** |
 
 All three are calculated in the same way: on from Monday to Friday, 8:00 to 18:00, paid by the hour, with no contract.
 
@@ -31,9 +33,9 @@ All three are calculated in the same way: on from Monday to Friday, 8:00 to 18:0
 | Logs, and images made by AWS | — | 1.86 | 1.86 |
 | Firewall | — | — | 6.60 |
 | Domain and own key | — | — | 2.83 |
-| Machines for code: VS Code in the browser | — | 56.90 | 56.90 |
-| Tax, 16% | 11.66 | 35.47 | 42.54 |
-| **Total** | **84.51** | **257.13** | **308.43** |
+| Machines for code: VS Code in the browser | — | 57.44 | 57.44 |
+| Tax, 16% | 11.66 | 35.55 | 42.63 |
+| **Total** | **84.51** | **257.75** | **309.06** |
 
 - **Now** has no machines for code: the price assumes that people use VS Code on their own computers, which is not built yet. On the server they use the simple editor of Nexus.
 - **EKS** has two machines for code, because one is enough for 8 people. Without them it is $191, and the North Star is $242.

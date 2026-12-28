@@ -102,6 +102,7 @@ Resources:
       ClusterName: !Ref Kubernetes
       NodeRole: !GetAtt KubernetesRole.Arn
       Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      InstanceTypes: [r6a.large]
       ScalingConfig: { MinSize: 2, DesiredSize: 2, MaxSize: 4 }
   EditorsMachines:
     Type: AWS::EKS::Nodegroup
@@ -109,6 +110,7 @@ Resources:
       ClusterName: !Ref Kubernetes
       NodeRole: !GetAtt KubernetesRole.Arn
       Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      InstanceTypes: [r6a.large]
       ScalingConfig: { MinSize: 0, DesiredSize: 0, MaxSize: 50 }
   TrainingsMachines:
     Type: AWS::EKS::Nodegroup
@@ -116,13 +118,15 @@ Resources:
       ClusterName: !Ref Kubernetes
       NodeRole: !GetAtt KubernetesRole.Arn
       Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      InstanceTypes: [m7a.medium]
       ScalingConfig: { MinSize: 0, DesiredSize: 0, MaxSize: 50 }
-  OvernightMachines:
+  LongMachines:
     Type: AWS::EKS::Nodegroup
     Properties:
       ClusterName: !Ref Kubernetes
       NodeRole: !GetAtt KubernetesRole.Arn
       Subnets: [!Ref SubnetZoneA, !Ref SubnetZoneB]
+      InstanceTypes: [m7a.medium]
       ScalingConfig: { MinSize: 0, DesiredSize: 0, MaxSize: 50 }
   DatabaseSubnets:
     Type: AWS::RDS::DBSubnetGroup
@@ -133,8 +137,8 @@ Resources:
     UpdateReplacePolicy: Snapshot
     Properties:
       Engine: postgres
-      DBInstanceClass: db.t4g.medium
-      AllocatedStorage: "50"
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
       MultiAZ: true
       StorageEncrypted: true
       ManageMasterUserPassword: true
@@ -152,6 +156,7 @@ Resources:
   SilverBucket: { Type: "AWS::S3::Bucket" }
   GoldBucket: { Type: "AWS::S3::Bucket" }
   MlBucket: { Type: "AWS::S3::Bucket" }
+  TrainingsBucket: { Type: "AWS::S3::Bucket" }
 
   AssistantModel:
     Type: AWS::SSM::Parameter
@@ -206,7 +211,7 @@ Resources:
   SpendingAlert:
     Type: AWS::Budgets::Budget
     Properties:
-      Budget: { BudgetType: COST, TimeUnit: MONTHLY, BudgetLimit: { Amount: 100, Unit: USD } }
+      Budget: { BudgetType: COST, TimeUnit: MONTHLY, BudgetLimit: { Amount: 400, Unit: USD } }
       NotificationsWithSubscribers:
         - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
           Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
