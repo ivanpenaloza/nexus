@@ -252,6 +252,20 @@ def test_whatever_the_file_system_says_to_a_hard_link_only_the_first_one_wins(er
     assert files.read_json("a/x.json") == {"n": 1} and not left_behind()
 
 
+@without_links
+def test_the_first_knows_it_also_when_another_one_ends_its_work(monkeypatch):
+    symlink = os.symlink
+
+    def and_another_ends_it(draft, path, **more):
+        symlink(draft, path, **more)
+        assert lake._end_link(path) == draft
+
+    monkeypatch.setattr(os, "symlink", and_another_ends_it)
+    assert lake._create("race/one.json", {"writer": "a"})
+    assert not lake._create("race/one.json", {"writer": "b"})
+    assert files.read_json("race/one.json") == {"writer": "a"}
+
+
 def test_many_programs_at_once_have_one_winner_and_nobody_reads_half_a_file():
     writers, rounds = 10, 60
     begin = time.time() + 1.5

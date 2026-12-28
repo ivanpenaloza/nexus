@@ -373,6 +373,7 @@ def _name_it(draft: Path, path: Path) -> bool:
     ever; and a machine that loses the network loses its lock without knowing it.
     """
     files.on_disk(draft)
+    was_first = False
     try:
         os.link(draft, path)
         return True
@@ -381,9 +382,10 @@ def _name_it(draft: Path, path: Path) -> bool:
     except OSError:  # AWS does not say with which error it refuses a hard link
         try:
             os.symlink(draft.name, path)
+            was_first = True  # also when another one does the second step before us
         except FileExistsError:
             pass
-    return _end_link(path) == draft.name
+    return _end_link(path) == draft.name or was_first
 
 
 def _end_link(path: Path) -> str | None:
