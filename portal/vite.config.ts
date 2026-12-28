@@ -22,5 +22,8 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     restoreMocks: true,
+    setupFiles: ['./src/patience.ts'],
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

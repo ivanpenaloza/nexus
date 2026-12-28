@@ -51,7 +51,9 @@ assert with_cluster == {"api"}, f"the key of Kubernetes is in {with_cluster}"
 with_key = {n for n, one in services.items() if (one.get("environment") or {}).get("NEXUS_ID_KEY")}
 assert with_key == {"airflow-scheduler", "seed"}, f"the key of the ids is in {with_key}"
 how = everything["volumes"]["files"]["driver_opts"]["o"]
-assert how == "rbind,rslave", "Docker would take the folders of S3 away, and nothing would reach them"
+assert how == "rbind,rslave", (
+    "Docker would take the folders of S3 away, and nothing would reach them"
+)
 limits = sum(int(one["mem_limit"]) for name, one in services.items() if name != "seed")
 assert limits < 13 * 1024**3, "the containers can use more memory than the machine has"
 print("The containers of the server are right.")
