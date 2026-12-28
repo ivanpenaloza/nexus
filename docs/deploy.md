@@ -142,6 +142,7 @@ The sample people, as `lucia@nexus.example`, use the password in Parameter Store
 | `scripts/server.sh apply` | Does that plan, after a person writes `yes` |
 | `scripts/server.sh publish` | Makes the images of this commit, and starts them. It only takes what is in a commit |
 | `scripts/server.sh test` | Does it work, and is it closed to everyone else? |
+| `scripts/server.sh account you@company.com` | When the screen says that mail cannot be sent to that address: that person can create their account there without a code, once, in the next hour. Do it only for a person that you know |
 | `scripts/server.sh seed you@company.com` | The sample project, for you. Without an email, only for the sample people |
 
 ### The long trainings

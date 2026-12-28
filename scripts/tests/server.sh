@@ -318,6 +318,10 @@ for file in docker-compose.yml version scripts/db-setup.sh deploy/kubernetes/k3s
   [ -f "$ACCOUNT/programs/$file" ] || wrong "$file was not published"
 done
 
+writes '' account 'you@company.test; reboot' && wrong "it accepts orders in place of an email"
+writes '' account you@company.test || wrong "it does not let the person in"
+grep -q 'there: .*nexus_api.let_in you@company.test$' "$SAID" || wrong "the server was not asked to let the person in"
+
 # When all is there it asks nothing at all, and adds the person who has an account by now.
 touch "$ACCOUNT/person"
 writes '' install || wrong "it asked something again"

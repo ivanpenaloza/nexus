@@ -11,6 +11,8 @@
 #   status     whether it is on, and what is running
 #   seed MAIL  creates the sample project there, for the account of that email. Without an email,
 #              only for the sample people
+#   account MAIL  lets that person create their account on the screen when no mail reaches them:
+#              once, in the next hour
 #   on | off   turn it on now, or off as soon as nothing is running
 #   stay N     do not turn off in the next N hours
 #   tools      opens MLflow and Airflow of the server on this computer
@@ -566,8 +568,12 @@ case "${1:-}" in
     [ -z "${2:-}" ] || [[ "$2" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || stop "That is not an email: $2"
     seed "${2:-}"
     ;;
+  account)
+    [[ "${2:-}" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || stop "Say the email of the person."
+    on_server 120 "docker exec nexus-api-1 python -m nexus_api.let_in $2" || stop "It was not done."
+    ;;
   on) turn_on && on_server 5400 "systemctl start nexus; systemctl is-active nexus" ;;
   off) turn_off ;;
   stay) [[ "${2:-}" =~ ^[0-9]+$ ]] || stop "Say how many hours."; on_server 60 "$NEXUS_SH stay $2" ;;
-  *) sed -n '2,16p' "$0" && exit 1 ;;
+  *) sed -n '2,18p' "$0" && exit 1 ;;
 esac

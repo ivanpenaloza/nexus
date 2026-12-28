@@ -75,7 +75,7 @@ node docs/architecture/source/build.mjs         # makes the diagrams again after
 - Python: 3.11 or newer, type hints, lines of up to 100 characters, checked by ruff.
 - TypeScript: file names in kebab-case, `import type` for types, single quotes, checked by eslint and prettier.
 - Protect endpoints with `ProjectAccess("viewer" | "editor" | "owner")` and return errors with `fail(...)`, both in `api/nexus_api/deps.py`.
-- People log in with their email (`emails.py`), confirmed with a code sent by mail (`sign_up.py`). `Account.email` is always lower case, and it is what `created_by` and the activity log keep. Sample people are `@nexus.example`: they never sign up nor get mail.
+- People log in with their email (`emails.py`), confirmed with a code sent by mail (`sign_up.py`). When no mail reaches a person, `scripts/server.sh account MAIL` lets them create it on the screen without a code, once and in the next hour (`let_in.py`). `Account.email` is always lower case, and it is what `created_by` and the activity log keep. Sample people are `@nexus.example`: they never sign up nor get mail.
 - Write every change that a person makes to the activity log, with `audit.record(...)` in the same transaction.
 - A change in `models.py` needs a new migration in `api/migrations/versions/`, numbered after the last one. Never edit a migration that is already committed. The API applies them when it starts; if it is already running, `docker compose exec api alembic upgrade head`.
 - When a response changes, change `api/nexus_api/schemas.py` and the portal types (`portal/src/api/types.ts` or `portal/src/pipelines/types.ts`) together.

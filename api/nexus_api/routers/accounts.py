@@ -3,8 +3,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
-from nexus_api import audit, emails, security
+from nexus_api import audit, emails, let_in, security
 from nexus_api import sign_up as sign_up_codes
 from nexus_api.config import get_settings
 from nexus_api.deps import Caller, Db, bearer_token, fail
@@ -13,6 +14,7 @@ from nexus_api.models import Account, AccountSession
 from nexus_api.schemas import CodeSent, ConfirmIn, Credentials, SessionOut, WhoAmI
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+TAKEN = "That email already has an account. Log in."
 
 
 def _open_session(db, account: Account) -> SessionOut:
@@ -30,30 +32,40 @@ def _open_session(db, account: Account) -> SessionOut:
 def _create(db, email: str, password_hash: str) -> SessionOut:
     account = Account(email=email, password_hash=password_hash)
     db.add(account)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as no:  # the same person did it twice, at the same moment
+        raise fail(409, "email-taken", TAKEN) from no
     session = _open_session(db, account)
     audit.record(db, email, "account.created", target=email)
     db.commit()
     return session
 
 
+def _hash(password: str) -> str:
+    return security.hash_password(password, get_settings().password_iterations)
+
+
 def _check_new(db, email: str) -> None:
     if problem := emails.problem(email):
         raise fail(422, "invalid-email", problem)
     if db.scalar(select(Account).where(Account.email == email)):
-        raise fail(409, "email-taken", "That email already has an account. Log in.")
+        raise fail(409, "email-taken", TAKEN)
 
 
 @router.post("/sign-up", response_model=SessionOut | CodeSent, status_code=201)
 def sign_up(body: Credentials, db: Db, mailer: Mail, response: Response):
     """Send a code to the email. The account is created when it is confirmed.
 
-    Without mail, an installation marked ``local`` creates it at once; the others refuse.
+    Without mail, an installation marked ``local`` creates it at once; the others refuse, unless
+    whoever looks after Nexus answered for this email (``let_in``).
     """
     email = emails.tidy(body.email)
     _check_new(db, email)
     if not security.MIN_PASSWORD_LENGTH <= len(body.password) <= security.MAX_PASSWORD_LENGTH:
         raise fail(422, "invalid-password", "Use a password of at least 8 characters.")
+    if let_in.was_expected(db, email):
+        return _create(db, email, _hash(body.password))
     if mailer is not None:
         sign_up_codes.send_code(db, mailer, email, body.password)
         db.commit()
@@ -62,9 +74,7 @@ def sign_up(body: Credentials, db: Db, mailer: Mail, response: Response):
     if get_settings().environment != "local":
         message = "Nexus cannot send mail yet, so nobody can sign up. Tell whoever looks after it."
         raise fail(503, "no-mail", message)
-    return _create(
-        db, email, security.hash_password(body.password, get_settings().password_iterations)
-    )
+    return _create(db, email, _hash(body.password))
 
 
 @router.post("/confirm", response_model=SessionOut, status_code=status.HTTP_201_CREATED)

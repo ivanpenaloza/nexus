@@ -87,6 +87,15 @@ class EmailCode(Base):
     tries: Mapped[int] = mapped_column(SmallInteger, default=0)
 
 
+class ExpectedPerson(Base):
+    """An email that whoever looks after Nexus answers for. See ``nexus_api.let_in``."""
+
+    __tablename__ = "expected_people"
+
+    email: Mapped[str] = mapped_column(EMAIL, primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Project(Base):
     __tablename__ = "projects"
 
