@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -37,6 +38,13 @@ it('is VS Code, and goes in with a form, so the password is never in an address'
   const frame = screen.getByTitle<HTMLIFrameElement>('VS Code');
   expect(submitted).toHaveBeenCalledWith(ENTRANCE.address, frame.name, ENTRANCE.fields);
   expect(window.location.href).not.toContain('secret');
+});
+
+it('says that the form comes from Nexus, or VS Code in AWS does not open', () => {
+  // Browsers leave out who sends a form with "no-referrer" and "same-origin".
+  const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html');
+  const said = page.querySelector('meta[name="referrer"]')?.getAttribute('content');
+  expect(said).toBe('strict-origin');
 });
 
 it('goes on from the address that VS Code had before', async () => {

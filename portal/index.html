@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- The address of a share opens it, so it is never passed on or listed. -->
-    <meta name="referrer" content="no-referrer" />
+    <!-- Other sites see only the address of Nexus, never the page. Not "no-referrer": with it the
+      browser does not say who sends a form, and the door of VS Code in AWS takes only ours. -->
+    <meta name="referrer" content="strict-origin" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Nexus</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
