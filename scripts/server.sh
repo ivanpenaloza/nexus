@@ -247,6 +247,7 @@ plans() {
   HANDED+="# a value of your own goes in terraform.tfvars, and then it is not written here."$'\n'
   for stack in assistant mail; do if ours "$stack"; then make_plan "$stack"; fi; done
   printf '%s' "$HANDED" >"$STACK/roles.auto.tfvars"
+  terraform fmt "$STACK/roles.auto.tfvars" >/dev/null
   make_plan server
 }
 
