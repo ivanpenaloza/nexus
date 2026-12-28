@@ -131,6 +131,9 @@ def test_the_sizes_are_a_setting(tmp_path):
 
 
 def test_the_settings_choose_the_place(tmp_path, monkeypatch):
+    for name in ("JOBS_PLACE", "RUNNER_IMAGE", "KUBERNETES_CONFIG", "LONG_JOBS_FOLDER"):
+        monkeypatch.delenv(f"NEXUS_{name}", raising=False)  # of whoever runs the tests
+
     def chosen(**settings):
         for name, value in settings.items():
             monkeypatch.setenv(f"NEXUS_{name.upper()}", str(value))
