@@ -111,17 +111,23 @@ is_off || wrong "the long machine stayed on for ever without Kubernetes"
 machines() { : >"$SAID" && bash deploy/server/nexus.sh machines >"$FOLDER/out" 2>&1; }
 turned_on() { grep -q 'aws ec2 start-instances --instance-ids i-long' "$SAID"; }
 echo NEXUS_LONG_MACHINE=i-long >>"$FOLDER/run/settings"
-printf '\n\n' >"$PODS" && echo stopped >"$MACHINE" && machines
+printf ' short-1\n short-2\n' >"$PODS" && echo stopped >"$MACHINE" && machines
 ! turned_on || wrong "the long machine turned on for a short training"
 : >"$PODS" && machines
 ! turned_on || wrong "the long machine turned on for nothing"
-printf '\nyes\n' >"$PODS" && machines
+printf ' short-1\nyes long-1\n' >"$PODS" && machines
 turned_on || wrong "the long machine did not turn on for a training that waits"
 grep -q 'get pods --field-selector=status.phase=Pending' "$SAID" || wrong "it does not look only at who waits"
 for state in running pending stopping; do
   echo $state >"$MACHINE" && machines
   ! turned_on || wrong "it asked for a machine that is $state"
 done
+echo stopped >"$MACHINE" && machines && machines
+turned_on || wrong "the long machine did not turn on again after a failure"
+machines
+! turned_on || wrong "a training that never begins turns its machine on for ever"
+printf 'yes long-1\nyes long-2\n' >"$PODS" && machines
+turned_on || wrong "a training that never begins stops the others"
 mv "$FOLDER/run/settings" "$FOLDER/run/later" && echo stopped >"$MACHINE" && machines && mv "$FOLDER/run/later" "$FOLDER/run/settings"
 ! turned_on || wrong "it turned on a machine before Nexus started"
 

@@ -140,16 +140,21 @@ YAML
 
 # What the autoscaler does in EKS: a training that waits for a machine of its group turns it on.
 machines() {
-  local waiting machine
+  local waiting machine tried=$RUN/turned-on
   [ -f "$SETTINGS" ] || return 0
+  touch "$tried"
+  # A training that the machine could not begin three times is not asked again today: each time is
+  # paid. Its image or its size is wrong, and whoever started it can stop it.
   waiting=$(cluster -n nexus-jobs get pods --field-selector=status.phase=Pending \
-    -o 'jsonpath={range .items[*]}{.spec.nodeSelector.nexus/long}{"\n"}{end}' | grep -c yes || true)
-  [ "$waiting" -gt 0 ] || return 0
+    -o 'jsonpath={range .items[*]}{.spec.nodeSelector.nexus/long}{" "}{.metadata.name}{"\n"}{end}' |
+    awk 'FILENAME != "-" { times[$1]++; next } $1 == "yes" && times[$2] < 3 { print $2 }' "$tried" -)
+  [ -n "$waiting" ] || return 0
   machine=$(setting NEXUS_LONG_MACHINE)
   [ "$(aws ec2 describe-instances --instance-ids "$machine" \
     --query 'Reservations[0].Instances[0].State.Name' --output text)" = stopped ] || return 0
   aws ec2 start-instances --instance-ids "$machine" >/dev/null
-  echo "A long training waits, so its machine turns on."
+  echo "$waiting" >>"$tried"
+  echo "A long training waits, so its machine turns on: $waiting"
 }
 
 database_state() {
