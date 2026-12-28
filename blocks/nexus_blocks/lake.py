@@ -26,6 +26,7 @@ here, because every part of Nexus reads this file.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -258,7 +259,7 @@ class Draft:
             yield draft
             _name_it(draft, path)
         finally:
-            draft.unlink(missing_ok=True)
+            _put_away(draft, path)
         about = {"name": name, "sha256": sha256_of(path), "bytes": path.stat().st_size}
         about |= more
         self.files.append(about)
@@ -307,7 +308,7 @@ def write_next(
         free = next((n for n, one in begun.items() if one in (recipe, None)), None)
         number = free or max(begun, default=0) + 1
         folder = f"{table}/{_version(number)}"
-        if there := open_folder(folder) if begun.get(number) == recipe else None:
+        if there := _finished(folder) if begun.get(number) == recipe else None:
             return there, False
         if _claim(folder, recipe):
             break
@@ -317,7 +318,13 @@ def write_next(
 def write_folder(folder: str, write: Write, *, recipe: str, **about: Any) -> Version:
     if not _claim(folder, recipe):
         raise LakeError(f"{folder} already has something else, and versions never change.")
-    return open_folder(folder) or write(Draft(folder, {**about, "recipe": recipe}))
+    return _finished(folder) or write(Draft(folder, {**about, "recipe": recipe}))
+
+
+def _finished(folder: str) -> Version | None:
+    """The version, if it is complete. One that a crash left with a link becomes a file."""
+    _end_link(files.root() / folder / MANIFEST)
+    return open_folder(folder)
 
 
 def _claim(folder: str, recipe: str) -> bool:
@@ -342,7 +349,7 @@ def _create(key: str, content: dict[str, Any]) -> bool:
     try:
         return _name_it(draft, path)
     finally:
-        draft.unlink(missing_ok=True)
+        _put_away(draft, path)
 
 
 def _draft_of(path: Path) -> Path:
@@ -351,12 +358,57 @@ def _draft_of(path: Path) -> Path:
 
 
 def _name_it(draft: Path, path: Path) -> bool:
-    """Only if nobody was first. In S3 this is ``PutObject`` with ``If-None-Match: *``."""
+    """Only if nobody was first, and all or nothing. In S3 this is ``PutObject`` with
+    ``If-None-Match: *``.
+
+    A hard link does it in one step. Amazon S3 Files has none, and there it takes two:
+
+    1. A symbolic link with the name, to the draft. The file system makes it only if the name is
+       free, also for two machines at once. From then on the whole file is read through it.
+    2. The draft takes the place of its link, so the bucket has a file and not a link.
+
+    After a crash between the two, the file is there and complete, and whoever comes next does the
+    second one. Repeating it changes nothing: a draft can be moved only once. The other ways are
+    worse: a file opened with O_EXCL is empty at first, and after a crash it keeps the name for
+    ever; and a machine that loses the network loses its lock without knowing it.
+    """
+    files.on_disk(draft)
     try:
         os.link(draft, path)
+        return True
     except FileExistsError:
-        return False
-    return True
+        pass
+    except OSError:  # AWS does not say with which error it refuses a hard link
+        try:
+            os.symlink(draft.name, path)
+        except FileExistsError:
+            pass
+    return _end_link(path) == draft.name
+
+
+def _end_link(path: Path) -> str | None:
+    """The second step of ``_name_it``, whoever did the first. Returns the draft that was first."""
+    try:
+        first = os.readlink(path)
+    except FileNotFoundError:
+        return None
+    except OSError as problem:
+        if problem.errno == errno.EINVAL:  # it is already a file
+            return None
+        raise
+    if not (first.startswith(f".{path.name}.") and first.endswith(".part")):
+        return None  # a link that a person made
+    try:
+        os.replace(path.with_name(first), path)
+    except FileNotFoundError:
+        files.ask_again(path.parent)  # someone else did it, maybe in another machine
+    return first
+
+
+def _put_away(draft: Path, path: Path) -> None:
+    """Deletes a draft, but never one that already has the name: that would leave a broken link."""
+    if _end_link(path) != draft.name:
+        draft.unlink(missing_ok=True)
 
 
 # Fingerprints ---------------------------------------------------------------

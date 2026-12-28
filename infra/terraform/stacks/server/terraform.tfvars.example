@@ -1,4 +1,5 @@
-# Copy it to terraform.tfvars, which git ignores.
+# scripts/server.sh prepare asks for these values and writes them in terraform.tfvars, which git
+# ignores. This file shows how they are written.
 
 # The public addresses of the people who can open Nexus. Yours: curl -4 https://checkip.amazonaws.com
 allowed_cidrs = ["203.0.113.7/32"]
@@ -12,7 +13,8 @@ alert_email = "you@example.com"
 # The first word of the name of every bucket. It never changes once there is data.
 organization = "organization"
 
-# Optional: the assistant and the mail. From `terraform output` in stacks/assistant and stacks/mail.
+# The assistant and the mail are connected by scripts/server.sh. Only to use roles made in another
+# way, or "" to leave one of them without connecting:
 # assistant_role = "arn:aws:iam::<ACCOUNT_ID>:role/nexus-poc-assistant"
 # mail_role      = "arn:aws:iam::<ACCOUNT_ID>:role/nexus-poc-mail"
 # mail_from      = "nexus@example.com"

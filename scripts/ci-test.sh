@@ -66,7 +66,8 @@ server_compose() {
   all=$(NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
     NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
     NEXUS_ID_KEY=x NEXUS_EDITOR_PASSWORD=x NEXUS_DB_PASSWORD=x NEXUS_DB_HOST=database \
-    NEXUS_IMAGES=images NEXUS_VERSION=1 NEXUS_DATA=/srv/nexus NEXUS_KEYS=/run/nexus/keys NEXUS_LONGEST_WORK_HOURS=168 \
+    NEXUS_IMAGES=images NEXUS_VERSION=1 NEXUS_DATA=/srv/nexus NEXUS_KEYS=/run/nexus/keys \
+    NEXUS_CLUSTER=/run/nexus/cluster NEXUS_LONGEST_WORK_HOURS=168 \
     docker compose --env-file /dev/null -f "$ROOT/docker-compose.yml" \
     -f "$ROOT/deploy/server/compose.yml" --profile seed config --format json)
   "$VENV/bin/python" "$ROOT/scripts/tests/server_compose.py" "$ROOT" <<<"$all"
@@ -92,7 +93,7 @@ local_files() {
   bash -n "$ROOT/orchestration/api.sh"
   bash -n "$ROOT/runner/tests/container.sh"
   bash -n "$ROOT/editor/tests/container.sh"
-  bash -n "$ROOT/deploy/server/nexus.sh"
+  for script in nexus long cluster; do bash -n "$ROOT/deploy/server/$script.sh"; done
   "$ROOT/scripts/tests/dev.sh"
   "$ROOT/scripts/tests/server.sh"
 }

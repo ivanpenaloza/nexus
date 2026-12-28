@@ -43,5 +43,5 @@ variable "budget_email" {
 variable "deployed" {
   description = "Whether anything is deployed. When false, the load balancer, the firewall and the deploy pipelines are not created, so the account costs almost nothing. The repository, the pull-request test gate, the network and the registries stay."
   type        = bool
-  default     = true
+  default     = false
 }

@@ -1,0 +1,5 @@
+[Unit]
+Description=Turn on the machine of the long trainings when one waits for it
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/nexus/deploy/server/nexus.sh machines

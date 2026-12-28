@@ -1,13 +1,21 @@
 # Nexus POC infrastructure
 
-**To put Nexus in AWS, use `stacks/server` and follow [docs/deploy.md](../../docs/deploy.md).** `scripts/server.sh` runs its Terraform, and nothing else of this file is needed for it.
+**To put Nexus in AWS, run `scripts/server.sh install`, as [docs/deploy.md](../../docs/deploy.md) says.** It runs the Terraform of the first three parts of this table, in order, and nothing else of this file is needed for it. All of it costs about $85 a month for 10 people: [docs/costs.md](../../docs/costs.md) has each part.
 
 | In use | What it is |
 |---|---|
 | `bootstrap/` | The bucket where Terraform remembers |
-| `stacks/server/` | The first server: its own network, one machine, the database, CloudFront, the hours and the warnings. It needs none of the others |
-| `stacks/assistant/`, `stacks/mail/` | The roles of the assistant and of the mail |
+| `stacks/assistant/`, `stacks/mail/` | The roles of the assistant and of the mail. Both are optional |
+| `stacks/server/` | Nexus: its own network, the server with K3s, the machine of the long trainings, the database, the files in S3, CloudFront, the hours and the warnings |
 | `stacks/shared/` | Today, only the repository and the tests of the pull requests |
+
+Three files have what is only of one account, and git ignores them:
+
+| File | Who writes it |
+|---|---|
+| `terraform.tfvars` and `backend.hcl`, here | `server.sh prepare`: the account and the bucket |
+| `terraform.tfvars` in each stack | `server.sh prepare`, with your answers. Change them there. A stack of the assistant or the mail without this file is not connected |
+| `stacks/server/roles.auto.tfvars` | `server.sh plan`, with what the assistant and the mail give to the server. Never by hand: a role of your own goes in `terraform.tfvars` of the server, and then that stack is left alone |
 
 **The rest of this file describes the earlier proof of concept on EKS** (`envs/`, `modules/` and most of `stacks/shared/`). It is not deployed.
 

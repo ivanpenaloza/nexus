@@ -5,6 +5,6 @@ allowed_cidrs = ["<YOUR_PUBLIC_IPV4>/32"]
 # Optional: where cost alarms are sent.
 # budget_email = "you@example.com"
 
-# Set to false while nothing is deployed: removes the load balancer, the firewall
-# and the deploy pipelines. The repository and the pull-request tests keep working.
-# deployed = false
+# Only for the older version on EKS: the load balancer, the firewall and the pipelines that deploy
+# it. They cost money each month, and the server of today uses none of them.
+# deployed = true

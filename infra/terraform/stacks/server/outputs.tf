@@ -7,6 +7,10 @@ output "machine" {
   value = aws_instance.this.id
 }
 
+output "long_machine" {
+  value = aws_instance.long.id
+}
+
 output "images" {
   value = aws_ecr_repository.this.repository_url
 }

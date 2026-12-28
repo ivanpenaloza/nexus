@@ -1,9 +1,10 @@
-// node docs/architecture/source/build.mjs           writes the .svg, the .drawio and the page
+// node docs/architecture/source/build.mjs           writes the .svg, the .drawio, the page and docs/costs.md
 // node docs/architecture/source/build.mjs --check   fails when one of them is not up to date
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { dollars, HOUR, lines, TAX } from './costs.mjs'
+import { dollars, EDITORS, HOUR, lines, REHEARSAL, TAX, withoutCode } from './costs.mjs'
+import { costsPage } from './costs-page.mjs'
 import { drawio } from './drawio.mjs'
 import { iconsOf, route, svg, symbols, travel } from './render.mjs'
 import { PARTS, PROCESSES, STAGES, stage } from './stages.mjs'
@@ -15,17 +16,26 @@ const read = (name) => readFileSync(join(here, name), 'utf8')
 const icons = JSON.parse(read('aws-icons.json'))
 const all = [...STAGES.map((_, i) => stage(i)), ...UML]
 const problems = []
+const PAID = ['server', 'eks', 'north']
 const costs = {
-  stages: STAGES.filter((s) => ['server', 'long', 'platform', 'north'].includes(s.id)).map((s) => [s.name, dollars(s.id)]),
-  parts: lines('long', 10).map(([t, v]) => [t, v]).concat([['Tax, 16%', lines('long', 10).reduce((sum, [, v]) => sum + v, 0) * TAX]]).sort((a, b) => b[1] - a[1]),
+  stages: STAGES.filter((s) => PAID.includes(s.id)).map((s) => [s.name, dollars(s.id)]),
+  parts: [...lines('server'), ['Tax, 16%', lines('server').reduce((sum, [, v]) => sum + v, 0) * TAX]].sort((a, b) => b[1] - a[1]),
 }
 // What people write by hand says the same prices as costs.mjs.
-for (const [name, stages] of Object.entries({ 'README.md': ['server', 'long', 'platform', 'north'], 'infrastructure.md': ['server', 'long', 'platform', 'north'] })) {
-  const words = readFileSync(join(out, name), 'utf8')
-  for (const s of stages) if (!words.includes(`$${dollars(s)} `)) problems.push(`${name} does not say that "${s}" costs $${dollars(s)}`)
+const says = (name, words, what) => { if (!readFileSync(join(out, name), 'utf8').includes(words)) problems.push(`${name} does not say what ${what}: "${words}"`) }
+for (const name of ['README.md', 'infrastructure.md']) {
+  for (const s of PAID) says(name, `$${dollars(s)} `, `"${s}" costs`)
+  says(name, `$${REHEARSAL.toFixed(2)}`, 'the rehearsal costs')
+  for (const s of ['eks', 'north']) says(name, `$${withoutCode(s)}`, `"${s}" costs without the machines for code`)
 }
-for (const [price, words] of [[HOUR.server, 'about $0.16 an hour'], [HOUR.long, 'about $0.07 an hour']])
-  for (const name of ['source/page.html', 'infrastructure.md']) if (!readFileSync(join(out, name), 'utf8').includes(words) || !words.includes(price.toFixed(2))) problems.push(`${name} does not say what an hour costs: $${price.toFixed(2)}`)
+says('../../README.md', `$${dollars('server')} a month`, 'the server costs')
+for (const [part, v] of costs.parts) says('infrastructure.md', `| $${v.toFixed(2)} |`, `"${part}" costs`)
+for (const name of ['source/page.html', 'infrastructure.md']) {
+  says(name, `about $${HOUR.server.toFixed(2)} an hour`, 'an hour of the server costs')
+  says(name, `about $${HOUR.long.toFixed(2)} an hour`, 'an hour of a long training costs')
+  says(name, `$${EDITORS} a month`, 'VS Code in EKS costs')
+}
+says('infrastructure.md', `$${HOUR.large.toFixed(2)}`, 'an hour of a machine of 16 GB costs')
 
 STAGES.forEach((s, i) => {
   const d = stage(i)
@@ -50,6 +60,8 @@ const data = JSON.stringify({ stages: STAGES.map((s, i) => ({ ...s, d: stage(i) 
 const fill = { ICONS: symbols(icons, used), RENDER: render, DATA: data }
 files.set('index.html', read('page.html').replace(/\/\*(ICONS|RENDER|DATA)\*\/|<!--(ICONS)-->/g, (_, a, b) => fill[a ?? b]))
 
+files.set('../costs.md', costsPage())
+
 const check = process.argv.includes('--check')
 for (const [name, body] of files) {
   const path = join(out, name)
@@ -61,4 +73,4 @@ if (problems.length) {
   console.error(problems.join('\n') + '\nRun: node docs/architecture/source/build.mjs')
   process.exit(1)
 }
-console.log(`${files.size} files ${check ? 'are up to date' : 'written'}: ${all.length} diagrams and the page`)
+console.log(`${files.size} files ${check ? 'are up to date' : 'written'}: ${all.length} diagrams, the page and docs/costs.md`)

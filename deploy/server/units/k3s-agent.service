@@ -1,0 +1,19 @@
+[Unit]
+Description=This machine in the Kubernetes of Nexus, for the long trainings
+After=network-online.target
+Wants=network-online.target
+[Service]
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5s
+ExecStartPre=-/sbin/modprobe br_netfilter
+ExecStartPre=-/sbin/modprobe overlay
+Type=exec
+ExecStart=/usr/local/bin/k3s agent

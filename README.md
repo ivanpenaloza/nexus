@@ -16,7 +16,8 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `seed/` | The sample project: invented customers, models trained with XGBoost, four pipelines |
 | `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
 | `infra/terraform/` | Everything in AWS |
-| `deploy/server/` | How Nexus runs on its server in AWS |
+| `deploy/server/` | How Nexus runs on its server in AWS, with K3s for the trainings, and the machine of the long trainings |
+| `deploy/kubernetes/` | What Kubernetes needs to run the trainings: `base`, the same everywhere, with `k3s` or `eks` |
 | `docs/deploy.md` | How to install it, step by step |
 | `docs/architecture/` | The architecture, from today to the North Star: an interactive page, AWS and UML diagrams |
 | `design/access-catalog/` | The 35 landing and log-in designs the team can choose from |
@@ -238,7 +239,7 @@ It is VS Code in the browser, with the files of the model, for editors and owner
 
 ### What to know
 
-- **The code runs alone.** The `runner` container has no network and no passwords, and each training has limits of time, memory and disk. The code never gets the ids of customers, nor the test records with their answers.
+- **The code runs alone.** The `runner` container, which on the server is a Pod of Kubernetes for each training, has no network and no passwords, and each training has limits of time, memory and disk. The code never gets the ids of customers, nor the test records with their answers.
 - **Changing the features never changes a version in silence.** The version in production gets only the features that it learned from, so adding others is safe. If one of them is taken out, or comes from another place, Nexus stops scoring with that version and says why in Production.
 - If the runner stops while it scores the customers, Nexus asks for the scores again, three times at most.
 - **Only models of yes or no** (binary) can be made here. The others are registered and evaluated as before.
@@ -278,7 +279,7 @@ Nexus never talks to Airflow, MLflow or the service that sends mail directly. It
 | `PipelineEngine` in `api/nexus_api/pipelines/engine.py` | `api/nexus_api/pipelines/airflow/` | Publish, start, stop, run again, mark, read runs and logs |
 | `Tracker` in `api/nexus_api/tracker.py` | `api/nexus_api/mlflow_tracker.py` | Send trainings with their models, evaluations and stages; bring registered versions |
 | `RunSource` in `api/nexus_api/training.py` | `MlflowRuns` in the same file | Read training runs for Compare |
-| `JobRunner` in `api/nexus_api/making/jobs.py` | `folder_jobs.py`, beside it | Run the code of a model, follow it, stop it |
+| `JobRunner` in `api/nexus_api/making/jobs.py` | On a computer `folder_jobs.py`, and on the server `kubernetes_jobs.py`, both beside it | Run the code of a model, follow it, stop it |
 | `Editors` in `api/nexus_api/making/editors.py` | `one_editor.py`, beside it | Open the files of a model in VS Code |
 | `Mailer` in `api/nexus_api/mail.py` | `api/nexus_api/ses.py` | Send a message |
 
@@ -490,15 +491,19 @@ For each change, make a new `feature/` or `fix/` branch from the latest `develop
 
 **[docs/deploy.md](docs/deploy.md) is the step by step**, from an empty laptop to Nexus on a server of AWS. In GitHub Copilot, `/deploy-nexus` follows it, and stops where a person has to decide.
 
-Nothing is deployed at the moment. AWS only holds the repository, runs the tests of the pull requests, and answers the assistant and the mail. The code of the first server is ready: one machine and a managed database, on from Monday to Friday, 8:00 to 18:00, for about $75 a month with 10 people. At 18:00 it turns itself off, but never while a training, a pipeline or an evaluation is running.
+One command, `scripts/server.sh install`, creates everything from a clone. A person reads the plan and says yes. It makes one server with Nexus and a small Kubernetes (K3s) for the trainings, a database managed by AWS, the files in S3, seen as folders, and one machine only for long trainings, which is off until one waits.
+
+**The whole infrastructure costs about $85 a month** for 10 people, with the tests, the assistant and tax. The hours of the machine of the long trainings are apart: $0.07 each. Later, with EKS, it is $258. Every line, for each plan: **[docs/costs.md](docs/costs.md)**.
+
+It is on from Monday to Friday, 8:00 to 18:00. At 18:00 it turns itself off, but never while a short training, a pipeline or an evaluation is running. A long training goes on in its own machine with the server off, and saves its progress every 10 minutes if its code uses `track`.
 
 `NEXUS_LONGEST_WORK_HOURS` says how long that work can take. The server gives it 7 days. On a computer it is not set, and the limits are 20 minutes for a training, 30 for each step and 6 hours for a pipeline.
 
-What each step costs, and the way to EKS: [docs/architecture/infrastructure.md](docs/architecture/infrastructure.md). The Terraform: [infra/terraform/README.md](infra/terraform/README.md).
+The parts, and the way to EKS: [docs/architecture/infrastructure.md](docs/architecture/infrastructure.md). The Terraform: [infra/terraform/README.md](infra/terraform/README.md).
 
 ## Not built yet
 
-- VS Code on a server, with one container for each person. Then the simple editor of Nexus can go away.
+- VS Code on the computer of each person, with an extension of Nexus, or one container for each person in EKS. Until then, people on the server use the simple editor.
 - In the editor: branches, models that are not of yes or no, and training again by itself or telling the owners when the AUC falls.
 - Sources that are not files: the map of Data and features shows Data lake and Databases as not connected.
 - A screen to build a pipeline block by block.
@@ -508,4 +513,4 @@ What each step costs, and the way to EKS: [docs/architecture/infrastructure.md](
 - Connections to Hive and Databricks; today an evaluation reads an uploaded file.
 - Letting whoever receives a share change something; today they only look.
 - Single sign-on; today accounts are an email and a password kept in the database, and nobody can change a forgotten password.
-- Kubernetes, files in S3, trainings that save their progress and a machine only for long trainings. They are the next steps of [infrastructure.md](docs/architecture/infrastructure.md). The Terraform under `infra/terraform/envs` still describes the earlier proof of concept, kept under the tag `michelangelo-poc`.
+- EKS, with a group of machines for each kind of work: [infrastructure.md](docs/architecture/infrastructure.md) says how. Only the Kubernetes files of the trainings are written. The Terraform under `infra/terraform/envs` still describes the earlier proof of concept, kept under the tag `michelangelo-poc`.

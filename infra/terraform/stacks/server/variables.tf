@@ -50,13 +50,25 @@ variable "alert_email" {
 variable "budget_usd" {
   description = "The spending of a month that gives a warning. It warns, and does not stop anything"
   type        = number
-  default     = 100
+  default     = 120
 }
 
 variable "machine_size" {
   description = "r6a.large has 2 processors and 16 GB"
   type        = string
   default     = "r6a.large"
+}
+
+variable "long_machine_size" {
+  description = "The machine of the long trainings. m7a.medium has 1 processor and 4 GB. To change it, first wait until it is off"
+  type        = string
+  default     = "m7a.medium"
+}
+
+variable "long_machine_disk_gb" {
+  description = "Only the system and the image of the trainings"
+  type        = number
+  default     = 16
 }
 
 variable "database_size" {
@@ -115,7 +127,8 @@ variable "hours_text" {
   default     = "It is on from Monday to Friday, 8:00 to 18:00 (Mexico City)."
 }
 
-# From `terraform output` in stacks/assistant and stacks/mail. Empty: that part is not connected.
+# From stacks/assistant and stacks/mail: scripts/server.sh writes them in roles.auto.tfvars. One that
+# a person writes in terraform.tfvars stays instead. Empty: that part is not connected.
 variable "assistant_role" {
   type    = string
   default = ""

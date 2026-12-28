@@ -1,6 +1,6 @@
 # The medallion: bronze, silver and gold
 
-Where every file of Nexus is, who writes it, who reads it, and what is checked on the way. It works today, on one computer. In AWS the same names become S3 buckets.
+Where every file of Nexus is, who writes it, who reads it, and what is checked on the way. On one computer the levels are folders. On the server in AWS each one is a bucket of S3, which the programs see as a folder.
 
 ![The data: bronze, silver, gold and ml](12-data.svg)
 
@@ -17,7 +17,7 @@ Each level is a bucket of its own, so the one with the real ids can be locked ap
 
 ## Every path
 
-`<organization>` is `NEXUS_ORGANIZATION` in `.env`, and the environment is `local`, `dev` or `production`. On this computer the buckets are folders inside `/data`. In S3 their names will also end in `-<account>-us-west-2-an`.
+`<organization>` is `NEXUS_ORGANIZATION` in `.env`, and the environment is `local`, `dev` or `production`. On a computer the buckets are folders inside `/data`. In S3 their names also end in `-<account>-us-west-2-an`.
 
 ```
 <organization>-nexus-local-bronze/
@@ -81,12 +81,13 @@ The code of people runs in a container of its own, `runner`, without network or 
 - Only editors and owners see rows. In those of the quarantine, ids and personal columns are hidden: the number of the row is enough to find it in the file. Each time is written in the activity of the project.
 - The assistant reads names, versions and counts, never rows nor what the code of a model prints. MLflow receives settings, KPIs and the model, never rows. A model that keeps the records it learned from is refused.
 
-## When it moves to S3
+## In S3
 
-The address stays the same; one adapter changes how a file is written. What was checked in the documentation of AWS on 2026-12-27:
+The paths are the same, and the code writes files as on a computer: S3 Files shows each bucket as a folder. The server opens the four levels.
 
-- Writing a file only if it is not there: `put_object` with `If-None-Match: *`. The transfer tool that uploads in parts (`upload_file`) does not have the same guarantee.
-- Reading right after writing always gives the new content, so the manifest that is written last is enough. No other lock is needed.
+- **A fifth bucket, `<organization>-nexus-dev-trainings`, is not part of the medallion.** It has only the folder of each long training while it runs, with its saved progress. The server and the machine of the long trainings share it, and that machine sees no other bucket.
+- **What is deleted by mistake** stays in S3 for 7 days, and 1 day in the fifth bucket.
+- **`_manifest.json` is still written only if it is not there.** On a computer, a hard link does it. S3 Files has no hard links, so `lake.py` first makes a symbolic link with that name, which only one can do, and then puts the file in its place.
 - To ask for the tables with Athena, the folders `version=` are declared by hand. A crawler would also read versions without a manifest.
 
 ## Not built yet

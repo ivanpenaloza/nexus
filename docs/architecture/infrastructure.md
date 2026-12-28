@@ -1,97 +1,149 @@
 # The infrastructure of Nexus, step by step
 
-Where Nexus runs, what each step costs, and how it goes from one computer to EKS. For whoever builds it, and for the people who approve it. To do the first step, follow [deploy.md](../deploy.md).
+Where Nexus runs, what it costs, and how it goes from one computer to EKS. For whoever builds it, and for the people who approve it. Drawings: [the interactive page](index.html).
 
-**Nothing runs in AWS yet.** The code of the first server is ready and was tested on a computer; the later steps are a plan. Drawings: [the interactive page](index.html).
+**There is one stage now:** one server with K3s and a PostgreSQL managed by AWS, the files in S3 seen as folders, and one machine only for long trainings, which is off until one waits. Then comes EKS, and then the North Star.
+
+**Everything is code.** From a clone of the repository, one command creates it: `scripts/server.sh install`. A person reads the plan and says yes. The first time in an account there are two yes: one for the bucket where Terraform remembers, and one for everything else. If the command stops, run it again and it goes on from there. Nothing is made by hand in the console. Step by step: [deploy.md](../deploy.md).
 
 ## The hours
 
 Nexus is on from Monday to Friday, 8:00 to 18:00, and never costs money at night only to wait.
 
-**Work that is running always finishes.** At 18:00 the server asks Nexus what is running. While a training, a pipeline or an evaluation goes on, also for days or over a weekend, the server stays on. It turns off when nothing is running three times in a row, 10 to 15 minutes later. If Nexus does not answer, it stays on, because an hour costs less than losing work.
+**Work that is running always finishes.**
+
+- **A long training** goes on in its own machine, also for days, at night and at weekends. The server does not wait for it: it turns off, and finds the result when it is on again.
+- **Any other work**, as a short training, a pipeline or an evaluation, keeps the server on until it ends. It turns off when nothing was running three times in a row, 10 to 15 minutes later. If Nexus does not answer, it stays on, because an hour costs less than losing work.
 
 ## What it costs
 
-For 10 people, in those hours, with everything: machines, database, copies, tests, assistant and tax. All the prices are calculated in the same way.
+For 10 people, in those hours, with tests, assistant and tax. All the prices are calculated in the same way. **Every line of the three plans is in [costs.md](../costs.md).**
 
-| Step | A month | What it adds |
+| Stage | A month | What it is |
 |---|---|---|
-| 1. First server | $75 | Nexus in AWS, with a database that AWS looks after |
-| 2. Long trainings | $92 | Files in S3, and a machine only for the trainings of days |
-| 3. EKS rehearsal | $2.42, once | It proves that the move works, in one day |
-| 4. Platform in EKS | $196 | Machines for each kind of work, and VS Code in the browser for each person |
-| 5. North Star | $244 | Two zones, a standby database and a firewall |
+| Now: one server, with K3s | $85 | Everything of the agreed stage |
+| EKS | $258 | A group of machines for each kind of work, also for code. $191 without the machines for code |
+| North Star | $309 | Two zones, a standby database and a firewall. $242 without the machines for code |
 
-For 50 people: $184 in step 2, $273 in step 4 and $318 in step 5.
+What is inside the $85, before tax:
 
-- **Working longer:** about $0.16 an hour for the server, so a whole weekend is about $10. The machine only for trainings costs about $0.07 an hour, so 3 days are about $5.
-- **VS Code in the browser**, from step 4: about $31 a month for each 8 people who use it at the same time. On their own computers it costs nothing.
-- **They are estimates**, with the public prices of AWS in Oregon on 28 December 2026 and 16% of tax. The assistant is counted as 10 questions in each working day for everybody together, at 10 cents; the measured cost is about 5.
-- `node docs/architecture/source/costs.mjs` shows every line. Change a price or a size there, and the build says which texts to correct.
+| Part | A month | What is counted |
+|---|---|---|
+| Server | $26.76 | `r6a.large`, 236 hours: each day from 7:30 to 18:15, and 2 hours to update |
+| Assistant | $21.73 | 10 questions in each working day, for everybody together, at 10 cents. The measured cost is about 5 |
+| Database | $6.08 | `db.t4g.micro` in those hours, and its disk of 20 GB. Its copies of 7 days are free |
+| Three disks | $5.28 | 30 GB for the system, 20 GB of data, and 16 GB of the machine of the long trainings. Paid also when they are off |
+| S3 Files | $3.90 | The buckets as folders: 10 GB in use, and 10 GB of new files |
+| S3 | $3.03 | 100 GB, 10 GB of old copies, and the requests |
+| Tests | $2.80 | 40 times, 7 minutes each |
+| Address | $1.18 | Only while the server is on |
+| Copy of the data disk | $1.00 | One each day, kept for a week |
+| Images, three alarms, mail and uploads | $1.10 | Three versions of Nexus are kept |
+| Tax, 16% | $11.66 | |
 
-## Step 1. First server
+**Not inside, because it depends on the work** (with tax):
 
-One machine, `r6a.large` (2 processors, 16 GB), with the same Docker Compose as a computer.
+- **The hours of the machine of the long trainings:** about $0.07 an hour, so a training of 3 days is about $5.
+- **The server after 18:00:** about $0.16 an hour, so a whole weekend is about $10.
+- **More questions to the assistant:** 10 more in each working day are up to $25 a month.
+
+**What costs nothing, and why:** there is no domain, because CloudFront gives an address; no encryption key of our own, because those of AWS are free; no logs in CloudWatch, because they stay on the server; and no firewall (WAF), because a small function of CloudFront lets in only our addresses. CloudFront, its private link to the server, Parameter Store and the budget are inside the free amounts of AWS.
+
+**The $85 counts on VS Code on the computer of each person, and that is NOT built yet.** Until it is, people write in the simple editor of Nexus, which costs nothing.
+
+These are estimates, with the public prices of AWS in Oregon on 28 December 2026. The machines, the disks and the hours come from the code; the files, the questions and the tests are guesses until there is a month of real use. `node docs/architecture/source/costs.mjs` shows every line. Change a price or a size there, and the build says which texts to correct.
+
+## Now: one server, with K3s
 
 | Part | How it is |
 |---|---|
 | Entrance | CloudFront, only for the addresses in a list. It reaches the server by a private link. The server has no door open to the internet, and no SSH |
 | Screens | Files in S3. They open even when the server is off, and then say when it opens |
+| Nexus, MLflow, Airflow | The same Docker Compose as on a computer, in one `r6a.large` (2 processors, 16 GB) |
+| Trainings | K3s, a small Kubernetes, in the same server. Each training and each score is a Pod: no network, no passwords, and only the folder of its job. One short training at a time; the others wait. A score does not wait |
+| Long trainings | Another machine, `m7a.medium` (1 processor, 4 GB), of the same Kubernetes. The server turns it on when a long training waits, and it turns itself off |
 | Database | PostgreSQL 16 in RDS, with copies of the last 7 days |
-| Files and models | A disk of 20 GB, copied each day |
+| Files | Five buckets of S3: bronze, silver, gold, ml, and one for the long trainings. S3 Files shows them as folders. What is deleted by mistake is there for 7 days, or 1 day in the last bucket |
 | Passwords | Made by Terraform, and kept only in Parameter Store |
-| Hours | EventBridge turns it on at 7:30. It turns itself off |
-| Warnings | A mail for spending over $100 or a machine that fails |
+| Hours | EventBridge turns the server on at 7:30. It turns itself off |
+| Warnings | A mail for the spending, for a machine that does not answer, or for a database that is nearly full |
 
-What it does not have yet, so nobody is surprised:
+![A training of days, while the server is off](06-long-training.svg)
 
-- **One training at a time.** A training of days can go on for up to 7 days (`longest_work_hours`), but the others wait.
-- **A training does not save its progress.** If the machine fails, it starts again from the beginning.
-- **VS Code in the browser is off**, because today there is only one for everybody. People write models in the simple editor of Nexus.
-- **No Kubernetes.** There would be nothing to run in it until step 2.
+**A long training saves its progress** every 10 minutes, when its code uses `track`. If its machine fails, Nexus asks for it again by itself, up to 3 times, and it goes on from there.
+
+What it does not have, so nobody is surprised:
+
+- **VS Code** in the browser is off, because today there is only one for everybody.
+- **One server.** If it fails, Nexus stops until it is on again. A long training goes on.
 - **Only invented data**, until a security review.
 
-## Step 2. Long trainings
+## Where each step is
 
-Each part can be built, tested and published alone, in this order.
+"Code" means that it is written. It is finished only when the last column was seen in AWS.
 
-| To build | It is finished when |
-|---|---|
-| **Files in S3.** `lake.py` and the storage of the API write in the buckets of [medallion.md](medallion.md). Today `lake.py` uses links of files, which S3 does not have | The tests of `lake.py` pass on a folder and on S3, with the same paths |
-| **Progress that is saved.** The code of a model can keep where it is, every 10 minutes, and go on from there | A training that is killed in the middle ends with the same model |
-| **k3s in the server**, with a `JobRunner` for Kubernetes beside `folder_jobs.py` | It passes `test_jobs_contract.py` and `runner/tests/container.sh`: no network, no passwords |
-| **The machine of the long trainings**, `m7a.medium`, off until someone marks a training as long | The server turns off at 18:00, the training goes on, and its result is in Nexus the next morning |
-| **VS Code on the computer of each person**, with an extension of Nexus: sign in with the browser, the files go to Nexus, and Train runs there | Customer data never reaches that computer |
+| Step | Where it is | It is finished when |
+|---|---|---|
+| Server, database, entrance, hours and warnings | Code | `scripts/server.sh test` passes |
+| Files in S3, as folders | Code | A file that is uploaded goes from bronze to gold, and is in the buckets |
+| K3s in the server, with the adapter of `JobRunner` for Kubernetes | Code | A short training ends there, and the test of safety finds no network and no passwords |
+| Progress that is saved | Code | A training that is killed in the middle ends, and did not begin again |
+| The machine of the long trainings | Code | The server turns off at 18:00, the training goes on, and its result is in Nexus the next morning |
+| All with one command, from a clone | Code | Someone who never did it installs Nexus with `scripts/server.sh install` |
+| **VS Code on the computer of each person**, with an extension of Nexus | **Not built** | A person signs in, writes and trains from there, and customer data never reaches that computer |
+| EKS | Later. Only the Kubernetes files of the trainings are written | See below |
+| North Star | Later | See below |
 
-## Step 3. EKS rehearsal
+## EKS
 
-For one day, a small EKS cluster beside the server runs the same training and the same safety tests, and then it is deleted. In EKS the network rules are not on by default, as they are in k3s: **a training without network must be proved there** before anyone moves.
+The trainings move without new code, because they already run in Kubernetes:
 
-## Step 4. Platform in EKS
+![From K3s to EKS: what stays and what changes](05-from-k3s-to-eks.svg)
 
-The files and the database do not move: they are already in S3 and RDS. What must be written is the Kubernetes setup of Nexus, MLflow and Airflow, and an adapter of `Editors` with one VS Code for each person.
+| | Now, K3s | EKS |
+|---|---|---|
+| Image of the trainings | From ECR | The same |
+| Kubernetes files, in `deploy/kubernetes/` | `base` with `k3s` | The same `base`, with `eks` |
+| Files | Folders of S3 | The same folders, opened by the EFS driver of Kubernetes |
+| Database | RDS | The same |
+| Who turns machines on | `nexus.sh machines` | The autoscaler of Kubernetes |
+| Settings of the API | The address of K3s, the size of each training | Those of EKS |
 
-Yes, each kind of work can have its own machines. In EKS they are groups of machines, and each one goes down to zero when nobody uses it:
+Still to be written: the Terraform of EKS, the Kubernetes files of Nexus, MLflow and Airflow, and the adapter of `Editors` with one VS Code for each person.
 
-| Group | For | Machine to begin with | When it is on |
-|---|---|---|---|
-| Platform | Nexus, MLflow, Airflow | `r6a.large` | In the working hours, and while something runs |
-| VS Code | One container for each person, 8 in each machine | `r6a.large` | While someone has it open |
-| Trainings | Short trainings and checks, many at once | `m7a.medium` | While one is running |
-| Long work | Trainings and pipelines of hours or days | `m7a.medium`, or larger for one training | Until it ends, also at night |
+### The groups of machines
 
-A training asks for its group, so a heavy one never makes Nexus slow, and one that needs more memory can have a larger machine only for the hours that it runs.
+Each kind of work has its own machines, so a heavy training never makes Nexus slow. The names are the same as now: the server is of the group `trainings`, and the other machine is the group `long`.
 
-**The move, in one evening:** publish the same images in EKS, turn off the server, start EKS on the same database and files, run `scripts/server.sh test` and the main functions, and change CloudFront to point to it. **To go back**, point CloudFront to the server again.
+| Group | For | Machine to begin with | When it is on | With tax |
+|---|---|---|---|---|
+| `platform` | Nexus, MLflow, Airflow and its pipelines | One `r6a.large` | In the working hours, and while something runs | $33 a month |
+| `editors` | VS Code in the browser, one for each person, 8 in each machine | `r6a.large` | While someone has it open | $33 a month for each machine. 10 people need two |
+| `trainings` | Short trainings and scores, many at once | `m7a.medium` | While one is running | $0.07 an hour. 200 trainings of 10 minutes are about $6 a month |
+| `long` | Trainings of hours or days | `m7a.medium`, or larger for one training | Until it ends, also at night | From $0.07 an hour, not inside the $258 |
 
-**When it is worth it.** The cluster costs $73 a month before tax, also at night. Move when at least one of these is true, not before:
+- A machine of `r6a.large` costs $0.14 an hour. The largest part of the $258 is the cluster and its load balancer: about $105 a month with tax, because they are paid also at night.
+- `m7a.medium` has 1 processor, and Kubernetes keeps a little of it. There a short training must ask for as much as a long one, and not for a whole processor as in the server. It is a setting, `NEXUS_JOB_SIZES`.
+- The autoscaler runs in `platform`, so a machine of that group stays on until the last training ends.
 
-- several people wait for each other's trainings every day, also with the machine of step 2;
+### Before the move: one day of rehearsal
+
+For 8 hours, a small cluster beside the server runs the same training and the same safety tests, and then it is deleted. It costs $2.66, once. In EKS the network rules are not on by default, as they are in K3s: **a training without network must be proved there** before anyone moves.
+
+### The move, in one evening
+
+Publish the same images, turn off the server, start EKS on the same database and files, run `scripts/server.sh test` and the main functions, and change CloudFront to point to it. People keep the same address. **To go back**, point CloudFront to the server again.
+
+### When it is worth it
+
+Move when at least one of these is true, not before:
+
+- several people wait for each other's trainings every day;
 - Nexus with everybody working uses more than the 16 GB of the server;
 - a failure of one machine can no longer stop everybody;
 - the company asks for Kubernetes looked after by AWS.
 
-## Step 5. North Star
+## North Star
 
 A second zone, a standby copy of the database, a firewall, sign-in with the accounts of the company, and a security review. **Only after that review can real data go in.**
 

@@ -84,6 +84,15 @@ export type Training = {
   problem: string | null;
   /** Why no version can be made from it, or null when one can. */
   no_version: string | null;
+  // An API from before the long trainings does not send these four.
+  /** It runs on its own machine, also at night and at weekends. */
+  long?: boolean;
+  /** When its progress was last saved. */
+  saved_at?: string | null;
+  /** How many times it went on after an interruption. */
+  resumed?: number;
+  /** While it waits: for its machine to turn on, or for other trainings that go first. */
+  waits_for?: 'machine' | 'turn' | null;
 };
 
 export type Trainings = {
@@ -92,6 +101,8 @@ export type Trainings = {
   settings: string[];
   /** False when MLflow does not answer: only those of the editor are here then. */
   record_answers: boolean;
+  /** Whether this Nexus has a machine for long trainings. */
+  long?: { offered: boolean };
 };
 
 export type Point = {
