@@ -18,6 +18,7 @@ ABOUT = {
 def storage(tmp_path, monkeypatch):
     monkeypatch.setenv("NEXUS_STORAGE_URL", f"file://{tmp_path}")
     monkeypatch.setenv("NEXUS_ENVIRONMENT", "local")
+    monkeypatch.delenv("NEXUS_ORGANIZATION", raising=False)
     return tmp_path
 
 

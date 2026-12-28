@@ -1,21 +1,51 @@
 """The paths of the medallion and the way a version is written: never half, never twice."""
 
+import errno
 import json
+import os
+import random
+import subprocess
+import sys
 import threading
+import time
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from nexus_blocks import files, lake
+from tests import crowd
 
 ACME = "acme-nexus-local"
 COLUMNS = [{"name": "a", "type": "whole", "missing": 0.0}]
 
 
-@pytest.fixture(autouse=True)
-def place(storage, monkeypatch):
+@pytest.fixture(autouse=True, params=["with hard links", "without hard links"])
+def place(request, storage, monkeypatch):
+    """Everything here is true on the disk of a computer and on Amazon S3 Files."""
     monkeypatch.setenv("NEXUS_ORGANIZATION", "acme")
+    monkeypatch.setattr(os, "link", os.link)  # to put it back at the end
+    if request.param == "without hard links":
+        crowd.refuse_links()
+        monkeypatch.setenv("NO_HARD_LINKS", "yes")
     return storage
+
+
+without_links = pytest.mark.parametrize("place", ["without hard links"], indirect=True)
+
+
+def left_behind() -> list[Path]:
+    """Drafts, and names that are still a link."""
+    return [p for p in files.root().rglob("*") if p.name.endswith(".part") or p.is_symlink()]
+
+
+def program(*about) -> subprocess.Popen:
+    return subprocess.Popen(
+        [sys.executable, "-m", "tests.crowd", *map(str, about)],
+        cwd=Path(__file__).parent.parent,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
 
 
 def writes(text: str = "hello", rows: int = 1):
@@ -139,7 +169,7 @@ def test_a_block_stopped_while_writing_leaves_no_version():
     made, is_new = lake.write_next("gold", "cards", "features", writes(), recipe="r")
     assert (other.number, made.number, is_new) == (2, 1, True)
     assert made.file().read_text() == "hello"
-    assert not list(files.root().rglob("*.part"))
+    assert not left_behind()
 
 
 def test_a_slow_old_try_cannot_break_what_a_new_one_finished():
@@ -211,6 +241,117 @@ def test_two_runs_of_the_same_recipe_at_once_make_one_version():
     assert len(made) == 8
     assert {v.file().read_text() for v in made} == {"hello"}
     assert len({v.number for v in made}) == len(lake.versions("gold", "cards", "features")) == 1
+
+
+@without_links
+@pytest.mark.parametrize("error", crowd.REFUSALS)
+def test_whatever_the_file_system_says_to_a_hard_link_only_the_first_one_wins(error):
+    crowd.refuse_links(error)
+    assert lake._create("a/x.json", {"n": 1}) is True
+    assert lake._create("a/x.json", {"n": 2}) is False
+    assert files.read_json("a/x.json") == {"n": 1} and not left_behind()
+
+
+def test_many_programs_at_once_have_one_winner_and_nobody_reads_half_a_file():
+    writers, rounds = 10, 60
+    begin = time.time() + 1.5
+    running = [program(f"w{n}", rounds, begin) for n in range(writers)]
+    took = [json.loads(one.communicate(timeout=120)[0])["took"] for one in running]
+    assert all(one.returncode == 0 for one in running)
+    assert sorted(n for one in took for n in one) == list(range(rounds))
+    assert not left_behind()
+
+
+@without_links
+@pytest.mark.parametrize("name", [lake.STARTED, lake.PART, lake.MANIFEST])
+@pytest.mark.parametrize("moment", crowd.MOMENTS)
+def test_a_program_that_dies_at_any_moment_blocks_nobody(moment, name):
+    assert program("die", moment, name).wait(timeout=60) == 9
+    folder = lake.version_folder("gold", "cards", "features", 1)
+    # What the others see before anybody repairs it: all, or nothing.
+    is_whole = name == lake.MANIFEST and moment != "before the name"
+    assert bool(lake.open_folder(folder)) == is_whole
+    other, _ = lake.write_next("gold", "cards", "features", writes("b"), recipe="other")
+    made, is_new = lake.write_next("gold", "cards", "features", crowd.write, recipe="r")
+    assert made.file().read_text() == crowd.LONG and other.file().read_text() == "b"
+    nobody_was_first = name == lake.STARTED and moment == "before the name"
+    assert (other.number, made.number) == ((1, 2) if nobody_was_first else (2, 1))
+    assert is_new != is_whole
+    # The recipe went on in the same place, so what it left as a link is now a file.
+    assert not [p for p in left_behind() if p.is_symlink()]
+
+
+def test_programs_ended_at_any_moment_leave_only_whole_versions():
+    chance = random.Random(7)
+    for _ in range(12):
+        running = [program("versions", 200) for _ in range(2)]
+        for one in running:
+            assert one.stdout.readline() == "ready\n"
+        time.sleep(chance.uniform(0, 0.08))
+        for one in running:
+            one.kill()
+            one.wait()
+            one.stdout.close()
+        for made in lake.versions("gold", "cards", "features"):
+            assert made.file().read_text() == crowd.LONG
+    begun = lake.last_number("gold", "cards", "features")
+    recipes = [f"r{n}" for n in range(begun + 1)]
+    made = [lake.write_next("gold", "cards", "features", crowd.write, recipe=r)[0] for r in recipes]
+    assert len({one.number for one in made}) == len(recipes)
+    assert lake.versions("gold", "cards", "features") == sorted(made, key=lambda v: v.number)
+    assert not [p for p in left_behind() if p.is_symlink()]
+
+
+@without_links
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, OSError(errno.EIO, "the network")])
+def test_stopping_between_the_two_steps_never_deletes_what_has_the_name(stop, monkeypatch):
+
+    def stops(*_args):
+        raise stop
+
+    with monkeypatch.context() as broken:
+        broken.setattr(os, "replace", stops)
+        with pytest.raises((KeyboardInterrupt, OSError)):
+            lake._create("a/x.json", {"n": 1})
+    assert files.read_json("a/x.json") == {"n": 1}
+    assert lake._create("a/x.json", {"n": 2}) is False
+    assert files.read_json("a/x.json") == {"n": 1} and not left_behind()
+
+
+@without_links
+def test_the_first_one_knows_it_when_the_answer_was_lost(monkeypatch):
+    """The network asks again when no answer came, and then the name is already taken: by itself."""
+    symlink = os.symlink
+
+    def twice(draft, path):
+        symlink(draft, path)
+        symlink(draft, path)
+
+    monkeypatch.setattr(os, "symlink", twice)
+    assert lake._create("a/x.json", {"n": 1}) is True
+    assert files.read_json("a/x.json") == {"n": 1} and not left_behind()
+
+
+@without_links
+def test_two_can_do_the_second_step_at_once(monkeypatch):
+    replace = os.replace
+
+    def slower(draft, path):
+        replace(draft, path)  # another machine
+        replace(draft, path)
+
+    monkeypatch.setattr(os, "replace", slower)
+    assert lake._create("a/x.json", {"n": 1}) is True
+    assert files.read_json("a/x.json") == {"n": 1} and not left_behind()
+
+
+@without_links
+def test_a_link_that_a_person_made_is_left_alone():
+    (files.root() / "a").mkdir()
+    (files.root() / "other.json").write_text('{"n": 0}')
+    (files.root() / "a/x.json").symlink_to("../other.json")
+    assert lake._create("a/x.json", {"n": 1}) is False
+    assert files.read_json("a/x.json") == {"n": 0} and not list(files.root().rglob("*.part"))
 
 
 def test_the_places_of_a_project_cover_every_path_of_its_own():
