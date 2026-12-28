@@ -194,11 +194,12 @@ def train(data, settings, track):
 
 def test_a_job_can_be_stopped_and_can_take_too_long(tmp_path):
     slow = "import time\ndef train(*_):\n    print('begun', flush=True)\n    time.sleep(60)\n"
-    place = Place(tmp_path, train=0.1)
+    place = Place(tmp_path)  # with time: a slow computer needs it only to begin
     folder = place.leave("one", {"training/trees.py": slow})
     place.wait(folder, until="log.txt")
     (folder / "stop").touch()
     assert place.wait(folder)["state"] == "stopped"
+    place.supervisor.minutes = place.supervisor.minutes | {"train": 0.1}
     late = place.leave("two", {"training/trees.py": slow})
     assert "more than 0.1 minutes" in place.wait(late)["problem"]
 

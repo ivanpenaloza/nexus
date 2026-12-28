@@ -41,7 +41,8 @@ class Story:
         self.runs: dict[tuple[str, str], dict[str, Any]] = {}
 
     def tick(self) -> datetime:
-        self.now += timedelta(seconds=1)
+        """One second more, and never behind the real clock: Nexus asks only for what is new."""
+        self.now = max(self.now + timedelta(seconds=1), datetime.now(UTC))
         return self.now
 
     def add_run(self, plan_id: str, run_id: str, *, scheduled: datetime | None = None) -> None:

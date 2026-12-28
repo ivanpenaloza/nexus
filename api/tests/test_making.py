@@ -3,6 +3,7 @@
 import json
 import shutil
 from copy import deepcopy
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
@@ -682,6 +683,7 @@ def test_changing_the_features_prepares_the_training_set_by_itself(bank, working
     assert said["settings"]["columns"] == ["use"] and said["state"] == "moving"
     training = ok(bank.get(f"{DATA}/training-card-default"))
     assert training["state"] == "moving"
+    working.story.now -= timedelta(minutes=5)  # the copy can be this old on a slow computer
     turn(working, 12, 2)
     training = ok(bank.get(f"{DATA}/training-card-default"))
     assert training["state"] == "ready" and training["levels"]["training"]["number"] == 2
