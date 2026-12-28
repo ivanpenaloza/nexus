@@ -105,8 +105,9 @@ services:
 volumes:
   files: &disk
     driver: local
-    # "rbind", because the buckets of S3 are folders inside it.
-    driver_opts: { type: none, o: rbind, device: "${NEXUS_DATA}/files" }
+    # "rbind", because the buckets of S3 are folders inside it. Without "rslave", Docker takes them
+    # away from the server when the first container ends, and the files stay on the disk.
+    driver_opts: { type: none, o: "rbind,rslave", device: "${NEXUS_DATA}/files" }
   dags:
     <<: *disk
     driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/dags" }

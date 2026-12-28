@@ -521,6 +521,7 @@ name=$(sed -n 's/^NEXUS_ORGANIZATION=//p' /run/nexus/settings)
 for folder in files/$name-nexus-dev-{bronze,silver,gold,ml} long-jobs; do
   try "The folder of S3 ${folder#files/"$name"-}" "$(mountpoint -q "/srv/nexus/$folder" && echo open || echo closed)" open
 done
+try "Nexus writes in those of the data" "$(docker exec nexus-api-1 grep -cE " /data/$name-nexus-dev-(bronze|silver|gold|ml) nfs" /proc/mounts)" 4
 exit $failed
 THERE
 )" || failed=1

@@ -77,6 +77,15 @@ open_folders() {
   install -d -o 1000 -g 1000 -m 750 "$DATA/jobs" "$DATA/long-jobs"
 }
 
+# All the folders of S3 are there. Without them everything would be written on the disk, in silence.
+connected() {
+  local level
+  for level in bronze silver gold ml; do
+    mountpoint -q "$DATA/files/$(setting NEXUS_ORGANIZATION)-nexus-dev-$level" || return 1
+  done
+  mountpoint -q "$DATA/long-jobs"
+}
+
 # --- Kubernetes, where the trainings run ------------------------------------------
 
 cluster() { k3s kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml "$@"; }
@@ -187,6 +196,8 @@ open_keys() {
 start() {
   read_settings
   open_disk
+  # After a cut, Docker starts the containers by itself, before their folders are there.
+  connected || compose stop --timeout 60
   open_folders
   start_cluster
   wait_for 4500 "the database" database_is_on
@@ -197,6 +208,7 @@ start() {
   compose pull --quiet
   compose up --detach --no-build --remove-orphans --wait --wait-timeout 600 api
   compose up --detach --no-build --remove-orphans
+  connected || { compose stop --timeout 60; echo "A folder of S3 went away, so Nexus does not start."; return 1; }
   docker image prune --all --force >/dev/null # of the versions before
   echo "Nexus is on: $(setting NEXUS_PORTAL_URL)"
 }
