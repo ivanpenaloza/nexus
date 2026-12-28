@@ -11,9 +11,11 @@ import { editorPath, modelPath } from './paths';
 import { useChosen } from './trainings/chosen';
 import { AucBars, ChosenCurves, ChosenSettings } from './trainings/compare-parts';
 import { KindChoice, TrainButton } from './trainings/controls';
+import { LongChoice } from './trainings/long';
 import { Icon } from './trainings/icons';
 import { NoFiles } from './trainings/no-files';
 import { TrainingsTable } from './trainings/table';
+import { useLong } from './trainings/use-long';
 
 import type { ReactNode } from 'react';
 import type { Model } from '../api/types';
@@ -86,8 +88,10 @@ function Actions(props: Props & { files: Workspace; all: Trainings | undefined }
   const navigate = useNavigate();
   const setKind = useSetKind(project, model.key);
   const train = useTrain(project, model.key);
+  const long = useLong(project, model.key, props.all);
   const ours = props.all?.trainings.filter((t) => t.source === 'editor') ?? [];
   const isBusy = ours.some(isMoving) || train.isPending;
+  const cannotTrain = isBusy || setKind.isPending || files.why_not !== null;
   return (
     <div style={{ display: 'grid', justifyItems: 'end', gap: 8 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
@@ -108,12 +112,17 @@ function Actions(props: Props & { files: Workspace; all: Trainings | undefined }
             <TrainButton
               hasTrained={ours.length > 0}
               isStarting={train.isPending}
-              isDisabled={isBusy || setKind.isPending || files.why_not !== null}
-              onPress={() => train.mutate()}
+              isDisabled={cannotTrain}
+              onPress={() =>
+                train.mutate({ long: long.isLong }, { onSuccess: () => long.say(false) })
+              }
             />
           </>
         )}
       </div>
+      {canEdit && long.isOffered && (
+        <LongChoice isLong={long.isLong} isDisabled={cannotTrain} onSay={long.say} />
+      )}
       {setKind.error ? <Problem error={setKind.error} /> : null}
       {train.error ? <Problem error={train.error} /> : null}
     </div>
