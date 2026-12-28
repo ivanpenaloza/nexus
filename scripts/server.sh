@@ -21,7 +21,8 @@ SAVED=${TMPDIR:-/tmp}/nexus-server-$(id -u).tfplan
 say() { printf '%s\n' "$*"; }
 stop() { printf '%s\n' "$*" >&2; exit 1; }
 
-value() { sed -n "s/^$1 *= *\"\(.*\)\".*/\1/p" "$TF/terraform.tfvars" 2>/dev/null | tail -1; }
+# Nothing, on a computer where it was not prepared yet.
+value() { sed -n "s/^$1 *= *\"\(.*\)\".*/\1/p" "$TF/terraform.tfvars" 2>/dev/null | tail -1 || true; }
 PROFILE=$(value aws_profile)
 export AWS_PROFILE=${PROFILE:-${AWS_PROFILE:-nexus-poc}}
 AWS_REGION=$(value region)

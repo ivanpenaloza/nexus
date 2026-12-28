@@ -88,5 +88,12 @@ for page in docs/deploy.md docs/architecture/infrastructure.md .github/skills/de
     grep -q "^#   .*\b$word\b" "$root/scripts/server.sh" || { echo "$page: server.sh does not know $word"; exit 1; }
   done
 done
+# On a new laptop there is no file of the account, and "check" still says what is missing.
+clean=$(mktemp -d)
+mkdir -p "$clean/scripts" && cp "$root/scripts/server.sh" "$clean/scripts/"
+AWS_PROFILE=nobody bash "$clean/scripts/server.sh" check >"$clean/out" 2>&1 && { echo "an empty copy is not ready"; exit 1; }
+grep -q "MISSING .*terraform.tfvars and backend.hcl: scripts/server.sh prepare" "$clean/out" ||
+  { echo "On a new laptop, server.sh check does not say what is missing:"; cat "$clean/out"; exit 1; }
+rm -rf "$clean"
 grep -qx 'name: deploy-nexus' "$root/.github/skills/deploy-nexus/SKILL.md"
 echo "The step by step names only commands that exist."
