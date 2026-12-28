@@ -50,7 +50,7 @@ variable "alert_email" {
 variable "budget_usd" {
   description = "The spending of a month that gives a warning. It warns, and does not stop anything"
   type        = number
-  default     = 100
+  default     = 120
 }
 
 variable "machine_size" {

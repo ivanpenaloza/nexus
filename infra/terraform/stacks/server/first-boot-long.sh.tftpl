@@ -13,6 +13,9 @@ cat >/usr/local/bin/nexus-start <<'START'
 #!/bin/bash
 set -euo pipefail
 . /etc/nexus.conf
+# If it cannot start, it must not stay on for nothing: after 45 minutes it turns off.
+systemctl is-active --quiet nexus-give-up.timer || systemd-run --quiet --unit=nexus-give-up --on-active=45min \
+  /bin/sh -c 'systemctl is-active --quiet k3s-agent.service || shutdown -h now'
 mkdir -p /opt/nexus
 aws s3 sync --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
 if [ -f /opt/nexus/deploy/server/long.sh ]; then exec bash /opt/nexus/deploy/server/long.sh start; fi
