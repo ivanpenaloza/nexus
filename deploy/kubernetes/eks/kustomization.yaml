@@ -1,0 +1,19 @@
+# Nexus in EKS. Only this folder and the settings of Nexus change. See ../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - volumes.yaml
+  - folders.yaml
+patches:
+  # There Nexus runs inside the cluster, in a namespace of its own.
+  - target:
+      kind: RoleBinding
+      name: nexus
+    patch: |-
+      - op: add
+        path: /subjects/-
+        value:
+          kind: ServiceAccount
+          name: nexus
+          namespace: nexus

@@ -22,6 +22,8 @@ dependencies = [
   "boto3>=1.40",
   # A preview of Amazon's client, so its version is fixed. Only transcribe.py knows it.
   "aws-sdk-transcribe-streaming[awscrt]==0.15.0",
+  # Only making/kubernetes_jobs.py knows it.
+  "kubernetes>=33",
   "nexus-kpi",
   "nexus-blocks",
 ]

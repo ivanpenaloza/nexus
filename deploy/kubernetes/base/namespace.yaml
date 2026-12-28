@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexus-jobs
+  labels:
+    # Kubernetes refuses here a Pod that asks for more than the runner needs: the machine, its
+    # network or its disk. So the key of Nexus, which can only make Jobs here, opens nothing else.
+    pod-security.kubernetes.io/enforce: baseline

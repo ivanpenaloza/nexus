@@ -1,0 +1,8 @@
+# Nexus in K3s: one server, and one machine for the long trainings.
+#   kubectl apply -k deploy/kubernetes/k3s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - volumes.yaml
+  - key.yaml

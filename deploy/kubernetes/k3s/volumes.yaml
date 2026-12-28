@@ -1,0 +1,40 @@
+# Two folders of the machines. The first is on the disk of the server. The second is the shared
+# folder (S3 Files), which both machines have in the same place.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-jobs
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-jobs
+    name: jobs
+  hostPath:
+    path: /srv/nexus/jobs
+    type: Directory # a machine without it says so, and no job runs on an empty folder
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: nexus/trainings
+              operator: In
+              values: ["yes"]
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-long-jobs
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-jobs
+    name: long-jobs
+  hostPath:
+    path: /srv/nexus/long-jobs
+    type: Directory

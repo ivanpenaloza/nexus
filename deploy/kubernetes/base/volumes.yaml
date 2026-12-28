@@ -1,0 +1,24 @@
+# The folders of the jobs. Each cluster says what is behind them; the size is not a limit there.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jobs
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: nexus-jobs
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: long-jobs
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: nexus-long-jobs
+  resources:
+    requests:
+      storage: 10Gi

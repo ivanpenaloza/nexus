@@ -1,0 +1,66 @@
+# The same folders, in the shared file system (S3 Files). <file-system> is an output of the Terraform
+# of EKS, as fs-0123456789abcdef0. The driver of EFS 3.0 or newer opens it:
+# https://docs.aws.amazon.com/eks/latest/userguide/s3files-csi.html
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-jobs
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-jobs
+    name: jobs
+  mountOptions: [actimeo=3]
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "s3files:<file-system>:/jobs"
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-long-jobs
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-jobs
+    name: long-jobs
+  mountOptions: [actimeo=3]
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "s3files:<file-system>:/long-jobs"
+---
+# The whole file system, only to make the two folders the first time: see folders.yaml.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-shared
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-jobs
+    name: shared
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "s3files:<file-system>"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shared
+  namespace: nexus-jobs
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: nexus-shared
+  resources:
+    requests:
+      storage: 10Gi

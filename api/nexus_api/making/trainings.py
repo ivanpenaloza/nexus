@@ -8,6 +8,7 @@ import logging
 import re
 import shutil
 import tarfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -34,6 +35,10 @@ MOVING = ("waiting", "checking", "training")
 LARGEST_MODEL = 100 * 1024 * 1024  # the runner says it first, in words for people
 BROKEN = "The training stopped because of a problem in Nexus. Try it again."
 HIDDEN = "The code failed. An editor of the project can see why."
+NEXUS = "Nexus"  # who goes on with a training that was lost
+MOST_TIMES = 3
+LOST = "The place where the code runs stopped {} times while it trained. Try it again."
+LONG_HOURS = 168  # where nobody said how long the work can take
 NOT_LEARNED = ("customers", "features", "trained_on", "objective", "eval_metric", "nthread", "seed")
 
 
@@ -41,8 +46,17 @@ NOT_LEARNED = ("customers", "features", "trained_on", "objective", "eval_metric"
 
 
 def start(
-    db: Session, project: Project, model: Model, by: str, source: RunSource | None
+    db: Session,
+    project: Project,
+    model: Model,
+    by: str,
+    source: RunSource | None,
+    *,
+    long: bool = False,
 ) -> Training:
+    if long and not offers_long():
+        said = "This Nexus has no machine for long trainings. Train it as the others."
+        raise fail(409, "no-long-place", said)
     space = workspace.of(db, model, lock=True)
     if space is None:
         raise fail(404, "not-found", "This model has no files yet.")
@@ -67,6 +81,7 @@ def start(
         training_set=version,
         learned_from=training_sets.used(db, version),
         checks=checks.of_files(files, libraries),
+        is_long=long,
         created_by=by,
         created_at=now(),
     )
@@ -82,9 +97,15 @@ def start(
         target=f"{model.key}, run {training.number}",
         code=Path(training.archive).name.split(".")[0],
         training_set=version.number,
+        **({"long": True} if long else {}),
     )
     db.flush()
     return training
+
+
+def offers_long() -> bool:
+    runner = get_runner()
+    return runner is not None and runner.has_long()
 
 
 def _next_number(db: Session, project: Project, model: Model, source: RunSource | None) -> int:
@@ -179,6 +200,11 @@ def advance(db: Session, runner: JobRunner, training: Training) -> None:
             return
         runner.start(_job(training))
         return
+    if progress.saved_at and progress.saved_at != _saved_at(training):
+        training.saved_at = progress.saved_at
+    if progress.was_lost:
+        _go_on(db, runner, training, progress)
+        return
     if progress.state not in ENDED:
         training.state = _phase(training, progress)
         if training.state != "waiting" and training.started_at is None:
@@ -190,6 +216,32 @@ def advance(db: Session, runner: JobRunner, training: Training) -> None:
         training.results = told.read(progress.events).results
         training.model_file = keep_model(training, runner.left(job))
     _end(training, progress.state, progress.problem)
+
+
+def _go_on(db: Session, runner: JobRunner, training: Training, progress: Progress) -> None:
+    """The place where it ran stopped, and the code was not to blame: it goes on from what it had
+    saved, without anybody asking for it."""
+    if training.resumed >= MOST_TIMES:
+        _take(training, progress)
+        _end(training, "failed", LOST.format(training.resumed + 1))
+        return
+    runner.again(job_of(training))
+    training.resumed += 1
+    training.state = "waiting"
+    model = training.model
+    audit.record(
+        db,
+        NEXUS,
+        "training.resumed",
+        project=db.get(Project, model.project_id),
+        target=f"{model.key}, run {training.number}",
+        times=training.resumed,
+        saved_at=when(progress.saved_at),
+    )
+
+
+def _saved_at(training: Training) -> datetime | None:
+    return aware(training.saved_at) if training.saved_at else None
 
 
 def _end(training: Training, state: str, problem: str | None = None) -> None:
@@ -222,7 +274,8 @@ def _job(training: Training) -> Job:
         predict=recipe.predict,
         settings=recipe.settings,
         tables={split: writes(split) for split in ("train", "validation")},
-        most_hours=get_settings().longest_work_hours,
+        most_hours=get_settings().longest_work_hours or (LONG_HOURS if training.is_long else 0),
+        place="long" if training.is_long else "short",
     )
 
 
@@ -257,7 +310,8 @@ def _seconds(training: Training) -> float | None:
     return round((end - aware(training.started_at)).total_seconds(), 1)
 
 
-def out(training: Training, *, can_edit: bool) -> dict[str, Any]:
+def out(training: Training, *, can_edit: bool, progress: Progress | None = None) -> dict[str, Any]:
+    """``progress``: what the runner knows now, to say what a training waits for."""
     recipe = recipe_of(training)
     problem = training.problem
     if problem and training.state == "failed" and not can_edit:
@@ -279,6 +333,10 @@ def out(training: Training, *, can_edit: bool) -> dict[str, Any]:
         "version": training.version.version if training.version else None,
         "problem": problem,
         "no_version": versions.why_not(training),
+        "long": training.is_long,
+        "saved_at": when(progress.saved_at if progress else None) or when(training.saved_at),
+        "resumed": training.resumed,
+        "waits_for": progress.waits_for if progress and training.state == "waiting" else None,
     }
 
 
@@ -301,7 +359,7 @@ def detail(training: Training, *, can_edit: bool) -> dict[str, Any]:
     if not can_edit:
         found = [one | {"why": HIDDEN if one["why"] else None} for one in found]
     best = training.results.get("best_step")
-    return out(training, can_edit=can_edit) | {
+    return out(training, can_edit=can_edit, progress=progress) | {
         "state": state,
         "checks": found,
         "log": text.splitlines() if can_edit else [],
@@ -330,10 +388,19 @@ def of_model(
     except SourceUnavailable:
         answers = False
     made = {version.training_run: version for version in model.versions if version.training_run}
-    rows = [out(training, can_edit=can_edit) for training in mine]
+    rows = [
+        # Only one that waits has something to say that is not in the database yet.
+        out(one, can_edit=can_edit, progress=live(one) if one.state == "waiting" else None)
+        for one in mine
+    ]
     rows += [_recorded(run, made.get(run.id)) for run in others if run.id not in known]
     rows.sort(key=lambda row: row["started_at"] or "", reverse=True)
-    return {"trainings": rows, "settings": _worth_a_column(rows), "record_answers": answers}
+    return {
+        "trainings": rows,
+        "settings": _worth_a_column(rows),
+        "record_answers": answers,
+        "long": {"offered": offers_long()},
+    }
 
 
 def _recorded(run: Run, version: ModelVersion | None) -> dict[str, Any]:
@@ -360,6 +427,10 @@ def _recorded(run: Run, version: ModelVersion | None) -> dict[str, Any]:
         "no_version": None
         if version
         else "It was not trained in the editor, so Nexus does not have its code.",
+        "long": False,
+        "saved_at": None,
+        "resumed": 0,
+        "waits_for": None,
     }
 
 

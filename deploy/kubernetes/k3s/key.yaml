@@ -1,0 +1,10 @@
+# The key of Nexus, which is outside the cluster: Kubernetes writes it in this Secret. In EKS Nexus
+# is inside, so it needs none.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nexus
+  namespace: nexus-jobs
+  annotations:
+    kubernetes.io/service-account.name: nexus
+type: kubernetes.io/service-account-token

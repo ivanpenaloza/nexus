@@ -1,0 +1,42 @@
+# The groups of machines of EKS, one for each kind of work. It is not an object of Kubernetes: the
+# Terraform of EKS reads it with yamldecode(file(...)) and makes one managed node group from each.
+#
+# Every machine of a group gets the label nexus/<group>=yes, and the taint nexus/group=<group> with
+# NoSchedule when "only_for_it" is true, so nothing else goes there. The autoscaler adds a machine
+# when a Pod of that group waits, and takes it away when it has none. Nexus asks for the groups
+# "trainings" and "long" by these names: api/nexus_api/making/kubernetes_jobs.py.
+groups:
+  platform: # Nexus, MLflow and Airflow, and what the cluster itself needs
+    machine: r6a.large
+    fewest: 1
+    most: 2
+    only_for_it: false
+  editors: # VS Code, one container for each person
+    machine: r6a.large
+    fewest: 0
+    most: 3
+    only_for_it: true
+  trainings: # short trainings, and the scores
+    machine: m7a.medium
+    fewest: 0
+    most: 4
+    only_for_it: true
+  long: # trainings of hours or days
+    machine: m7a.medium
+    fewest: 0
+    most: 4
+    only_for_it: true
+
+# The settings of Nexus (environment of the API) that go with these machines. A machine of 1
+# processor and 4 GB has less than that for its Pods, so a training asks for less than in K3s.
+settings:
+  NEXUS_JOBS_PLACE: kubernetes
+  NEXUS_KUBERNETES_CONFIG: "" # empty: Nexus is inside the cluster
+  NEXUS_JOB_SIZES: >-
+    {"train": {"cpu": "700m", "most_cpu": "1", "memory": "2500Mi", "most_memory": "3Gi"}}
+
+# The network rules are off in a new cluster of EKS. This turns them on, in the add-on vpc-cni:
+# https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html
+add_ons:
+  vpc-cni:
+    enableNetworkPolicy: "true"

@@ -45,6 +45,19 @@ class Settings(BaseSettings):
     airflow_screen: str = ""
     # Where Nexus leaves the code of people for the runner. Empty: the editor cannot train.
     jobs_folder: str = ""
+    # What takes them from there: the container beside Nexus, or Kubernetes (deploy/kubernetes).
+    jobs_place: Literal["folder", "kubernetes"] = "folder"
+    # For Kubernetes. The folder of the long jobs, which Nexus and the machine that runs them share.
+    # Empty: nobody can ask for a long training.
+    long_jobs_folder: str = ""
+    # The file that says how to reach the cluster; empty when Nexus is inside it.
+    kubernetes_config: str = ""
+    kubernetes_namespace: str = "nexus-jobs"
+    # The image that runs the code. The same one has to be in every machine that runs jobs.
+    runner_image: str = ""
+    # What each kind of job asks for and can use, where it is not what kubernetes_jobs.py says:
+    # {"long": {"cpu": "3", "most_cpu": "4", "memory": "12Gi", "most_memory": "14Gi"}}
+    job_sizes: dict[str, dict[str, str]] = {}
     # How many hours a step or a pipeline can take, where long work is let finish. 0 is the limit of
     # each block, and a few hours for the whole pipeline. Each training is asked with it.
     longest_work_hours: int = Field(default=0, ge=0)

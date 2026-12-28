@@ -427,6 +427,99 @@ def test_a_training_can_be_stopped(studio, runner):
     assert studio.post(f"{M}/trainings/1/stop").status_code == 409
 
 
+def in_the_middle(studio, runner) -> dict:
+    """The training is running, and its place goes away and comes back."""
+    while not runner.supervisor.running:
+        runner.turn()
+    runner.turn()
+    runner.restart()
+    runner.turn()
+    return ok(studio.get(f"{M}/trainings/1"))
+
+
+def saved(runner, at: int) -> None:
+    """As if the training had saved its progress."""
+    [folder] = runner.supervisor.jobs.glob("train-*")
+    (folder / "out/progress/progress.json").write_text(json.dumps({"at": at, "step": 3}))
+
+
+def test_a_training_that_was_lost_goes_on_by_itself(studio, runner):
+    save(studio, "training/trees.py", lambda text: "import time\ntime.sleep(1)\n" + text)
+    asked = ok(studio.post(f"{M}/trainings"), 201)
+    about = {name: asked[name] for name in ("long", "saved_at", "resumed", "waits_for")}
+    assert about == {"long": False, "saved_at": None, "resumed": 0, "waits_for": None}
+    while not runner.supervisor.running:
+        runner.turn()
+    saved(runner, 1_767_225_600)
+    lost = in_the_middle(studio, runner)
+    assert (lost["state"], lost["resumed"], lost["problem"]) == ("waiting", 1, None)
+    assert lost["saved_at"] == "2026-01-01T00:00:00Z"  # also while it waits again
+    runner.finish()
+    done = ok(studio.get(f"{M}/trainings/1"))
+    assert done["state"] == "finished", done["log"]
+    # And after it ended, so the screen can say that it went on and did not begin again.
+    assert (done["resumed"], done["saved_at"]) == (1, "2026-01-01T00:00:00Z")
+    assert "It goes on from what was saved." in "\n".join(done["log"])
+    [row] = ok(studio.get(f"{M}/trainings"))["trainings"]
+    assert {k: row[k] for k in about} == {k: done[k] for k in about}
+    with db.new_session() as session:
+        [line] = session.scalars(
+            select(AuditRecord).where(AuditRecord.action == "training.resumed")
+        )
+    assert (line.user_name, line.target) == ("Nexus", "card-default, run 1")
+    assert line.detail == {"times": 1, "saved_at": "2026-01-01T00:00:00Z"}
+
+
+def test_a_training_is_not_asked_again_for_ever(studio, runner):
+    slow = "import time\ndef train(*_):\n    time.sleep(60)\n"
+    save(studio, "training/trees.py", lambda _: slow)
+    ok(studio.post(f"{M}/trainings"), 201)
+    states = [in_the_middle(studio, runner) for _ in range(4)]
+    assert [(one["state"], one["resumed"]) for one in states] == [
+        ("waiting", 1),
+        ("waiting", 2),
+        ("waiting", 3),
+        ("failed", 3),
+    ]
+    assert states[-1]["problem"].startswith("The place where the code runs stopped 4 times")
+    runner.finish()
+    assert runner.port.ended() == []
+
+
+def test_a_long_training_is_asked_only_where_there_is_a_place_for_it(studio, runner, monkeypatch):
+    assert ok(studio.get(f"{M}/trainings"))["long"] == {"offered": False}
+    refused = studio.post(f"{M}/trainings", json={"long": True})
+    assert (refused.status_code, refused.json()["detail"]["error"]) == (409, "no-long-place")
+    assert ok(studio.get(f"{M}/trainings"))["trainings"] == []
+
+    asked, start = [], runner.port.start
+    monkeypatch.setattr(runner.port, "has_long", lambda: True)
+    monkeypatch.setattr(runner.port, "start", lambda job: (asked.append(job), start(job)))
+    assert ok(studio.get(f"{M}/trainings"))["long"] == {"offered": True}
+    assert ok(studio.post(f"{M}/trainings", json={"long": True}), 201)["long"] is True
+    # One at a time for each model, also when the other one would run in another machine.
+    again = studio.post(f"{M}/trainings")
+    assert again.json()["detail"]["error"] == "already-training"
+    runner.finish()
+    done = version_of(studio, runner, ok(studio.get(f"{M}/trainings/1")))
+    assert done["long"] and done["version"] == 1
+    # It can take days where nobody said less, and its test is scored with the short jobs.
+    assert [(job.place, job.most_hours) for job in asked] == [("long", 168), ("short", 0)]
+    ok(studio.post(f"{M}/trainings", json={}), 201)
+    runner.finish()
+    assert asked[-1].place == "short"
+
+
+def test_a_training_says_what_it_waits_for(studio, runner, monkeypatch):
+    ok(studio.post(f"{M}/trainings"), 201)
+    progress = jobs.Progress("waiting", waits_for="machine")
+    monkeypatch.setattr(runner.port, "progress", lambda _: progress)
+    [row] = ok(studio.get(f"{M}/trainings"))["trainings"]
+    assert row["waits_for"] == "machine"
+    assert ok(studio.get(f"{M}/trainings/1"))["waits_for"] == "machine"
+    monkeypatch.undo()
+
+
 def test_nothing_waits_for_ever_when_the_runner_is_away(studio, runner, monkeypatch):
     monkeypatch.setattr(runner.port, "libraries", lambda: None)
     refused = studio.post(f"{M}/trainings")

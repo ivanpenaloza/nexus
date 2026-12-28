@@ -1,13 +1,15 @@
 """Running code that people wrote. Nexus only knows this port; where it runs is an adapter.
 
-Today it is a container beside Nexus (``folder_jobs``). For Kubernetes, write a class with the
-methods of ``JobRunner``, choose it in ``_connect`` and add it to ``tests/test_jobs_contract.py``.
+On one computer it is a container beside Nexus (``folder_jobs``), and on a server it is Kubernetes
+(``kubernetes_jobs``). For another place, write a class with the methods of ``JobRunner``, choose it
+in ``_connect`` and add it to ``tests/test_jobs_contract.py``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -34,6 +36,9 @@ class Job:
     model: Path | None = None
     # How many hours it can take, where long work is let finish. 0 is the usual limit of its kind.
     most_hours: int = 0
+    # Long jobs have a place of their own, that can be off until one of them needs it, and that
+    # goes on while Nexus is off. Only where ``has_long`` says so.
+    place: Literal["short", "long"] = "short"
 
 
 @dataclass(frozen=True)
@@ -45,9 +50,16 @@ class Progress:
     log: str = ""
     # The place stopped while it ran, so the code was not to blame and it can be asked again.
     was_lost: bool = False
+    # When the code last saved how far it was. ``again`` goes on from there.
+    saved_at: datetime | None = None
+    # While it waits: "machine" is that its machine is turning on, and "turn" that others go first.
+    waits_for: Literal["machine", "turn"] | None = None
 
 
 class JobRunner(Protocol):
+    def has_long(self) -> bool:
+        """Whether there is a place for long jobs."""
+
     def libraries(self) -> list[str] | None:
         """What the code can use, as "xgboost-cpu 3.5.0", and Python. None while nothing would
         run it."""
@@ -56,7 +68,12 @@ class JobRunner(Protocol):
         """Asks for it. Asking twice for the same id runs it once."""
 
     def progress(self, job: str) -> Progress | None:
-        """None when there is no such job."""
+        """None when there is no such job. A place that does not answer for a while is not a job
+        that failed: it stays as it was."""
+
+    def again(self, job: str) -> None:
+        """Asks again for one that was lost, from what it had saved. Nothing happens with one that
+        was not lost, so asking twice is asking once."""
 
     def left(self, job: str) -> Path | None:
         """The only file that it left: a model or the scores. It comes from code of people."""
@@ -84,9 +101,13 @@ def get_runner() -> JobRunner | None:
 
 @lru_cache
 def _connect() -> JobRunner | None:
-    folder = get_settings().jobs_folder
-    if not folder:
+    settings = get_settings()
+    if not settings.jobs_folder:
         return None
+    if settings.jobs_place == "kubernetes":
+        from nexus_api.making.kubernetes_jobs import connect
+
+        return connect(settings)
     from nexus_api.making.folder_jobs import FolderJobs
 
-    return FolderJobs(Path(folder))
+    return FolderJobs(Path(settings.jobs_folder))

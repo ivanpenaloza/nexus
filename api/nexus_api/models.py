@@ -617,6 +617,12 @@ class Training(Base):
     log: Mapped[str] = mapped_column(Text, default="")
     problem: Mapped[str | None] = mapped_column(Text)
     model_file: Mapped[str | None] = mapped_column(String(400))
+    # It runs in the machine of the long trainings, also while the server is off.
+    is_long: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # When it last saved its progress, and how many times it went on from there because the place
+    # where it ran stopped.
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resumed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Its run in MLflow; empty until it is sent.
     run_id: Mapped[str | None] = mapped_column(String(64))
     version_id: Mapped[int | None] = mapped_column(

@@ -6,6 +6,7 @@ import pytest
 
 from nexus_api import busy, db
 from nexus_api.clock import now
+from nexus_api.config import get_settings
 from nexus_api.models import (
     Account,
     Evaluation,
@@ -81,6 +82,24 @@ def test_a_training_keeps_it_on_until_it_ends(session, add, model, capsys, state
         session.get(Training, one).state = ended
         session.commit()
         assert busy.running(session) == {}
+
+
+def test_a_long_training_keeps_it_on_only_until_its_machine_has_it(
+    session, add, model, monkeypatch
+):
+    one = add(Training, model_id=model, number=1, code="a", created_by=WHO, is_long=True)
+    add(Training, model_id=model, number=2, code="b", created_by=WHO, state="training")
+
+    def many(state) -> int:
+        session.get(Training, one).state = state
+        session.commit()
+        return busy.running(session)["training"]
+
+    # In one computer the place where the code runs turns off with the rest.
+    assert [many(state) for state in ("waiting", "checking", "training")] == [2, 2, 2]
+    monkeypatch.setenv("NEXUS_JOBS_PLACE", "kubernetes")
+    get_settings.cache_clear()
+    assert [many(state) for state in ("waiting", "checking", "training")] == [2, 1, 1]
 
 
 def test_a_version_being_made_and_a_scoring_keep_it_on(session, add, model):

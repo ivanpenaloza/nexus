@@ -1,0 +1,9 @@
+# The code of people has no network: nothing goes in and nothing goes out. The runner also closes it
+# from inside, because a rule arrives a moment after the Pod and never covers its own machine.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: no-network
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]

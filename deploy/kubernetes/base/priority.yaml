@@ -1,0 +1,8 @@
+# When both wait, a score goes before a training. It never takes the place of one that runs.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: nexus-score
+value: 1000
+preemptionPolicy: Never
+description: Somebody waits for the score of a customer.

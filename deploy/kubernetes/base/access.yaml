@@ -1,0 +1,39 @@
+# Who Nexus is for Kubernetes, and all that it can do: its jobs, in this namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nexus
+automountServiceAccountToken: false
+---
+# Who every job is. It can do nothing, and its key is not even in the Pod. It is not the account
+# "default", because Kubernetes makes that one at the same moment, and one of the two would fail.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: runner
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nexus
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nexus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nexus
+subjects:
+  - kind: ServiceAccount
+    name: nexus
+    namespace: nexus-jobs

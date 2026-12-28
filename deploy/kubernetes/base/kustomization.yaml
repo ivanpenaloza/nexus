@@ -1,0 +1,10 @@
+# What Nexus needs in any cluster. Not applied alone: it has no volumes. Use ../k3s or ../eks.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nexus-jobs
+resources:
+  - namespace.yaml
+  - access.yaml
+  - network.yaml
+  - volumes.yaml
+  - priority.yaml

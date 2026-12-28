@@ -244,12 +244,28 @@ def list_trainings(model_key: str, project: Viewable, db: Db, caller: Caller, so
     return trainings.of_model(db, project, model, source, can_edit=can_edit)
 
 
+class TrainIn(BaseModel):
+    long: bool = False
+
+
 @router.post("/trainings", status_code=201)
-def train(model_key: str, project: Editable, db: Db, caller: Caller, source: Source):
-    """Tries the files as they are now. The results are on validation records."""
+def train(
+    model_key: str,
+    project: Editable,
+    db: Db,
+    caller: Caller,
+    source: Source,
+    body: TrainIn | None = None,
+):
+    """Tries the files as they are now. The results are on validation records.
+
+    A long one runs in a machine of its own, that goes on while the server is off.
+    """
     model = find_model(db, project, model_key)
     _settle(db, project, model, caller, to_train=True)
-    training = trainings.start(db, project, model, caller.email, source)
+    training = trainings.start(
+        db, project, model, caller.email, source, long=body is not None and body.long
+    )
     db.commit()
     loop.wake.set()
     return trainings.detail(training, can_edit=True)
