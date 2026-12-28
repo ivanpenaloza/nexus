@@ -60,6 +60,10 @@ services:
       NEXUS_AIRFLOW_SCREEN: ""
       NEXUS_EDITOR_DOOR: ""
       NEXUS_EDITOR_SCREEN: ""
+      NEXUS_JOBS_PLACE: kubernetes
+      NEXUS_LONG_JOBS_FOLDER: /long-jobs
+      NEXUS_KUBERNETES_CONFIG: /cluster/config
+      NEXUS_RUNNER_IMAGE: ${NEXUS_IMAGES}:runner-${NEXUS_VERSION}
       WATCHFILES_FORCE_POLLING: !reset null
     command: !override
       - sh
@@ -71,7 +75,9 @@ services:
       - files:/data
       - dags:/dags
       - jobs:/jobs
+      - long_jobs:/long-jobs
       - ${NEXUS_KEYS}:/aws:ro
+      - ${NEXUS_CLUSTER}:/cluster:ro
     networks: !override [default]
     depends_on: !reset null
     healthcheck:
@@ -84,13 +90,8 @@ services:
       timeout: 5s
       retries: 30
 
-  runner:
-    image: ${NEXUS_IMAGES}:runner-${NEXUS_VERSION}
-    build: !reset null
-    restart: unless-stopped
-    cpus: 2
-    mem_limit: 4g
-    memswap_limit: 4g
+  runner: # each training is a Pod of Kubernetes, with the same image
+    profiles: [never]
 
   seed:
     image: ${NEXUS_IMAGES}:seed-${NEXUS_VERSION}
@@ -104,13 +105,17 @@ services:
 volumes:
   files: &disk
     driver: local
-    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/files" }
+    # "rbind", because the buckets of S3 are folders inside it.
+    driver_opts: { type: none, o: rbind, device: "${NEXUS_DATA}/files" }
   dags:
     <<: *disk
     driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/dags" }
   jobs:
     <<: *disk
     driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/jobs" }
+  long_jobs: # shared with the machine of the long trainings
+    <<: *disk
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/long-jobs" }
   mlflow_files:
     <<: *disk
     driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/mlflow_files" }

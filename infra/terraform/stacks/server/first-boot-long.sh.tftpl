@@ -1,0 +1,40 @@
+#!/bin/bash
+# Once, when the machine of the long trainings is made. What it does each time is in
+# deploy/server/long.sh, which arrives with the programs from S3.
+set -euxo pipefail
+
+cat >/etc/nexus.conf <<'CONF'
+NAME=${name}
+BUCKET=${bucket}
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+CONF
+
+cat >/usr/local/bin/nexus-start <<'START'
+#!/bin/bash
+set -euo pipefail
+. /etc/nexus.conf
+mkdir -p /opt/nexus
+aws s3 sync --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
+if [ -f /opt/nexus/deploy/server/long.sh ]; then exec bash /opt/nexus/deploy/server/long.sh start; fi
+echo "No version with this machine was published yet, so it turns off."
+shutdown -h +1
+START
+chmod 755 /usr/local/bin/nexus-start
+
+cat >/etc/systemd/system/nexus.service <<'UNIT'
+[Unit]
+Description=The machine of the long trainings of Nexus
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=30min
+Restart=on-failure
+RestartSec=20s
+ExecStart=/usr/local/bin/nexus-start
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now --no-block nexus.service

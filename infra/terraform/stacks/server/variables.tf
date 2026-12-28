@@ -59,6 +59,18 @@ variable "machine_size" {
   default     = "r6a.large"
 }
 
+variable "long_machine_size" {
+  description = "The machine of the long trainings. m7a.medium has 1 processor and 4 GB. To change it, first wait until it is off"
+  type        = string
+  default     = "m7a.medium"
+}
+
+variable "long_machine_disk_gb" {
+  description = "Only the system and the image of the trainings"
+  type        = number
+  default     = 16
+}
+
 variable "database_size" {
   type    = string
   default = "db.t4g.micro"

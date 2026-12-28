@@ -2,6 +2,7 @@
 # What the server of AWS does by itself. The programs of the machine call it; people use
 # scripts/server.sh on their computer.
 #   start        the disk, the passwords, the database and the containers
+#   machines     every half minute: turn on the machine of the long trainings when one waits
 #   sleep        every five minutes: turn off when the hours ended and nothing is running
 #   stay HOURS   do not turn off in the next hours
 #   busy         what is running now, one thing in each line
@@ -17,6 +18,8 @@ DATA=${NEXUS_DATA:-/srv/nexus}
 SETTINGS=$RUN/settings
 # shellcheck source=/dev/null
 . "$CONF"
+# shellcheck source=deploy/server/cluster.sh
+. "$APP/deploy/server/cluster.sh"
 
 compose() {
   docker compose --project-directory "$APP" --env-file "$SETTINGS" \
@@ -36,14 +39,13 @@ wait_for() { # SECONDS, what, command...
 
 read_settings() {
   install -d -m 755 "$RUN"
-  (umask 077 && aws ssm get-parameters-by-path --path "/$NAME" --recursive --with-decryption \
-    --query 'Parameters[].[Name,Value]' --output text |
-    awk -F'\t' '{ n = split($1, parts, "/"); print parts[n] "=" $2 }' >"$SETTINGS.new")
+  (umask 077 && { parameters_of "/$NAME" && parameters_of "/$NAME-cluster"; } >"$SETTINGS.new")
   grep -q '^NEXUS_DB_PASSWORD=' "$SETTINGS.new" || { echo "The passwords are not in AWS."; return 1; }
   {
     echo "NEXUS_VERSION=$(cat "$APP/version")"
     echo "NEXUS_DATA=$DATA"
     echo "NEXUS_KEYS=$RUN/keys/.assistant-keys"
+    echo "NEXUS_CLUSTER=$RUN/cluster"
   } >>"$SETTINGS.new"
   mv "$SETTINGS.new" "$SETTINGS"
 }
@@ -64,7 +66,90 @@ open_folders() {
   for folder in files dags mlflow_files airflow_logs; do
     install -d -o 1000 -g 0 -m 775 "$DATA/$folder"
   done
-  install -d -o 1000 -g 1000 -m 750 "$DATA/jobs"
+  # Each bucket of the medallion where the code looks for it, and the trainings of the other machine.
+  local level
+  for level in bronze silver gold ml; do
+    folder=$DATA/files/$(setting NEXUS_ORGANIZATION)-nexus-dev-$level
+    open_bucket "$(setting "NEXUS_FOLDER_${level^^}")" "$folder"
+    install -d -o 1000 -g 0 -m 775 "$folder"
+  done
+  open_bucket "$(setting NEXUS_FOLDER_TRAININGS)" "$DATA/long-jobs"
+  install -d -o 1000 -g 1000 -m 750 "$DATA/jobs" "$DATA/long-jobs"
+}
+
+# --- Kubernetes, where the trainings run ------------------------------------------
+
+cluster() { k3s kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml "$@"; }
+
+# Nothing of value is only inside it: if this machine is made again, a new one is the same.
+start_cluster() {
+  install_cluster
+  mkdir -p /etc/rancher/k3s
+  (umask 077 && setting NEXUS_JOIN_TOKEN >/etc/rancher/k3s/agent-token)
+  # Most of the memory is for Nexus, in Docker. What is left takes one training and some scores;
+  # the others wait for their turn.
+  cat >/etc/rancher/k3s/config.yaml.new <<YAML
+node-name: server
+node-ip: $(setting NEXUS_SERVER_ADDRESS)
+node-label: ["nexus/trainings=yes"]
+agent-token-file: /etc/rancher/k3s/agent-token
+write-kubeconfig-mode: "0600"
+disable: [traefik, servicelb, metrics-server, local-storage, coredns]
+kubelet-arg: ["system-reserved=memory=9500Mi", "pod-max-pids=512"]
+YAML
+  use_units k3s.service nexus-machines.service nexus-machines.timer
+  # Only when something of it changed: a new start leaves the trainings running.
+  if ! cmp -s /etc/rancher/k3s/config.yaml.new /etc/rancher/k3s/config.yaml; then
+    mv /etc/rancher/k3s/config.yaml.new /etc/rancher/k3s/config.yaml
+    systemctl stop k3s.service
+  fi
+  systemctl start k3s.service
+  wait_for 300 "Kubernetes" cluster get node server >/dev/null
+  cluster apply -k "$APP/deploy/kubernetes/k3s"
+  give_cluster_to_nexus
+  systemctl enable --quiet --now nexus-machines.timer
+}
+
+has_key() { [ -n "$(cluster -n nexus-jobs get secret nexus -o 'jsonpath={.data.token}' 2>/dev/null)" ]; }
+
+# The API enters with an account that can only ask for trainings and look at them.
+give_cluster_to_nexus() {
+  local token
+  wait_for 120 "the key of Nexus" has_key
+  token=$(cluster -n nexus-jobs get secret nexus -o 'jsonpath={.data.token}' | base64 -d)
+  install -d -o 1000 -g 1000 -m 700 "$RUN/cluster"
+  (umask 077 && cat >"$RUN/cluster/config" <<YAML
+apiVersion: v1
+kind: Config
+clusters:
+  - name: nexus
+    cluster:
+      server: https://$(setting NEXUS_SERVER_ADDRESS):6443
+      certificate-authority-data: $(cluster -n nexus-jobs get secret nexus -o 'jsonpath={.data.ca\.crt}')
+users:
+  - name: nexus
+    user: { token: $token }
+contexts:
+  - name: nexus
+    context: { cluster: nexus, user: nexus, namespace: nexus-jobs }
+current-context: nexus
+YAML
+  )
+  chown 1000:1000 "$RUN/cluster/config"
+}
+
+# What the autoscaler does in EKS: a training that waits for a machine of its group turns it on.
+machines() {
+  local waiting machine
+  [ -f "$SETTINGS" ] || return 0
+  waiting=$(cluster -n nexus-jobs get pods --field-selector=status.phase=Pending \
+    -o 'jsonpath={range .items[*]}{.spec.nodeSelector.nexus/long}{"\n"}{end}' | grep -c yes || true)
+  [ "$waiting" -gt 0 ] || return 0
+  machine=$(setting NEXUS_LONG_MACHINE)
+  [ "$(aws ec2 describe-instances --instance-ids "$machine" \
+    --query 'Reservations[0].Instances[0].State.Name' --output text)" = stopped ] || return 0
+  aws ec2 start-instances --instance-ids "$machine" >/dev/null
+  echo "A long training waits, so its machine turns on."
 }
 
 database_state() {
@@ -98,6 +183,7 @@ start() {
   read_settings
   open_disk
   open_folders
+  start_cluster
   wait_for 4500 "the database" database_is_on
   open_keys
   local images
@@ -171,11 +257,12 @@ keys() {
 
 case "${1:-}" in
   start) start ;;
+  machines) machines ;;
   sleep) sleep_if_free ;;
   stay) stay "${2:-}" ;;
   off) turn_off ;;
   busy) busy ;;
   seed) stay 1 && shift && compose --profile seed run --rm --no-deps -T seed --profile dev "$@" ;;
   keys) keys ;;
-  *) sed -n '2,10p' "$0" && exit 1 ;;
+  *) sed -n '2,11p' "$0" && exit 1 ;;
 esac

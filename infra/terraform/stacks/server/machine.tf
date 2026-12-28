@@ -120,7 +120,19 @@ data "aws_iam_policy_document" "machine" {
     resources = [
       "arn:aws:ssm:${var.region}:${var.aws_account_id}:parameter/${local.name}",
       "arn:aws:ssm:${var.region}:${var.aws_account_id}:parameter/${local.name}/*",
+      "arn:aws:ssm:${var.region}:${var.aws_account_id}:parameter/${local.name}-cluster",
+      "arn:aws:ssm:${var.region}:${var.aws_account_id}:parameter/${local.name}-cluster/*",
     ]
+  }
+  statement {
+    sid       = "TurnOnTheMachineOfTheLongTrainings"
+    actions   = ["ec2:StartInstances"]
+    resources = [aws_instance.long.arn]
+  }
+  statement {
+    sid       = "SeeIfItIsOn"
+    actions   = ["ec2:DescribeInstances"]
+    resources = ["*"] # this action cannot be limited to one resource
   }
   statement {
     sid       = "TurnTheDatabaseOnAndOff"
