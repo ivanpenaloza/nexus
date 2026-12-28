@@ -117,7 +117,8 @@ class Place:
         (folder / "job.json").write_text(json.dumps(about))
         return folder
 
-    def wait(self, folder: Path, until: str = "end.json", seconds: float = 60) -> dict:
+    def wait(self, folder: Path, until: str = "end.json", seconds: float = 150) -> dict:
+        """Longer than the two minutes of a job: the runner says that one is late, not the test."""
         for _ in range(int(seconds * 50)):
             self.supervisor.turn()
             if (path := folder / "out" / until).exists() and path.stat().st_size:

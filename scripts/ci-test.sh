@@ -92,9 +92,11 @@ orchestration() {
 
 printf '== Python environment\n'
 [ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
-uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]" \
-  -e "$ROOT/blocks[dev]" -e "$ROOT/seed[dev]" -e "$ROOT/runner[dev]" \
-  -e "$ROOT/editor[dev]"
+# Compiled now, as in the images: a job of the runner never writes compiled files, so without this
+# each one would compile PyTorch again.
+uv pip install --quiet --compile-bytecode --python "$VENV/bin/python" \
+  -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]" -e "$ROOT/blocks[dev]" -e "$ROOT/seed[dev]" \
+  -e "$ROOT/runner[dev]" -e "$ROOT/editor[dev]"
 
 PARTS=(kpi api blocks seed runner editor orchestration portal terraform_stacks local_files)
 declare -A RUNNING
