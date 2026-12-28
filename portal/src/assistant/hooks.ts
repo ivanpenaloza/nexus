@@ -15,15 +15,21 @@ import type {
 
 const STATE = ['assistant'];
 const CHATS = ['assistant', 'chats'];
+const SECONDS_TO_LOOK_AGAIN = 20;
 const chatKey = (id: number) => ['assistant', 'chat', id];
 
-/** Whether the assistant works here, and where this person left its symbol. */
+/**
+ * Whether the assistant works here, and where this person left its symbol. If Nexus could not say,
+ * or it is not connected now, it looks again by itself: the symbol never stays lost until the page
+ * is opened again.
+ */
 export function useAssistantState() {
   const { api } = useApi();
   return useQuery({
     queryKey: STATE,
     queryFn: () => api.get<AssistantState>('/assistant'),
     staleTime: Infinity,
+    refetchInterval: ({ state }) => !state.data?.connected && SECONDS_TO_LOOK_AGAIN * 1000,
   });
 }
 

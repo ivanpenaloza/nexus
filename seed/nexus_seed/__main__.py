@@ -4,7 +4,7 @@ import sys
 
 from nexus_api.db import new_session
 
-from nexus_seed import medallion, pipelines, practice, seed, tracking
+from nexus_seed import making, medallion, pipelines, practice, seed, tracking
 from nexus_seed.story import Story
 
 
@@ -50,6 +50,11 @@ def main() -> int:
             _in_mlflow(tracking.remove)
         else:
             _in_mlflow(lambda: _models(db, Story(as_of)))
+            try:
+                making.add(db)  # its numbers go on after those of MLflow
+            except making.Failed as why:
+                print(f"The sample trainings could not be made. The rest is ready. ({why})")
+                return 1
     return 0
 
 

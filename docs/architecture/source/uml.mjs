@@ -12,18 +12,18 @@ function components() {
     ['RunSource', 'MlflowRuns', 'MLflow', 'models'], ['ChatModel', 'BedrockModel', 'Amazon Bedrock', 'assistant'],
     ['SpeechToText', 'Transcribe', 'Amazon Transcribe', 'assistant'], ['ChoiceSource', 'ParameterStore', 'Parameter Store', 'assistant'],
     ['Mailer', 'SesMailer', 'Amazon SES', 'access'], ['CodeHost', 'CodeCommit, folder', 'AWS CodeCommit', 'code', N],
-    ['Editors', 'JupyterHub', 'k3s, later EKS', 'code', N],
-    ['JobRunner', 'Kubernetes', 'k3s, later EKS', 'blocks', N], ['Environments', 'Image builder', 'Amazon ECR', 'blocks', N],
+    ['Editors', 'OneEditor', 'VS Code, later k3s', 'code'],
+    ['JobRunner', 'FolderJobs', 'Runner, later k3s', 'blocks'], ['Environments', 'Image builder', 'Amazon ECR', 'blocks', N],
     ['Files, in lake.py', 'S3, local folder', 'Amazon S3', 'blocks', N]]
   const y = (i) => 86 + i * 78 + (i > 8 ? 56 : 0)
   const nodes = [
     comp('portal', 30, 86, 180, 74, 'Portal', 'React'), comp('shared', 30, 200, 180, 74, 'Shared pages', 'only read'),
-    comp('ext', 30, 314, 180, 84, 'Nexus extension', 'for both VS Codes', N), comp('sql', 30, 610, 180, 74, 'PostgreSQL', 'three databases'),
+    comp('ext', 30, 314, 180, 84, 'Nexus extension', 'inside VS Code'), comp('sql', 30, 610, 180, 74, 'PostgreSQL', 'three databases'),
     comp('kpi', 30, 850, 180, 84, 'KPI engine', 'one file for each KPI'),
     { id: 'rest', k: 'port', x: 262, y: 229, w: 16, h: 16, t: 'REST' },
     comp('pipelines', 350, y(0) - 6, 230, 66, 'Pipelines', ''), comp('models', 350, y(1) + 4, 230, 124, 'Models, evaluations, comparisons, maps', ''),
     comp('assistant', 350, y(3) + 4, 230, 202, 'Assistant', 'four agents, only what the person may see'), comp('access', 350, y(6) - 4, 230, 66, 'Access and sharing', ''),
-    comp('code', 350, y(7) + 4, 230, 124, 'Data sets and repositories', '', N),
+    comp('code', 350, y(7) + 4, 230, 124, 'Files of models, and later repositories', ''),
     comp('blocks', 330, y(9) - 6, 270, 224, 'Blocks', 'the steps of a pipeline. Airflow runs them; the code of people goes to JobRunner')]
   const edges = [{ a: 'portal', b: 'rest', d: 'rl', end: 'socket', m: 234 }, { a: 'shared', b: 'rest', d: 'rl', end: 'socket', m: 234 }, { a: 'ext', b: 'rest', d: 'rl', end: 'socket', m: 234 },
     { a: 'api', b: 'rest', d: 'lr', fo: 237 - 40 - 382, end: 'none' }, { a: 'api', b: 'sql', d: 'lr', fo: 647 - 422, t: 'SQL' }, { a: 'blocks', b: 'kpi', d: 'lr', t: '«use»', dash: 1, end: 'open', fo: 892 - y(9) - 106 }, { a: 'api', b: 'kpi', d: 'lr', dash: 1, end: 'open', fo: 740 - 422, to: -14, m: 290, t: '«use»', ly: 820, lx: 290 }]

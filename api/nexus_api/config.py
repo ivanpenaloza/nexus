@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     airflow_password: SecretStr = SecretStr("")
     # Airflow's own screen, for whoever looks after the server; empty where nobody can open it.
     airflow_screen: str = ""
+    # Where Nexus leaves the code of people for the runner. Empty: the editor cannot train.
+    jobs_folder: str = ""
+    # VS Code in the browser: where Nexus asks for a folder, where people see it, and what opens
+    # both. Without a door there is only the editor of Nexus.
+    editor_door: str = ""
+    editor_screen: str = ""
+    editor_password: SecretStr = SecretStr("")
+    # Whether a version needs someone else than its author to go to production.
+    other_approver: bool = False
     # Where Nexus leaves the pipelines for Airflow to read.
     dags_folder: str = "./dags"
     timezone: str = "America/Mexico_City"

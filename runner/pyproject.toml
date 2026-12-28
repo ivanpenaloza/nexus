@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-runner"
+version = "1.0.0"
+description = "Runs the code that people write in Nexus, alone: no network, no passwords, with limits"
+requires-python = ">=3.12"
+# Exact versions: they are what a model is made with, and what uv.lock says in the editor.
+dependencies = [
+  "numpy==2.5.5",
+  "pandas==3.1.2",
+  "pyarrow==27.0.0",
+  "scikit-learn==1.10.0",
+  "xgboost-cpu==3.5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+include = ["nexus_runner*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Every test starts processes that train, so they run side by side.
+addopts = "-n 4"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "BLE"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]

@@ -514,6 +514,172 @@ class DatasetVersion(Base):
     run: Mapped[PipelineRun | None] = relationship()
 
 
+class WaitingTrainingSet(Base):
+    """A training set to prepare as soon as its table of gold is ready again."""
+
+    __tablename__ = "waiting_training_sets"
+
+    dataset_id: Mapped[int] = mapped_column(  # the table of gold
+        ForeignKey("datasets.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_id: Mapped[int] = mapped_column(ForeignKey("models.id", ondelete="CASCADE"))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Workspace(Base):
+    """The files of a model, that people write in the editor."""
+
+    __tablename__ = "workspaces"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_id: Mapped[int] = mapped_column(ForeignKey("models.id", ondelete="CASCADE"), unique=True)
+    folders: Mapped[list[str]] = mapped_column(JSON, default=list)  # also the empty ones
+    # Every change of a file takes the next number, so an old copy of it is always recognised.
+    changes: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    files: Mapped[list[WorkspaceFile]] = relationship(
+        cascade="all, delete-orphan", order_by="WorkspaceFile.path"
+    )
+
+
+class WorkspaceFile(Base):
+    __tablename__ = "workspace_files"
+    __table_args__ = (UniqueConstraint("workspace_id", "path"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    path: Mapped[str] = mapped_column(String(160))
+    text: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer)
+    changed_by: Mapped[str] = mapped_column(EMAIL)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class WorkspaceCopy(Base):
+    """The files as they were before a change that took something away."""
+
+    __tablename__ = "workspace_copies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    folders: Mapped[list[str]] = mapped_column(JSON)
+    files: Mapped[dict[str, str]] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class EditorKey(Base):
+    """What VS Code shows to Nexus: it opens one model, while the session of the person lasts."""
+
+    __tablename__ = "editor_keys"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256, as in a session
+    session_digest: Mapped[str] = mapped_column(
+        ForeignKey("account_sessions.token_digest", ondelete="CASCADE"), index=True
+    )
+    model_id: Mapped[int] = mapped_column(ForeignKey("models.id", ondelete="CASCADE"), index=True)
+
+
+class Training(Base):
+    """One time that the files of a model were trained with, exactly as they were."""
+
+    __tablename__ = "trainings"
+    __table_args__ = (UniqueConstraint("model_id", "number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_id: Mapped[int] = mapped_column(ForeignKey("models.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)  # "Run 46"
+    # Its name outside the database: its jobs, its folder and its mark in MLflow.
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    # waiting, checking, training, finished, failed or stopped
+    state: Mapped[str] = mapped_column(String(16), default="waiting", index=True)
+    # What nexus.yaml said; see ``nexus_api.making.recipe``.
+    recipe: Mapped[dict[str, Any]] = mapped_column(JSON)
+    files: Mapped[dict[str, str]] = mapped_column(JSON)
+    folders: Mapped[list[str]] = mapped_column(JSON)
+    # The archive of the files in the storage, and what it is recognised by.
+    archive: Mapped[str] = mapped_column(String(400))
+    training_set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dataset_versions.id", ondelete="SET NULL")
+    )
+    # What it learned from, kept also when the table is gone; see ``training_sets.used``.
+    learned_from: Mapped[dict[str, Any]] = mapped_column(JSON)
+    checks: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    points: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    results: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    log: Mapped[str] = mapped_column(Text, default="")
+    problem: Mapped[str | None] = mapped_column(Text)
+    model_file: Mapped[str | None] = mapped_column(String(400))
+    # Its run in MLflow; empty until it is sent.
+    run_id: Mapped[str | None] = mapped_column(String(64))
+    version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("model_versions.id", ondelete="SET NULL")
+    )
+    # Whether MLflow already has its version.
+    is_registered: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Making a version from it; see ``nexus_api.making.versions``.
+    making: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    model: Mapped[Model] = relationship()
+    version: Mapped[ModelVersion | None] = relationship()
+    training_set: Mapped[DatasetVersion | None] = relationship()
+
+
+class Scoring(Base):
+    """Every customer of a day of the features, scored with a version made in the editor."""
+
+    __tablename__ = "scorings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("model_versions.id", ondelete="CASCADE"), index=True
+    )
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    state: Mapped[str] = mapped_column(String(16), default="waiting", index=True)
+    # The version of the table of gold that it reads.
+    features_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dataset_versions.id", ondelete="SET NULL")
+    )
+    day: Mapped[date | None] = mapped_column(Date)
+    rows: Mapped[int | None] = mapped_column(BigInteger)
+    average: Mapped[float | None] = mapped_column(Float)
+    # How many times the place where the code runs stopped while it was there.
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    address: Mapped[str | None] = mapped_column(String(400))
+    problem: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    version: Mapped[ModelVersion] = relationship()
+    features: Mapped[DatasetVersion | None] = relationship()
+
+
+class ProductionRequest(Base):
+    """Someone asks an owner to put a version in production."""
+
+    __tablename__ = "production_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("model_versions.id", ondelete="CASCADE"), index=True
+    )
+    asked_by: Mapped[str] = mapped_column(EMAIL)
+    owner: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class EnginePart(Base):
     """A part of the engine and when it last answered: scheduler, reader, api or mlflow."""
 

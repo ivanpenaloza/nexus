@@ -16,19 +16,19 @@ from nexus_api.pipelines import datasets
 
 
 def adopt_version(
-    db: Session, model: Model, *, number: int, run_id: str, by: str, notes: str
+    db: Session, model: Model, *, number: int, run_id: str | None, by: str, notes: str
 ) -> ModelVersion:
-    """Writes down a version that MLflow has. Asking twice changes nothing.
+    """Writes down a version that MLflow has, or will have. Asking twice changes nothing.
 
     If a person already made a version with that number, theirs stays and this one gets the next.
     Only version 1 can be filled in, while nobody uses it: every model is born with it.
     """
     versions = db.scalars(select(ModelVersion).where(ModelVersion.model_id == model.id)).all()
     for version in versions:
-        if version.training_run == run_id:
+        if run_id and version.training_run == run_id:
             return version
     taken = next((v for v in versions if v.version == number), None)
-    if taken and (number != 1 or taken.training_run or taken.notes or _is_used(db, taken)):
+    if taken and (number != 1 or taken.training_run or taken.notes or is_used(db, taken)):
         notes = f"{notes} In MLflow it is version {number}."
         number, taken = max(v.version for v in versions) + 1, None
     if taken is None:
@@ -46,7 +46,7 @@ def adopt_version(
     return taken
 
 
-def _is_used(db: Session, version: ModelVersion) -> bool:
+def is_used(db: Session, version: ModelVersion) -> bool:
     evaluated = select(Evaluation.id).where(Evaluation.model_version_id == version.id)
     return version.stage != "development" or db.scalar(evaluated.limit(1)) is not None
 
@@ -73,6 +73,9 @@ def collect(db: Session, run: PipelineRun) -> None:
             evaluation = _evaluation(db, run, model, number, result["evaluation"], by)
             run.evaluation_id = evaluation.id
     datasets.collect(db, run)
+    from nexus_api import tables  # here, because tables needs the runs that this file collects
+
+    tables.prepare_waiting(db, run)
     run.is_collected = True
 
 

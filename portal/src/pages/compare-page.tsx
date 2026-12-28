@@ -85,7 +85,7 @@ export function ComparePage() {
         <Loading />
       ) : !runs || runs.length < 2 ? (
         <EmptyState title="Nothing to compare">
-          Open a model, tick two or more finished evaluations and choose Compare.
+          In the Evaluations tab of the project, tick two or more finished ones and choose Compare.
         </EmptyState>
       ) : (
         <Comparison

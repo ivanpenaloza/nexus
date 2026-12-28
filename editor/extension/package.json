@@ -1,0 +1,142 @@
+{
+  "name": "nexus",
+  "displayName": "Nexus",
+  "description": "Saves the files of a model in Nexus, trains it there, and shows how it goes.",
+  "version": "1.0.0",
+  "publisher": "nexus",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Machine Learning"
+  ],
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "nexus.train",
+        "title": "Train",
+        "category": "Nexus",
+        "icon": "$(play)"
+      },
+      {
+        "command": "nexus.stop",
+        "title": "Stop the training",
+        "category": "Nexus",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "nexus.log",
+        "title": "Show what the training says",
+        "category": "Nexus",
+        "icon": "$(output)"
+      },
+      {
+        "command": "nexus.choose",
+        "title": "Choose between two texts of a file",
+        "category": "Nexus"
+      },
+      {
+        "command": "nexus.kiro",
+        "title": "Open Kiro",
+        "category": "Nexus",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "nexus.kiroSignIn",
+        "title": "Sign in to Kiro",
+        "category": "Nexus",
+        "icon": "$(key)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "nexus",
+          "title": "Nexus",
+          "icon": "nexus.svg"
+        }
+      ]
+    },
+    "views": {
+      "nexus": [
+        {
+          "id": "nexus.model",
+          "name": "This model"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "nexus.train",
+          "when": "view == nexus.model && !nexus.isTraining",
+          "group": "navigation"
+        },
+        {
+          "command": "nexus.stop",
+          "when": "view == nexus.model && nexus.isTraining",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "nexus.stop",
+          "when": "nexus.isTraining"
+        },
+        {
+          "command": "nexus.kiro",
+          "when": "nexus.hasKiro"
+        },
+        {
+          "command": "nexus.kiroSignIn",
+          "when": "nexus.hasKiro"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "workbench.iconTheme": "material-icon-theme",
+      "workbench.startupEditor": "none",
+      "workbench.welcomePage.walkthroughs.openOnInstall": false,
+      "chat.disableAIFeatures": true,
+      "files.autoSave": "afterDelay",
+      "files.exclude": {
+        "**/__pycache__": true,
+        "**/.pytest_cache": true,
+        "**/.ruff_cache": true
+      },
+      "editor.fontSize": 14,
+      "editor.formatOnSave": false,
+      "editor.bracketPairColorization.enabled": true,
+      "editor.rulers": [
+        100
+      ],
+      "editor.suggest.preview": true,
+      "git.openRepositoryInParentFolders": "never",
+      "python.languageServer": "None",
+      "python.testing.pytestEnabled": true,
+      "python.testing.autoTestDiscoverOnSaveEnabled": true,
+      "python.terminal.activateEnvironment": false,
+      "basedpyright.analysis.typeCheckingMode": "basic",
+      "basedpyright.analysis.autoImportCompletions": true,
+      "basedpyright.analysis.diagnosticMode": "workspace",
+      "basedpyright.analysis.inlayHints.variableTypes": false,
+      "ruff.lineLength": 100,
+      "redhat.telemetry.enabled": false,
+      "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff",
+        "editor.formatOnType": true,
+        "editor.tabSize": 4
+      },
+      "basedpyright.analysis.inlayHints.functionReturnTypes": false
+    }
+  }
+}

@@ -5,10 +5,12 @@ Nothing here ends the transaction: who calls it does, once everything is written
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from fastapi import HTTPException
 from nexus_blocks import bronze, lake, reading, templates
 from nexus_blocks.rules import Rules
 from pydantic import ValidationError
@@ -19,8 +21,19 @@ from nexus_api import audit
 from nexus_api.clock import now
 from nexus_api.config import get_settings
 from nexus_api.deps import fail
-from nexus_api.models import Dataset, DatasetVersion, Model, Project
+from nexus_api.models import (
+    Dataset,
+    DatasetVersion,
+    Model,
+    ModelVersion,
+    PipelineRun,
+    Project,
+    Training,
+    WaitingTrainingSet,
+)
 from nexus_api.pipelines import calendar, datasets, publish, show, sync
+
+log = logging.getLogger(__name__)
 
 OF_A_MODEL = "training-"
 
@@ -83,6 +96,79 @@ def create_shared(
 ) -> Dataset:
     """A table in gold and the pipeline that makes it, which starts at once if it can."""
     datasets.hold(db, project.id)
+    _check_joined(db, project, about)
+    dataset = _new(db, project, name, kind="shared", description=description.strip(), created_by=by)
+    dataset.pipeline = datasets.add_pipeline(
+        db,
+        project,
+        f"Make {dataset.name}"[:120],
+        "Joins clean tables into one in gold, each time that one of them changes.",
+        templates.joining(dataset.key, **about),
+        by,
+    )
+    _said(db, dataset, by, "table.created")
+    db.flush()
+    _start(db, dataset, by)
+    return dataset
+
+
+def change_shared(
+    db: Session,
+    project: Project,
+    dataset: Dataset,
+    about: dict[str, Any],
+    then: tuple[Model, dict[str, Any]] | None,
+    by: str,
+) -> None:
+    """Other sources or features for a table in gold. ``then`` is the training set to prepare as
+    soon as it is ready, also when nobody is looking."""
+    if dataset.kind != "shared" or dataset.pipeline is None:
+        raise fail(409, "not-shared", "Only tables of gold are made from others.")
+    datasets.hold(db, project.id)
+    _check_joined(db, project, about)
+    definition = templates.joining(dataset.key, **about)
+    if dataset.pipeline.current.definition != definition:
+        publish.add_version(db, dataset.pipeline, definition, by=by)
+        _said(db, dataset, by, "table.features-changed")
+    db.flush()
+    if not _start(db, dataset, by):
+        raise fail(
+            409, "no-data", "One of those tables has no good version yet. Look at it in Data."
+        )
+    if then is not None:
+        model, settings = then
+        db.merge(
+            WaitingTrainingSet(
+                dataset_id=dataset.id,
+                model_id=model.id,
+                settings=settings,
+                created_by=by,
+                created_at=now(),
+            )
+        )
+
+
+def prepare_waiting(db: Session, run: PipelineRun) -> None:
+    """When a table of gold ends, the training set that someone asked for with it."""
+    waiting = db.scalar(
+        select(WaitingTrainingSet)
+        .join(Dataset, Dataset.id == WaitingTrainingSet.dataset_id)
+        .where(Dataset.pipeline_id == run.pipeline_id, Dataset.kind == "shared")
+    )
+    if waiting is None or run.version_id != run.pipeline.current.id:
+        return  # an older recipe ended; the one that was asked for is still to come
+    db.delete(waiting)
+    model = db.get(Model, waiting.model_id)
+    if run.state != "succeeded" or model is None:
+        return
+    try:
+        prepare_training(db, run.pipeline.project, model, waiting.settings, waiting.created_by)
+    except HTTPException:
+        log.warning("the training set of %s could not be prepared", model.key)
+
+
+def _check_joined(db: Session, project: Project, about: dict[str, Any]) -> None:
+    """Only clean tables that can be joined, and none that knows the answer."""
     tables = {d.key: d for d in datasets.tables_of(db, project.id).values() if d.kind == "table"}
     keys = [about["base"], *(one["table"] for one in about["tables"])]
     if len(set(keys)) != len(keys):
@@ -97,19 +183,6 @@ def create_shared(
         if rules.outcome:
             message = f"{tables[key].name} says what happened later, so a model could see the "
             raise fail(422, "bad-tables", message + "future. Use it only in training sets.")
-    dataset = _new(db, project, name, kind="shared", description=description.strip(), created_by=by)
-    dataset.pipeline = datasets.add_pipeline(
-        db,
-        project,
-        f"Make {dataset.name}"[:120],
-        "Joins clean tables into one in gold, each time that one of them changes.",
-        templates.joining(dataset.key, **about),
-        by,
-    )
-    _said(db, dataset, by, "table.created")
-    db.flush()
-    _start(db, dataset, by)
-    return dataset
 
 
 def prepare_training(
@@ -309,6 +382,8 @@ def out(db: Session, dataset: Dataset, everything: dict[str, Dataset]) -> dict[s
         elif runs and runs[-1].state in ("failed", "stopped"):
             state = "stopped"
             problem = show.run_brief(runs[-1])["problem"] or "Someone stopped the run."
+    if dataset.kind == "training" and _waits(db, dataset):
+        state, problem = "moving", None
     if state == "moving" and pipeline is not None and pipeline.wanted != "on":
         state = "paused"  # it waits for someone to turn on its pipeline
     together = datasets.read_now(dataset) if dataset.kind == "table" else [version]
@@ -344,11 +419,35 @@ def out(db: Session, dataset: Dataset, everything: dict[str, Dataset]) -> dict[s
             and other.pipeline is not None
             and dataset.key in datasets.reads(other.pipeline.current.definition)
         ],
+        "in_production": _in_production(db, dataset) if dataset.kind == "shared" else [],
         "pipeline": {"key": pipeline.key, "name": pipeline.name} if pipeline else None,
         "model": dataset.folder if dataset.kind == "training" else None,
         "created_by": dataset.created_by,
         "created_at": show.when(dataset.created_at),
     }
+
+
+def _in_production(db: Session, dataset: Dataset) -> list[dict[str, Any]]:
+    """The versions in use that read this table: without its features they stop."""
+    live = (
+        select(Training, Model.name, ModelVersion.version)
+        .join(ModelVersion, ModelVersion.id == Training.version_id)
+        .join(Model, Model.id == Training.model_id)
+        .where(Model.project_id == dataset.project_id, ModelVersion.stage == "production")
+        .order_by(Model.name)
+    )
+    return [
+        {"model": name, "version": version}
+        for training, name, version in db.execute(live)
+        if training.learned_from["features"]["key"] == dataset.key
+    ]
+
+
+def _waits(db: Session, dataset: Dataset) -> bool:
+    """Whether it will be prepared as soon as its table of gold ends."""
+    asked = select(WaitingTrainingSet.model_id).join(Model, Model.id == WaitingTrainingSet.model_id)
+    mine = asked.where(Model.project_id == dataset.project_id, Model.key == dataset.folder)
+    return db.scalar(mine.limit(1)) is not None
 
 
 def _names(keys: list[str], everything: dict[str, Dataset]) -> list[dict[str, str]]:

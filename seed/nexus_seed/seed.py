@@ -8,6 +8,7 @@ from nexus_api import clock, installation, security, storage
 from nexus_api.config import get_settings
 from nexus_api.emails import SAMPLE_DOMAIN
 from nexus_api.main import app
+from nexus_api.making.scoring import NEXUS
 from nexus_api.models import (
     Account,
     AuditRecord,
@@ -21,14 +22,21 @@ from nexus_api.models import (
     Pipeline,
     PipelineRun,
     PipelineVersion,
+    ProductionRequest,
     Project,
     ProjectMember,
     ProjectTool,
     SavedComparison,
+    Scoring,
     SeedProject,
     Share,
     SharePerson,
+    Training,
     Upload,
+    WaitingTrainingSet,
+    Workspace,
+    WorkspaceCopy,
+    WorkspaceFile,
 )
 from nexus_blocks import lake
 from sqlalchemy import delete, func, select
@@ -52,6 +60,8 @@ OWNER, TRAINER, EVALUATOR, VIEWER = (
     f"{name}@{SAMPLE_DOMAIN}" for name in ("lucia", "diego", "marta", "raul")
 )
 MLFLOW = "MLflow"  # who adds the versions that Nexus finds there
+# What Nexus does by itself, and only looking, is not working in a project.
+NOBODY, LOOKING = ("Schedule", MLFLOW, NEXUS), ("records.opened", "customer.scored")
 PEOPLE = {OWNER: "owner", TRAINER: "editor", EVALUATOR: "editor", VIEWER: "viewer"}
 
 
@@ -110,11 +120,11 @@ def find(db: Session, key: str = PROJECT) -> tuple[Project | None, SeedProject |
 
 
 def last_line(db: Session, project: Project) -> int:
-    """The last change by a person: looking at records, the schedule and MLflow do not count."""
+    """The last change by a person."""
     lines = select(func.max(AuditRecord.id)).where(
         AuditRecord.project_id == project.id,
-        AuditRecord.action != "records.opened",
-        AuditRecord.user_name.not_in(["Schedule", MLFLOW]),
+        AuditRecord.action.not_in(LOOKING),
+        AuditRecord.user_name.not_in(NOBODY),
     )
     return db.scalar(lines) or 0
 
@@ -137,12 +147,21 @@ def remove(db: Session, key: str = PROJECT) -> bool:
     runs = select(PipelineRun.id).where(PipelineRun.pipeline_id.in_(pipelines))
     datasets = select(Dataset.id).where(Dataset.project_id == project.id)
     shares = select(Share.id).where(Share.project_id == project.id)
+    made = select(ModelVersion.id).where(ModelVersion.model_id.in_(models))
+    spaces = select(Workspace.id).where(Workspace.model_id.in_(models))
     folders = [f"nexus-d{number:06d}*" for number in db.scalars(versions)]
     for table, condition in (
         (AuditRecord, AuditRecord.project_id == project.id),
         (SharePerson, SharePerson.share_id.in_(shares)),
         (Share, Share.project_id == project.id),
         (SavedComparison, SavedComparison.project_id == project.id),
+        (ProductionRequest, ProductionRequest.version_id.in_(made)),
+        (Scoring, Scoring.version_id.in_(made)),
+        (Training, Training.model_id.in_(models)),
+        (WorkspaceCopy, WorkspaceCopy.workspace_id.in_(spaces)),
+        (WorkspaceFile, WorkspaceFile.workspace_id.in_(spaces)),
+        (Workspace, Workspace.model_id.in_(models)),
+        (WaitingTrainingSet, WaitingTrainingSet.model_id.in_(models)),
         (DatasetVersion, DatasetVersion.dataset_id.in_(datasets)),
         (Dataset, Dataset.project_id == project.id),
         (BlockRun, BlockRun.run_id.in_(runs)),

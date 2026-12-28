@@ -1,0 +1,111 @@
+"""What every place with VS Code must do. The container beside Nexus is one."""
+
+import threading
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+from nexus_editor import door
+from nexus_editor.nexus import Closed, Nexus
+
+from nexus_api.config import Settings
+from nexus_api.making.editors import Bench, EditorsDown
+from nexus_api.making.one_editor import OneEditor
+
+PASSWORD = "p" * 32
+BENCH = Bench(7, "retail-risk", "card-default")
+
+
+class Beside:
+    """The real door, without VS Code nor the container. Nexus is ``ask``."""
+
+    def __init__(self, home, ask, monkeypatch) -> None:
+        monkeypatch.setattr(Nexus, "ask", ask)
+        self.home, self.benches = home, door.Benches(home, "http://nexus")
+        self.server = door.server(self.benches, PASSWORD, 0)
+        address = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.client = httpx.Client(base_url=address, headers={"X-Nexus-Door": PASSWORD}, timeout=30)
+        self.editors = OneEditor(httpx.Client(base_url=address), "http://localhost:5280", PASSWORD)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def folder(self, entrance):
+        to = parse_qs(urlparse(entrance.address).query)["to"][0]
+        return self.home / parse_qs(urlparse(to).query)["folder"][0]
+
+    def turn_off(self) -> None:
+        self.close()
+        self.editors.door.close()  # with the line that was still open
+        self.editors.door = httpx.Client(base_url=self.editors.door.base_url)
+
+    def close(self) -> None:
+        if not self.thread.is_alive():
+            return
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+
+def answers(self, method, path, body=None):
+    if self.key == "over":
+        raise Closed(401, "no-session", "Your session in Nexus ended.")
+    if path == "/files":
+        return {"files": [{"path": "a.py", "version": 1}]}
+    return {"path": "a.py", "version": 1, "text": f"for {self.key}"}
+
+
+@pytest.fixture(params=[Beside])
+def place(request, tmp_path, monkeypatch):
+    made = request.param(tmp_path, answers, monkeypatch)
+    yield made
+    made.close()
+
+
+def test_it_opens_with_the_files_inside(place):
+    entrance = place.editors.open(BENCH, "one")
+    assert entrance.address.startswith("http://localhost:5280/login?")
+    assert dict(entrance.fields) == {"password": PASSWORD}
+    folder = place.folder(entrance)
+    assert folder.name == "card-default" and (folder / "a.py").read_text() == "for one"
+
+
+def test_each_person_has_a_folder_and_opening_again_is_the_same_one(place):
+    first = place.editors.open(BENCH, "one")
+    assert place.editors.open(BENCH, "two").address == first.address
+    other = place.editors.open(Bench(8, BENCH.project, BENCH.model), "three")
+    assert place.folder(other) != place.folder(first)
+
+
+def test_a_key_that_opens_nothing_and_a_place_that_is_off(place):
+    with pytest.raises(EditorsDown):
+        place.editors.open(BENCH, "over")
+    place.turn_off()
+    with pytest.raises(EditorsDown, match="VS Code is not on"):
+        place.editors.open(BENCH, "one")
+
+
+# Only of the container beside Nexus ----------------------------------------------------------
+
+
+def test_the_door_opens_only_with_its_password_and_to_its_own_folders(tmp_path, monkeypatch):
+    beside = Beside(tmp_path, answers, monkeypatch)
+    try:
+        about = {"person": "p7", "project": "a", "model": "b", "key": "k"}
+        assert beside.client.post("/open", json=about | {"model": "../.."}).status_code == 409
+        assert beside.client.post("/open", json=[]).status_code == 400
+        assert beside.client.post("/open", json={"person": "p7"}).status_code == 400
+        folder = beside.client.post("/open", json=about).json()["folder"]
+        assert beside.client.get("/state", params={"folder": folder}).json()["files"] == 1
+        for other in ("/etc", str(tmp_path / "work"), f"{folder}/.."):
+            assert beside.client.get("/state", params={"folder": other}).status_code == 409
+        for wrong in ({}, {"X-Nexus-Door": "no"}):
+            beside.client.headers.pop("X-Nexus-Door", None)
+            got = beside.client.get("/state", params={"folder": folder}, headers=wrong)
+            assert got.status_code == 401
+    finally:
+        beside.close()
+
+
+def test_one_vscode_for_everybody_is_never_for_a_server():
+    with pytest.raises(RuntimeError):
+        OneEditor.of(Settings(environment="production", editor_door="http://editor"))

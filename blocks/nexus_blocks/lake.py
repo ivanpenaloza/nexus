@@ -15,6 +15,7 @@ computer a bucket is a folder inside the storage. <o> is the organization and <e
 <o>-nexus-<e>-ml/                                                    not medallion
   training-sets/<project>/<model>/version=v0005/split=train/part-00000.parquet
   code/<project>/<commit>.tar.gz
+  models/<project>/<model>/training=3f9a1c/model.ubj                 from the editor
   runs/<pipeline>/<run>/<block>/try-1/log.jsonl
   mlflow/projects/<project>/<model>/                                 written only by MLflow
 
@@ -108,10 +109,11 @@ def performance_folder(project: str, model: str, number: int) -> str:
 
 def places_of(project: str) -> list[str]:
     """Every folder that has only things of this project; its runs are under their pipelines."""
-    name = _named(project)
+    here = _named(project)
     levels = [f"{bucket('bronze')}/raw", f"{bucket('bronze')}/quarantine", bucket("silver")]
-    levels += [bucket("gold"), f"{bucket('ml')}/training-sets", f"{bucket('ml')}/code"]
-    return [f"{level}/{name}" for level in [*levels, f"{bucket('ml')}/mlflow/projects"]]
+    levels += [bucket("gold")]
+    levels += [f"{bucket('ml')}/{name}" for name in ("training-sets", "code", "models")]
+    return [f"{level}/{here}" for level in [*levels, f"{bucket('ml')}/mlflow/projects"]]
 
 
 def split_file(split: str) -> str:
@@ -122,6 +124,12 @@ def split_file(split: str) -> str:
 
 def code_file(project: str, commit: str) -> str:
     return f"{bucket('ml')}/code/{_named(project)}/{_clean(commit)}.tar.gz"
+
+
+def trained_folder(project: str, model: str, training: str) -> str:
+    """What a training of the editor left: its model. MLflow receives a copy."""
+    place = f"{bucket('ml')}/models/{_named(project)}/{_named(model)}"
+    return f"{place}/training={_clean(training)}"
 
 
 def model_folder(project: str, model: str) -> str:

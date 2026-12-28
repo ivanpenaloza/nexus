@@ -17,6 +17,7 @@ dependencies = [
   "python-multipart>=0.0.9",
   "httpx>=0.27",
   "croniter>=6",
+  "pyyaml>=6",
   "anthropic[bedrock]>=2.25,<3",
   "boto3>=1.40",
   # A preview of Amazon's client, so its version is fixed. Only transcribe.py knows it.
@@ -27,7 +28,9 @@ dependencies = [
 
 [project.optional-dependencies]
 # pgserver brings a real Postgres for the rules that live in the database itself.
-dev = ["pytest>=8", "pgserver>=0.1.4", "pytest-xdist>=3.6", "ruff>=0.6"]
+# nexus-runner so that the tests really run the code of a model, and nexus-editor so that they
+# really open one in the folder of VS Code.
+dev = ["nexus-runner", "nexus-editor", "pytest>=8", "pgserver>=0.1.4", "pytest-xdist>=3.6", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
 include = ["nexus_api*"]

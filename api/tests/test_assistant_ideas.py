@@ -177,3 +177,22 @@ def test_what_was_shared_with_me(ada, grace, evaluated):
     assert ada.post(path, json={"email": grace.email}).status_code == 200
     _, found = offered(grace, "/shared")
     assert "What is new here?" in found
+
+
+def test_the_screens_where_models_are_made(ada, evaluated):
+    page = f"{P}/models/card-default"
+    title, found = offered(ada, f"{P}/system")
+    assert "Retail risk" in title and "step by step" in found
+    assert "in production" not in found  # nothing is
+    title, found = offered(ada, f"{page}/editor")
+    assert "the files of Card default" in title and "first files" in found
+    title, found = offered(ada, f"{page}/vscode")
+    assert "the files of Card default" in title and "How do I train from VS Code?" in found
+    _, found = offered(ada, f"{page}/production")
+    assert "What happens when a version goes to production?" in found
+    stage = "/projects/retail-risk/models/card-default/versions/3/stage"
+    assert ada.put(stage, json={"stage": "production"}).status_code == 200
+    _, found = offered(ada, f"{page}/production")
+    assert "Is version 3, in production, still working well?" in found
+    assert "scored for the last time" not in found
+    assert "How do I add my first table?" in offered(ada, f"{P}/data-and-features")[1]

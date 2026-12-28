@@ -29,6 +29,10 @@ class ParameterStore:
             found = [parameter for page in pages for parameter in page["Parameters"]]
         except (BotoCoreError, ClientError) as problem:
             raise ChoicesDown(str(problem)) from problem
+        except RuntimeError as problem:  # what the library says when the keys are too old
+            if "credentials" not in str(problem):
+                raise
+            raise ChoicesDown("the keys of AWS are too old") from problem
         if not found:
             raise ChoicesDown(f"there is nothing in {self.path}")
         return {one["Name"].rpartition("/")[2]: one["Value"] for one in found}

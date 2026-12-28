@@ -68,6 +68,14 @@ def join(ctx, config: JoinConfig) -> None:
     def write(draft: lake.Draft) -> lake.Version:
         return _write(ctx, draft, base, others, plan, config.least_found / 100)
 
+    # A model that learned from a column only fits the one that still comes from the same place.
+    whole = [(base, None), *((table, one.within) for table, one in others)]
+    origins = {
+        name: {"table": table.name, "column": column, "within": within}
+        for (table, within), columns in zip(whole, plan, strict=True)
+        for column, name in columns
+    }
+
     made, is_new = lake.write_next(
         "gold",
         project,
@@ -80,6 +88,7 @@ def join(ctx, config: JoinConfig) -> None:
         day=base.day,
         known_after=base.known_after,
         key=[base.id, base.day],
+        origins=origins,
         adds=False,
         **tables.made_in(ctx),
     )

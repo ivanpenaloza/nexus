@@ -11,13 +11,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nexus_api import tables
 from nexus_api.assistant import ownership, rank, screens
 from nexus_api.assistant.screens import Place
 from nexus_api.deps import ProjectAccess
-from nexus_api.models import Account, Evaluation, Model, Pipeline, Project
+from nexus_api.making import scoring, trainings, workspace
+from nexus_api.models import Account, Evaluation, Model, Pipeline, Project, Training
 from nexus_api.pipelines import datasets, parts, show
 from nexus_api.routers.evaluations import find_evaluation, latest_evaluations
 from nexus_api.routers.pipelines import _find_run, find_pipeline, list_pipelines
@@ -271,6 +273,86 @@ def _training(db: Session, caller: Account, place: Place) -> Ideas:
         *ideas,
         f"Did version {made[-1].version} learn its training data by heart?",
         "What is a training run?",
+    ]
+
+
+# Making models ---------------------------------------------------------------
+
+HOW_MADE = ["How is a model made in Nexus, step by step?"]
+
+
+@on("system")
+def _system(db: Session, caller: Account, place: Place) -> Ideas:
+    project = _project(db, caller, place)
+    ideas = list(HOW_MADE)
+    models = list_models(project, db)
+    if live := next((m for m in models if any(v.stage == "production" for v in m.versions)), None):
+        ideas.append(f"Which version of {_short(live.name)} is in production?")
+    if datasets.tables_of(db, project.id):
+        ideas.append("Which days does each table cover?")
+    return f"What do you want to know about how {_short(project.name)} works?", [
+        *ideas,
+        "What are bronze, silver and gold?",
+    ]
+
+
+@on("features")
+def _features(db: Session, caller: Account, place: Place) -> Ideas:
+    ideas = _about_data(db, _project(db, caller, place))
+    return "What do you want to know about the data and the features?", ideas
+
+
+@on("editor")
+def _editor(db: Session, caller: Account, place: Place) -> Ideas:
+    model = find_model(db, _project(db, caller, place), place.model)
+    name = _short(model.name)
+    title = f"What do you want to know about the files of {name}?"
+    if workspace.of(db, model) is None:
+        return title, [*HOW_MADE, "What is in the first files of a model?"]
+    made = db.scalars(select(Training).where(Training.model_id == model.id)).all()
+    ideas = []
+    if any(one.state in trainings.MOVING for one in made):
+        ideas.append(f"How is the training of {name} going?")
+    if sum(one.state == "finished" for one in made) > 1:
+        ideas.append(f"Which training of {name} is the best on the validation data?")
+    return title, [
+        *ideas,
+        "What does each file do?",
+        "What is the difference between training and making a version?",
+        "How do I go back to the files of an earlier training?",
+    ]
+
+
+@on("vscode")
+def _vscode(db: Session, caller: Account, place: Place) -> Ideas:
+    title, ideas = _editor(db, caller, place)
+    return title, [
+        *ideas[:-1],
+        "How do I train from VS Code?",
+        "What can Kiro see in VS Code?",
+    ]
+
+
+@on("production")
+def _production(db: Session, caller: Account, place: Place) -> Ideas:
+    model = find_model(db, _project(db, caller, place), place.model)
+    name = _short(model.name)
+    title = f"What do you want to know about {name} in production?"
+    live = next((v for v in model.versions if v.stage == "production"), None)
+    if live is None:
+        return title, [
+            "What happens when a version goes to production?",
+            f"Which versions does {name} have, and in which stage?",
+        ]
+    ideas = []
+    if any(e.model_version_id == live.id for e in latest_evaluations(db, model)):
+        ideas.append(f"Is version {live.version}, in production, still working well?")
+    if scoring.of_model(db, model, 1):
+        ideas.append(f"When were the customers of {name} scored for the last time?")
+    return title, [
+        *ideas,
+        "How does a customer get a score?",
+        "What happens when another version goes to production?",
     ]
 
 

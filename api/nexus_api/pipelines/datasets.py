@@ -36,6 +36,8 @@ WHEN = {
     "person": "When someone asks for it",
 }
 MOVING = ("requested", "queued", "running")
+# What is copied from the manifest of a version, when it has it.
+KEPT = ("filename", "arrived", "days", "parts", "gap", "unused", "found", "origins", "quarantine")
 
 Definition = dict[str, Any]
 
@@ -283,11 +285,7 @@ def add_version(
     db: Session, dataset: Dataset, made: lake.Version, *, run: PipelineRun | None
 ) -> DatasetVersion:
     about = made.manifest
-    detail = {
-        name: about[name]
-        for name in ("filename", "arrived", "days", "parts", "gap", "unused", "found", "quarantine")
-        if about.get(name) is not None
-    }
+    detail = {name: about[name] for name in KEPT if about.get(name) is not None}
     if run is not None:
         detail["definition"] = run.version.number  # which version of its pipeline asked for it
     version = DatasetVersion(

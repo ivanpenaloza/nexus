@@ -24,6 +24,7 @@ from nexus_api import config, db, installation, tables
 from nexus_api.assistant import chats, proposals
 from nexus_api.db import Base
 from nexus_api.main import app
+from nexus_api.making import checks, loop, recipe, training_sets, trainings, workspace
 from nexus_api.models import (
     Account,
     AssistantDay,
@@ -32,6 +33,8 @@ from nexus_api.models import (
     ChatProposal,
     Dataset,
     DatasetVersion,
+    Model,
+    ModelVersion,
     Pipeline,
     PipelineRun,
     PipelineVersion,
@@ -41,8 +44,13 @@ from nexus_api.models import (
     SavedComparison,
     Share,
     SharePerson,
+    Training,
+    Workspace,
+    WorkspaceFile,
 )
 from nexus_api.pipelines import actions, collect, publish, show, sync
+from nexus_api.routers import registry
+from nexus_api.schemas import StageIn
 from tests.conftest import Person
 
 
@@ -387,6 +395,104 @@ def test_the_loop_takes_its_lock_again_when_postgres_closed_the_connection(start
             sync._is_mine(lock)
     with db.get_engine().connect() as lock:
         assert sync._is_mine(lock)
+
+
+# Making models ----------------------------------------------------------------
+
+
+@pytest.fixture
+def model(start, monkeypatch, tmp_path):
+    """A model with its files and a training set, which is not opened here."""
+    monkeypatch.setenv("NEXUS_STORAGE_URL", f"file://{tmp_path}/data")
+    session = start()
+    person(session)
+    project = sample(is_sample=False)
+    session.add(project)
+    session.flush()
+    made = Model(
+        project_id=project.id, key="churn", name="Churn", model_type="binary", created_by="ada"
+    )
+    table = Dataset(project=project, key="t", name="T", folder="t", kind="training")
+    table.created_by = "ada"
+    empty = {"address": "x", "fingerprint": "x", "size_bytes": 1, "rows": 1, "columns": []}
+    table.versions.append(DatasetVersion(layer="training", number=1, created_by="ada", **empty))
+    session.add_all([made, table])
+    session.flush()
+    first = {"nexus.yaml": "train: train.py", "train.py": "x = 1", "README.md": "Hello"}
+    first |= {recipe.PREDICT: "x = 1"}
+    space = Workspace(model_id=made.id, folders=[], changes=len(first), created_by="ada")
+    space.files = [
+        WorkspaceFile(path=path, text=text, version=number, changed_by="ada")
+        for number, (path, text) in enumerate(first.items(), 1)
+    ]
+    session.add(space)
+    session.commit()
+
+    def ready(own, _model, files):
+        found = own.scalar(select(DatasetVersion))
+        return recipe.read(files, "binary"), found, []
+
+    monkeypatch.setattr(workspace, "ready", ready)
+    monkeypatch.setattr(training_sets, "opened", lambda _: None)
+    monkeypatch.setattr(training_sets, "used", lambda *_: {})
+    monkeypatch.setattr(checks, "of_files", lambda *_: [])  # they pass
+    return session
+
+
+def _here(own):
+    return own.scalar(select(Project)), own.scalar(select(Model))
+
+
+def test_train_pressed_many_times_at_once_trains_once(model):
+    def press(own, caller):
+        trainings.start(own, *_here(own), caller.email, None)
+        own.commit()
+
+    assert at_once(press, 4) == [409] * 3
+    assert model.execute(select(Training.number, Training.state)).all() == [(1, "waiting")]
+
+
+def test_two_owners_at_once_leave_one_version_in_production(model):
+    about = {"model_id": model.scalar(select(Model.id)), "created_by": "ada", "notes": ""}
+    model.add_all([ModelVersion(version=number, **about) for number in (1, 2, 3, 4)])
+    model.commit()
+    waiting = [1, 2, 3, 4]
+
+    def move(own, caller):
+        project, _ = _here(own)
+        body = StageIn(stage="production")
+        registry.set_stage("churn", waiting.pop(), body, project, own, caller)
+
+    assert at_once(move, 4) == []
+    stages = model.scalars(select(ModelVersion.stage).order_by(ModelVersion.stage)).all()
+    assert stages == ["production", "retired", "retired", "retired"]
+
+
+def test_two_people_who_save_a_file_at_once_lose_nothing(model):
+    before = model.scalar(select(WorkspaceFile).where(WorkspaceFile.path == "README.md")).version
+
+    def save(own, caller):
+        text = f"written by {id(own)}"
+        workspace.save(own, *_here(own), "README.md", text, before, caller.email)
+        own.commit()
+
+    assert at_once(save, 4) == [409] * 3
+
+    def add(own, caller):
+        workspace.save(own, *_here(own), f"{id(own)}.py", "x = 1", None, caller.email)
+        own.commit()
+
+    assert at_once(add, 4) == []
+    versions = model.scalars(select(WorkspaceFile.version)).all()
+    assert len(versions) == len(set(versions))  # an old copy of a file is always recognised
+
+
+def test_the_loop_of_the_trainings_does_not_wait_for_that_of_the_pipelines(start):
+    start()
+    with db.get_engine().connect() as one, db.get_engine().connect() as other:
+        assert sync.is_mine(one, sync.ONLY_ONE)
+        assert sync.is_mine(other, loop.ONLY_ONE)
+        assert not sync.is_mine(one, loop.ONLY_ONE)
 
 
 # The assistant ----------------------------------------------------------------

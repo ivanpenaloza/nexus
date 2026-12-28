@@ -2,12 +2,14 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { fileIcons } from './file-icons';
+
 // The portal calls /api on its own address. In development Vite forwards those calls
 // to the API; in AWS, CloudFront does.
 const apiTarget = process.env.NEXUS_API_URL ?? 'http://localhost:8180';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), fileIcons()],
   server: {
     host: true,
     port: 5180,

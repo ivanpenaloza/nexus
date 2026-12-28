@@ -4,7 +4,7 @@ What Nexus is made of, from today to its North Star, for whoever continues it an
 
 **Start with [index.html](index.html).** Open it in a browser: choose a stage, follow a process step by step, and press any part to read about it.
 
-**Only the first diagram exists today, and also [the data](12-data.svg) up to the training sets, as folders of this computer.** The others are planned. In the UML diagrams, "new" means that it does not exist yet; in the stages, it means new in that stage.
+**Only the first diagram exists today, and also [the data](12-data.svg), as folders of this computer.** In both, models are made in Nexus: files, trainings, versions and scores. The others are planned. In the UML diagrams, "new" means that it does not exist yet; in the stages, it means new in that stage.
 
 ## The six stages
 

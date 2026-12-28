@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import UTC, datetime
 
 import numpy as np
@@ -238,3 +239,19 @@ def mail(monkeypatch):
     fake = FakeMailer()
     monkeypatch.setattr(mail_port, "_connect", lambda: fake)
     return fake
+
+
+@pytest.fixture
+def old_aws_keys(monkeypatch, tmp_path):
+    """The real library of AWS, with keys whose hour has passed and that nobody renews."""
+    keys = {"Version": 1, "AccessKeyId": "x", "SecretAccessKey": "x", "SessionToken": "x"}
+    (tmp_path / "keys.json").write_text(json.dumps(keys | {"Expiration": "2020-01-01T00:00:00Z"}))
+    (tmp_path / "config").write_text(
+        f"[default]\nregion = us-west-2\ncredential_process = cat {tmp_path}/keys.json\n"
+    )
+    for name in ("AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "none"))
+    monkeypatch.setattr("boto3.DEFAULT_SESSION", None)

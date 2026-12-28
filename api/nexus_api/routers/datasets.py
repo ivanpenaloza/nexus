@@ -71,13 +71,16 @@ class JoinedIn(BaseModel):
     within: int | None = Field(default=None, ge=0, le=3650)
 
 
-class SharedIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    description: str = Field(default="", max_length=2000)
+class Joined(BaseModel):
     base: str
     columns: list[str] = Field(default=[], max_length=500)
     tables: list[JoinedIn] = Field(default=[], max_length=20)
     least_found: Percent = 50
+
+
+class SharedIn(Joined):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2000)
 
 
 @router.post("/shared-tables", status_code=201)
@@ -96,6 +99,27 @@ class TrainingIn(BaseModel):
     test_customers: float = Field(default=25, ge=5, le=50)
     validation_share: float = Field(default=15, ge=5, le=50)
     most_without: Percent = 2
+
+
+class SharedChange(Joined):
+    then_prepare: TrainingIn | None = None
+
+
+@router.put("/shared-tables/{table_key}")
+def change_shared_table(
+    table_key: str, body: SharedChange, project: Editable, db: Db, caller: Caller
+):
+    """Other sources or features. The training set that follows is made by itself."""
+    dataset = tables.find(db, project, table_key)
+    then = None
+    if asked := body.then_prepare:
+        if asked.features != dataset.key:
+            raise fail(422, "bad-tables", "The training set must use this same table.")
+        model = find_model(db, project, asked.model)
+        then = model, asked.model_dump(exclude={"model"})
+    about = body.model_dump(exclude={"then_prepare"})
+    tables.change_shared(db, project, dataset, about, then, caller.email)
+    return _saved(db, project, dataset)
 
 
 @router.post("/training-sets", status_code=201)

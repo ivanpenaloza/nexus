@@ -7,15 +7,19 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import Field
+from sqlalchemy import select
 
 from nexus_api.assistant.tools import InProject, Work, tool
 from nexus_api.assistant.tools.measures import number
 from nexus_api.config import get_settings
 from nexus_api.deps import fail
+from nexus_api.making import scoring, trainings, workspace
+from nexus_api.models import Training
 from nexus_api.routers.runs import list_runs, run_curves
 from nexus_api.training import get_source
 
 MOST_DAYS = 60
+MOST_TRAININGS = 12
 
 
 class Runs(InProject):
@@ -109,3 +113,59 @@ def training_curves(work: Work, asked: OneRun) -> Any:
         for curve in curves
         if curve.values
     ]
+
+
+class OneModel(InProject):
+    model: str | None = Field(
+        None, description="Key of the model. Leave it out if you do not know it: never guess it"
+    )
+
+
+@tool(
+    "training",
+    """How a model is being made in the editor of Nexus: its files, its trainings with their KPIs
+    on validation data, the version each one made, and the last times that the customers were
+    scored. Why a training failed is only on its screen.""",
+    "Reading how the model of {project} is made",
+)
+def model_in_the_making(work: Work, asked: OneModel) -> Any:
+    model = work.model(work.project(asked.project), asked.model)
+    space = workspace.of(work.db, model)
+    made = work.db.scalars(
+        select(Training).where(Training.model_id == model.id).order_by(Training.number.desc())
+    ).all()
+    live = next((v.version for v in model.versions if v.stage == "production"), None)
+    return {
+        "model": model.key,
+        "files": [file.path for file in space.files] if space else "There are no files yet",
+        "trainings_in_the_editor": len(made),
+        "newest_trainings": [_training(training) for training in made[:MOST_TRAININGS]],
+        "version_in_production": live,
+        "last_times_customers_were_scored": [
+            {
+                "version": one.version.version,
+                "state": one.state,
+                "customers": one.rows,
+                "as_they_were_on": one.day,
+                "average_score": number(one.average),
+                "at": one.created_at,
+            }
+            for one in scoring.of_model(work.db, model, 3)
+        ],
+    }
+
+
+def _training(training: Training) -> dict[str, Any]:
+    """Never what the code said: it can have a value of a record."""
+    about = trainings.out(training, can_edit=False)
+    return {
+        "name": about["name"],
+        "state": about["state"],
+        "kind": about["what"],
+        "settings": about["settings"],
+        "kpis_on_validation_data": {k: number(v) for k, v in about["validation"].items()},
+        "started_at": about["started_at"],
+        "seconds": about["seconds"],
+        "made_version": about["version"],
+        "by": about["by"],
+    }

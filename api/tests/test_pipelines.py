@@ -52,7 +52,8 @@ def test_only_the_adapters_know_airflow_and_mlflow():
         if any(name.startswith(adapter) for adapter in adapters):
             continue
         code = path.read_text()
-        assert "import httpx" not in code, name
+        # The adapter of VS Code calls its door, and knows nothing of the others.
+        assert "import httpx" not in code or name == "making/one_editor.py", name
         imports = re.findall(r"^\s*(?:from|import) .*(?:airflow|mlflow).*$", code, re.M)
         chosen_here = {"pipelines/engine.py", "tracker.py"}  # where the adapter is chosen
         assert not imports or name in chosen_here, (name, imports)

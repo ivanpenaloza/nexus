@@ -457,8 +457,13 @@ def _turns(stop: threading.Event, lock: Any, engine: PipelineEngine | None, link
 
 
 def _is_mine(lock: Any) -> bool:
+    return is_mine(lock, ONLY_ONE)
+
+
+def is_mine(lock: Any, key: int) -> bool:
+    """Whether this copy of the API is the one that does it. The first one that asks has it."""
     if lock.dialect.name != "postgresql":
         return True
-    mine = lock.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": ONLY_ONE}).scalar()
+    mine = lock.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": key}).scalar()
     lock.commit()
     return bool(mine)

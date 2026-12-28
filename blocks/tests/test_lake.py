@@ -45,6 +45,7 @@ def test_every_path_is_the_one_that_was_agreed():
         *parts,
         lake.code_file("credit-cards", "3f9a1c"),
         lake.run_folder("nexus-d000042", "nexus__7") + "/clean/try-1/log.jsonl",
+        lake.trained_folder(*model, "3f9a1c") + "/model.ubj",
         lake.model_folder(*model),
     ] == [
         f"{ACME}-bronze/raw/credit-cards/card-accounts/version=v0003/accounts.csv",
@@ -60,6 +61,7 @@ def test_every_path_is_the_one_that_was_agreed():
         f"{ACME}-ml/training-sets/credit-cards/card-default/version=v0005/split=test/part-00000.parquet",
         f"{ACME}-ml/code/credit-cards/3f9a1c.tar.gz",
         f"{ACME}-ml/runs/nexus-d000042/nexus__7/clean/try-1/log.jsonl",
+        f"{ACME}-ml/models/credit-cards/card-default/training=3f9a1c/model.ubj",
         f"{ACME}-ml/mlflow/projects/credit-cards/card-default",
     ]
 

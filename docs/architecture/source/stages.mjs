@@ -9,7 +9,7 @@ export const STAGES = [
   { id: 'today', name: 'Today', file: '01-architecture-today', title: 'Today: everything on one computer',
     claim: 'Nexus runs in Docker Compose on one computer. AWS gives only the AI, the voice, the settings and the repository.',
     cost: '$0 of servers', note: 'Only the assistant costs money, by question.',
-    changes: ['The portal, the API, MLflow, Airflow and the database are containers on this computer.', 'Only the sample model can be trained, and it trains inside Airflow.', 'If this computer stops, everything stops.'],
+    changes: ['The portal, the API, MLflow, Airflow and the database are containers on this computer.', 'Models are made in Nexus: files, trainings, versions and scores. Their code runs alone, in a container without network.', 'If this computer stops, everything stops.'],
     needs: 'Nothing. It works now.', back: 'It stays available in every later stage, to develop and test.' },
   { id: 'demo', name: 'Demonstration', file: '02-architecture-demonstration', title: 'Demonstration: one server of 16 GB in AWS',
     claim: 'One normal server holds Nexus in Docker Compose and a small Kubernetes (k3s) for editors and trainings.',
@@ -67,11 +67,15 @@ export function stage(i) {
   wire('airflow', 'mlflow')
 
   if (i === 0) {
-    nodes.push(card('box', 'portal', 184, 268, 'Portal', 'Container'), card('box', 'jobs', C, 456, 'Steps of a pipeline', 'Inside Airflow'), card('box', 'folder', C, 600, 'Folder /data', 'Files and models'))
+    nodes.push(card('box', 'portal', 184, 268, 'Portal', 'Container'), card('box', 'jobs', C, 456, 'Steps of a pipeline', 'Inside Airflow'), card('box', 'folder', C, 600, 'Folder /data', 'Files and models'), card('box', 'runner', B, 600, 'Runner', 'No network'))
     wire('people', 'portal')
     wire('portal', 'api')
     wire('airflow', 'jobs', { m: lane2 })
     wire('jobs', 'folder', { d: 'bt' })
+    nodes.push(card('box', 'editors', B, 456, 'VS Code', 'No data'))
+    wire('api', 'editors', { m: lane1 })
+    wire('api', 'runner', { m: lane1 })
+    wire('runner', 'folder')
   } else {
     const many = i === 5 ? ', 0 to many' : ''
     nodes.push(card('cloudfront', 'cloudfront', 172, 268, 'CloudFront', i < 4 ? 'Only our addresses' : 'Entrance'), card('route53', 'route53', 172, i === 5 ? 52 : 130, 'Route 53', 'Our domain'), card('s3', 'web', 172, 406, 'Portal', 'S3 bucket'),
@@ -148,18 +152,19 @@ export const PARTS = {
   web: ['S3: portal', 'The screens of Nexus as plain files. They open even when the server is off.', 'It stays the same until the North Star.'],
   api: ['API', 'Python and FastAPI. It knows who may do what, and it is the only one that decides the stage of a version.', 'The same image in every stage. Its Kubernetes setup is written when the platform moves.'],
   airflow: ['Airflow', 'Runs the steps of each pipeline, in order. Nexus reaches it only through the port PipelineEngine.', 'From the demonstration on, it does not train by itself: it asks Kubernetes, through the port JobRunner.'],
-  mlflow: ['MLflow', 'Records how each version was made, and owns the model file. It never receives records of customers.', 'The same image in every stage.'],
+  mlflow: ['MLflow', 'Records how each version was made, and keeps the model files of XGBoost. It never receives records of customers.', 'The same image in every stage.'],
   db: ['PostgreSQL', 'Three databases: Nexus, MLflow and Airflow.', 'It is the first thing that leaves the server, because it is the one that must not be lost.'],
   disks: ['Disks (EBS)', '70 GB for the system, the database and the files of the editors.', 'They disappear with the server. The files that matter are already in S3.'],
   twin: ['The standby copy', 'A copy in the other zone, always up to date. AWS changes to it if the first one fails.', 'It appears in the North Star.'],
   jobs: ['Steps of a pipeline', 'Clean, join and separate data; extract, prepare, train, score, evaluate and check. Today they run inside Airflow.', 'The code of people will never run here: it goes to closed containers in Kubernetes.'],
+  runner: ['Runner', 'Runs the code that people write for their models: no network, no passwords, with limits of time, memory and disk. Nexus reaches it only through the port JobRunner.', 'The containers of Kubernetes take its place, behind the same port.'],
   folder: ['Folder /data', 'It has one folder for each bucket of the medallion: bronze, silver, gold and ml. Also the files and models from before it.', 'Its folders become four S3 buckets with the same paths. Old files do not move and keep working.'],
   cloudfront: ['CloudFront', 'The entrance from the internet. A small free function lets in only our addresses.', 'In the North Star, the firewall takes over that filter.'],
   route53: ['Route 53', 'Our internet domain. The browser editor needs it, because each person gets a different address.', 'It stays the same until the North Star.'],
   alb: ['Load balancer', 'Shares the people among the machines that are working.', 'It appears with EKS. With one server it is not needed, if the private link of CloudFront works.'],
   waf: ['WAF, the firewall', 'Stops attacks and unknown addresses before they reach Nexus.', 'It must be in place before the security review and any real data.'],
   eks: ['Amazon EKS', 'Kubernetes with its central part looked after by AWS, for $73 a month plus the machines.', 'One day of rehearsal first. Then it receives the platform.'],
-  editors: ['Editors', 'VS Code in the browser, one container per person, up to 2 GB each. It turns off after 30 minutes without use.', 'From k3s to EKS with little work. In the North Star, its machines go down to zero at night.'],
+  editors: ['VS Code', 'The complete VS Code in the browser, with Kiro in its terminal and without any data. Nexus reaches it only through the port Editors. Today it is one container for this computer; on the server, one per person, that turns off after 30 minutes without use.', 'From k3s to EKS with little work. In the North Star, its machines go down to zero at night.'],
   checks: ['Checks and overnight work', 'The code of people is checked in a closed container before it trains. Long pipelines run at night.', 'In the North Star, overnight work has its own group of machines.'],
   trainings: ['Trainings', 'Each one is a closed container: no network, no passwords, 2.5 GB and one processor. A trusted step brings its files and takes out the result.', 'The same containers go from k3s to EKS. There, many can run at once.'],
   bronze: ['Bronze', 'Files exactly as they arrived. Never edited. Locked apart from the others, because it has the real ids.', 'Today it is a folder of this computer. In S3 it does not change on the way to the North Star.'],
@@ -184,6 +189,14 @@ export const PARTS = {
 
 // Each process, step by step: from, to, what happens. `in` says in which stages it exists.
 export const PROCESSES = [
+  { id: 'train', name: 'Make a version', in: [0], steps: [
+    ['people', 'portal', 'A person writes the files of a model, in the editor of Nexus or in VS Code, and presses Train.'],
+    ['portal', 'api', 'Nexus keeps the files exactly as they are, and checks that they have no passwords.'],
+    ['api', 'runner', 'The code trains alone, without network. It never gets the ids of customers nor the test records.'],
+    ['runner', 'folder', 'Nexus takes out the model and keeps it with the files that made it.'],
+    ['portal', 'api', 'The person compares the trainings on validation data, and presses Make a version.'],
+    ['api', 'runner', 'The model scores the test records, without their answers. Nexus measures the KPIs itself.'],
+    ['api', 'portal', 'If the limits are met there is a new version, and an owner can put it in production.']] },
   { id: 'train', name: 'Make a version', in: [1, 3, 4, 5], steps: [
     ['people', 'api', 'A person presses Make a version, in the portal or in VS Code.'],
     ['api', 'airflow', 'Nexus checks that the person may do it, and starts the Train pipeline.'],

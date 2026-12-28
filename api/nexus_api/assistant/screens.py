@@ -32,6 +32,11 @@ PATHS = {
     "project": "/p/:project",
     "model": "/p/:project/models/:model",
     "training_runs": "/p/:project/models/:model/runs",
+    "system": "/p/:project/system",
+    "features": "/p/:project/data-and-features",
+    "editor": "/p/:project/models/:model/editor",
+    "vscode": "/p/:project/models/:model/vscode",
+    "production": "/p/:project/models/:model/production",
     "new_evaluation": "/p/:project/evaluations/new",
     "evaluation": "/p/:project/evaluations/:evaluation",
     "compare": "/p/:project/compare",
@@ -49,6 +54,11 @@ ScreenName = Literal[
     "project",
     "model",
     "training_runs",
+    "system",
+    "features",
+    "editor",
+    "vscode",
+    "production",
     "new_evaluation",
     "evaluation",
     "compare",
@@ -108,7 +118,7 @@ def _check(db: Session, caller: Account, place: Place) -> tuple[str, dict[str, A
     simple |= {"engine": "Engine", "shared": "Shared with me"}
     if place.screen in simple:
         return simple[place.screen], {}
-    minimum = "editor" if place.screen == "new_evaluation" else "viewer"
+    minimum = "editor" if place.screen in ("new_evaluation", "vscode") else "viewer"
     project = ProjectAccess(minimum)(place.project, db, caller)
     match place.screen:
         case "project":
@@ -119,6 +129,16 @@ def _check(db: Session, caller: Account, place: Place) -> tuple[str, dict[str, A
             return find_model(db, project, place.model).name, {}
         case "training_runs":
             return f"Training runs of {find_model(db, project, place.model).name}", {}
+        case "system":
+            return f"The whole system of {project.name}", {}
+        case "features":
+            return f"Data and features of {project.name}", {}
+        case "editor":
+            return f"Files of {find_model(db, project, place.model).name}", {}
+        case "vscode":
+            return f"{find_model(db, project, place.model).name} in VS Code", {}
+        case "production":
+            return f"Production of {find_model(db, project, place.model).name}", {}
         case "new_evaluation":
             query = {"model": find_model(db, project, place.model).key} if place.model else {}
             return "New evaluation", query

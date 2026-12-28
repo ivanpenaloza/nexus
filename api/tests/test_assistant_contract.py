@@ -256,6 +256,12 @@ def test_without_credentials_it_is_refused(monkeypatch, tmp_path):
         model.talk("x").ask("hola", nothing)
 
 
+def test_with_old_keys_it_is_refused(old_aws_keys):
+    model = BedrockModel(client_for("us-west-2", ""), "us.anthropic.claude-opus-5-6")
+    with pytest.raises(ModelRefused):
+        model.talk("x").ask("hola", nothing)
+
+
 def test_only_the_adapters_know_the_services():
     adapters = {
         "assistant/bedrock.py",

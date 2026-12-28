@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BaseProvider, createLightTheme } from 'baseui';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
@@ -10,7 +10,11 @@ import { createApiAccountStore } from './access/api-account-store';
 import { useAccessSession } from './access/use-access-session';
 import { ApiProvider } from './api/api-context';
 import { createApiClient } from './api/client';
+import { Loading } from './components/layout';
 import { TablePage } from './data/table-page';
+import { FlowPage } from './making/flow-page';
+import { ProductionPage } from './making/production-page';
+import { SystemPage } from './making/system-page';
 import { ComparePage } from './pages/compare-page';
 import { EvaluationPage } from './pages/evaluation-page';
 import { ModelPage } from './pages/model-page';
@@ -30,6 +34,15 @@ import { AppShell } from './shell/app-shell';
 import { NEXUS_OVERRIDES } from './theme/nexus-theme';
 
 import type { AccountStore } from './access/types';
+
+// The editor of code is large, and most screens do not need it.
+const EditorPage = lazy(() =>
+  import('./making/editor/editor-page').then((page) => ({ default: page.EditorPage }))
+);
+
+const VsCodePage = lazy(() =>
+  import('./making/editor/vscode-page').then((page) => ({ default: page.VsCodePage }))
+);
 
 const engine = new Styletron();
 const theme = createLightTheme(NEXUS_OVERRIDES);
@@ -76,6 +89,28 @@ export function App({ accounts = defaultAccounts }: { accounts?: AccountStore })
                     <Route path="/p/:project" element={<ProjectPage />} />
                     <Route path="/p/:project/models/:model" element={<ModelPage />} />
                     <Route path="/p/:project/models/:model/runs" element={<RunsPage />} />
+                    <Route
+                      path="/p/:project/models/:model/editor"
+                      element={
+                        <Suspense fallback={<Loading />}>
+                          <EditorPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/p/:project/models/:model/vscode"
+                      element={
+                        <Suspense fallback={<Loading />}>
+                          <VsCodePage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/p/:project/models/:model/production"
+                      element={<ProductionPage />}
+                    />
+                    <Route path="/p/:project/system" element={<SystemPage />} />
+                    <Route path="/p/:project/data-and-features" element={<FlowPage />} />
                     <Route path="/p/:project/evaluations/new" element={<NewEvaluationPage />} />
                     <Route path="/p/:project/evaluations/:id" element={<EvaluationPage />} />
                     <Route path="/p/:project/compare" element={<ComparePage />} />

@@ -72,7 +72,7 @@ function startNexus(
   const reply = (key: string, body: { text?: string } & Record<string, unknown>): unknown => {
     const [method, address] = key.split(' ');
     const id = Number(/chats\/(\d+)/.exec(address)?.[1]);
-    if (address.endsWith('/assistant')) return state;
+    if (address.endsWith('/assistant')) return { ...state };
     if (address.startsWith('/api/assistant/ideas?')) {
       const path = new URLSearchParams(address.split('?')[1]).get('path');
       return { title: `What do you need in ${path}?`, ideas: [`What is on ${path}?`] };
@@ -194,6 +194,38 @@ describe('the symbol', () => {
     const again = await symbol();
     expect(Math.abs(parseInt(again.style.left) - (left - 120))).toBeLessThanOrEqual(1);
     expect(Math.abs(parseInt(again.style.top) - (top + 90))).toBeLessThanOrEqual(1);
+  });
+
+  it('appears by itself when Nexus could not say how the assistant is', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const nexus = startNexus();
+      nexus.errors.set('GET /api/assistant', { status: 400, error: 'x', message: 'x' });
+      render(<App />);
+      await waitFor(() => expect(nexus.asked('GET /api/assistant')).toHaveLength(1));
+      expect(screen.queryByRole('button', { name: /Nexus assistant/ })).toBeNull();
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(await symbol()).toBeDefined();
+      await vi.advanceTimersByTimeAsync(60_000); // connected: it does not ask again
+      expect(nexus.asked('GET /api/assistant')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('connects by itself when the assistant is back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const nexus = startNexus({ connected: false });
+      render(<App />);
+      fireEvent.click(await symbol());
+      expect(await screen.findByText(/not connected in this installation/)).toBeDefined();
+      nexus.state.connected = true;
+      await vi.advanceTimersByTimeAsync(21_000);
+      await waitFor(() => expect(screen.queryByText(/not connected in this/)).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('moves away from a scroll bar that appears later', async () => {

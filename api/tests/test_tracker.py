@@ -18,6 +18,7 @@ from nexus_api import db
 from nexus_api.mlflow_tracker import MlflowTracker
 from nexus_api.models import EnginePart, Evaluation, ModelVersion
 from nexus_api.tracker import (
+    FinishedTraining,
     MeasuredVersion,
     TrackedVersion,
     TrackerDown,
@@ -37,6 +38,8 @@ class FakeTracker:
         self.is_down = False
         self.refuses: set[str] = set()
         self.evaluations: dict[str, MeasuredVersion] = {}
+        self.trainings: dict[str, FinishedTraining] = {}
+        self.models: dict[str, bytes] = {}
         self.stages: dict[str, str] = {}
         self.there: list[TrackedVersion] = []
 
@@ -51,6 +54,20 @@ class FakeTracker:
         self.evaluations[f"run-{evaluation.id}"] = evaluation
         return f"run-{evaluation.id}"
 
+    def send_training(self, training: FinishedTraining) -> str:
+        self.check()
+        if training.name in self.refuses:
+            raise TrackerRefused("not like this")
+        run = f"run-{training.code}"
+        self.trainings[run] = training
+        self.models[run] = training.file.read_bytes() if training.file else None
+        return run
+
+    def register(self, project: str, model: str, training_run: str, notes: str) -> None:
+        self.check()
+        if training_run not in {version.training_run for version in self.there}:
+            self.add(training_run, notes)
+
     def set_stage(self, project: str, model: str, training_run: str, stage: str) -> None:
         self.check()
         if any(version.training_run == training_run for version in self.there):
@@ -60,7 +77,7 @@ class FakeTracker:
         self.check()
         return self.there
 
-    def register(self, run: str, notes: str = "", pipeline: bool = False) -> None:
+    def add(self, run: str, notes: str = "", pipeline: bool = False) -> None:
         self.there.append(TrackedVersion(len(self.there) + 1, run, notes, pipeline))
 
 
@@ -73,12 +90,22 @@ class FakeMlflow:
         self.runs: dict[str, dict] = {}
         self.versions: list[dict] = []
         self.aliases: dict[str, str] = {}
+        self.models: set[str] = set()
+        self.files: dict[str, bytes] = {}
+        self.stops_at: str | None = None  # it goes away once, when this is asked
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.is_down:
             raise httpx.ConnectError("refused")
+        artifacts = "/api/2.0/mlflow-artifacts/artifacts/"
+        if request.method == "PUT" and request.url.path.startswith(artifacts):
+            self.files[request.url.path.removeprefix(artifacts)] = request.read()
+            return httpx.Response(200, json={})
         body = json.loads(request.content) if request.content else dict(request.url.params)
         path = request.url.path.removeprefix("/api/2.0/mlflow/")
+        if path == self.stops_at:
+            self.stops_at = None
+            raise httpx.ConnectError("refused")
         do = getattr(self, f"{request.method}_{path}".replace("/", "_").replace("-", "_"))
         status, answer = do(body)
         return httpx.Response(status, json=answer)
@@ -102,13 +129,12 @@ class FakeMlflow:
         return 200, {}
 
     def POST_runs_search(self, body):  # noqa: N802
-        wanted = body["filter"].split("'")[1]
+        tag, wanted = body["filter"].split("`")[1], body["filter"].split("'")[1]
         return 200, {
             "runs": [
-                {"info": {"run_id": name}}
+                {"info": self._info(name)}
                 for name, run in self.runs.items()
-                if run["tags"]["nexus.evaluation_id"] == wanted
-                and run["experiment"] in body["experiment_ids"]
+                if run["tags"].get(tag) == wanted and run["experiment"] in body["experiment_ids"]
             ]
         }
 
@@ -116,10 +142,17 @@ class FakeMlflow:
         name = uuid4().hex
         tags = {tag["key"]: tag["value"] for tag in body["tags"]}
         self.runs[name] = {"tags": tags, "experiment": body["experiment_id"], "metrics": {}}
-        return 200, {"run": {"info": {"run_id": name}}}
+        self.runs[name]["params"] = {}
+        return 200, {"run": {"info": self._info(name)}}
+
+    def _info(self, name):
+        place = f"mlflow-artifacts:/{self.runs[name]['experiment']}/{name}/artifacts"
+        return {"run_id": name, "artifact_uri": place}
 
     def POST_runs_log_batch(self, body):  # noqa: N802
-        self.runs[body["run_id"]]["metrics"] |= {m["key"]: m["value"] for m in body["metrics"]}
+        run = self.runs[body["run_id"]]
+        run["metrics"] |= {m["key"]: m["value"] for m in body.get("metrics", [])}
+        run["params"] |= {p["key"]: p["value"] for p in body.get("params", [])}
         return 200, {}
 
     def POST_runs_update(self, body):  # noqa: N802
@@ -129,6 +162,18 @@ class FakeMlflow:
     def GET_model_versions_search(self, body):  # noqa: N802
         wanted = body["filter"].split("'")[1]
         return 200, {"model_versions": [v for v in self.versions if v["name"] == wanted]}
+
+    def POST_model_versions_create(self, body):  # noqa: N802
+        about = {k: body[k] for k in ("name", "run_id", "description", "tags")}
+        self.versions.append(about | {"version": str(len(self.versions) + 1), "status": "READY"})
+        return 200, {}
+
+    def GET_registered_models_get(self, body):  # noqa: N802
+        return (200, {}) if body["name"] in self.models else (404, {"message": "no"})
+
+    def POST_registered_models_create(self, body):  # noqa: N802
+        self.models.add(body["name"])
+        return 200, {}
 
     def POST_model_versions_set_tag(self, body):  # noqa: N802
         [found] = [v for v in self.versions if v["version"] == body["version"]]
@@ -158,8 +203,15 @@ class InMemory:
 
     def register(self) -> str:
         run = uuid4().hex
-        self.tracker.register(run, "From a notebook")
+        self.tracker.add(run, "From a notebook")
         return run
+
+    def learned(self, sent: str) -> tuple[dict, dict, bytes | None]:
+        """The settings, the last value of each measure and the model."""
+        there = self.tracker.trainings[sent]
+        last = {name: points[-1][1] for name, points in there.curves.items()}
+        best = {f"best_{name}": value for name, value in there.best.items()}
+        return there.settings, last | best, self.tracker.models[sent]
 
     def kept(self, sent: str) -> dict[str, float]:
         return self.tracker.evaluations[sent].kpis
@@ -186,6 +238,12 @@ class Simulated(InMemory):
         about |= {"status": "READY", "description": "From a notebook", "tags": []}
         self.mlflow.versions.append(about)
         return run
+
+    def learned(self, sent: str) -> tuple[dict, dict, bytes | None]:
+        run = self.mlflow.runs[sent]
+        assert run["status"] == "FINISHED"
+        model = self.mlflow.files.get(f"{run['experiment']}/{sent}/artifacts/model/model.ubj")
+        return run["params"], run["metrics"], model
 
     def kept(self, sent: str) -> dict[str, float]:
         metrics = self.mlflow.runs[sent]["metrics"]
@@ -229,6 +287,16 @@ class Live(InMemory):
         assert run["info"]["status"] == "FINISHED"
         return {m["key"].removeprefix("test/"): m["value"] for m in run["data"]["metrics"]}
 
+    def learned(self, sent: str) -> tuple[dict, dict, bytes | None]:
+        run = self.ask("GET", "runs/get", params={"run_id": sent})["run"]
+        assert run["info"]["status"] == "FINISHED"
+        folder = run["info"]["artifact_uri"].partition(":/")[2].strip("/")
+        address = f"/api/2.0/mlflow-artifacts/artifacts/{folder}/model/model.ubj"
+        found = self.tracker.client.get(address)
+        model = None if found.status_code == 404 else found.raise_for_status().content
+        params, metrics = (run["data"].get(name, []) for name in ("params", "metrics"))
+        return *({one["key"]: one["value"] for one in part} for part in (params, metrics)), model
+
     def production(self) -> str | None:
         params = {"name": self.model, "alias": "production"}
         found = self.ask("GET", "registered-models/alias", params=params)
@@ -239,8 +307,9 @@ class Live(InMemory):
 
     def close(self) -> None:
         self.ask("DELETE", "registered-models/delete", json={"name": self.model})
-        found = self.tracker._experiment(f"{self.project}/churn/evaluations")
-        for experiment in (self.experiment, found):
+        names = (f"{self.project}/churn/evaluations", f"{self.project}/churn")
+        found = [self.tracker._experiment(name) for name in names]
+        for experiment in (self.experiment, *found):
             self.ask("POST", "experiments/delete", json={"experiment_id": experiment})
 
 
@@ -270,6 +339,52 @@ def test_an_evaluation_sent_twice_is_there_once(place):
     assert place.kept(first) == {"auc": 0.8, "ks": 0.4}
 
 
+def finished(place, tmp_path, **changes) -> FinishedTraining:
+    file = tmp_path / "model.ubj"
+    file.write_bytes(b"a model")
+    about = {"code": uuid4().hex, "project": place.project, "model": "churn", "name": "Run 46"}
+    about |= {"created_by": "ada", "started_at": NOW, "finished_at": NOW, "file": file}
+    about |= {"settings": {"max_depth": "3", "script": "training/trees.py"}}
+    about |= {"curves": {"val_auc": [(0, 0.7), (1, 0.8)]}, "best": {"val_auc": 0.8}}
+    return FinishedTraining(**(about | changes))
+
+
+def test_a_training_sent_twice_is_there_once_with_its_model(place, tmp_path):
+    training = finished(place, tmp_path)
+    first = place.tracker.send_training(training)
+    assert place.tracker.send_training(training) == first
+    assert place.tracker.send_training(finished(place, tmp_path)) != first
+    settings, measures, model = place.learned(first)
+    assert settings == {"max_depth": "3", "script": "training/trees.py"}
+    assert measures == {"val_auc": 0.8, "best_val_auc": 0.8}
+    assert model == b"a model"
+
+
+def test_a_training_that_was_cut_is_completed_the_next_time(tmp_path):
+    place = Simulated()
+    training = finished(place, tmp_path)
+    for path in ("runs/log-batch", "runs/update"):
+        place.mlflow.stops_at = path
+        with pytest.raises(TrackerDown):
+            place.tracker.send_training(training)
+    settings, measures, model = place.learned(place.tracker.send_training(training))
+    assert len(place.mlflow.runs) == 1 and settings["max_depth"] == "3"
+    assert measures["val_auc"] == 0.8 and model == b"a model"
+
+
+@pytest.mark.parametrize("has_file", [True, False])
+def test_a_version_is_registered_once_from_a_training(place, tmp_path, has_file):
+    changes = {} if has_file else {"file": None}
+    run = place.tracker.send_training(finished(place, tmp_path, **changes))
+    if not has_file:  # it stays in Nexus: only its numbers are there
+        settings, measures, model = place.learned(run)
+        assert settings["max_depth"] == "3" and measures["val_auc"] == 0.8 and model is None
+    for _ in range(2):
+        place.tracker.register(place.project, "churn", run, "Fewer trees")
+    [there] = place.tracker.versions(place.project, "churn")
+    assert there == TrackedVersion(1, run, "Fewer trees", False)
+
+
 def test_it_tells_the_versions_that_people_registered(place):
     run = place.register()
     [there] = place.tracker.versions(place.project, "churn")
@@ -289,11 +404,14 @@ def test_production_follows_the_version_that_has_it(place):
     assert place.production() == two
 
 
-def test_silence_is_always_the_same_error(place):
+def test_silence_is_always_the_same_error(place, tmp_path):
+    training = finished(place, tmp_path)
     evaluation, tracker = measured(place), place.silence()
     for ask in (
         tracker.check,
         lambda: tracker.send_evaluation(evaluation),
+        lambda: tracker.send_training(training),
+        lambda: tracker.register(place.project, "churn", "x", ""),
         lambda: tracker.set_stage(place.project, "churn", "x", "production"),
         lambda: tracker.versions(place.project, "churn"),
     ):
@@ -358,8 +476,8 @@ def test_one_that_is_refused_does_not_stop_the_others(ada, project, churn):
 def test_versions_registered_there_appear_here_and_their_stage_goes_back(ada, project, churn):
     tracker = FakeTracker()
     link = TrackerLink(tracker)
-    tracker.register("run-1", "From a notebook")  # fills version 1, which nobody has used
-    tracker.register("run-2")
+    tracker.add("run-1", "From a notebook")  # fills version 1, which nobody has used
+    tracker.add("run-2")
     turn(link)
     turn(link)
     versions = ada.get(churn).json()["versions"]
@@ -373,7 +491,7 @@ def test_versions_registered_there_appear_here_and_their_stage_goes_back(ada, pr
 def test_a_version_with_work_of_a_person_is_never_replaced(ada, project, churn):
     evaluate(ada, project, "May")  # of version 1
     tracker = FakeTracker()
-    tracker.register("run-1")
+    tracker.add("run-1")
     turn(TrackerLink(tracker))
     with db.new_session() as session:
         found = {v.version: v.training_run for v in session.scalars(select(ModelVersion))}

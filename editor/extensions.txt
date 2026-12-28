@@ -1,0 +1,19 @@
+# What VS Code has from the first day, from Open VSX, with exact versions.
+# The store of Microsoft is only for Microsoft's own VS Code, so Pylance and Copilot cannot be here:
+# basedpyright does the work of Pylance.
+ms-python.python@2026.14.0
+ms-python.debugpy@2026.6.0
+detachhead.basedpyright@1.40.3
+charliermarsh.ruff@2026.102.0
+ms-python.vscode-python-envs@1.46.0
+ms-toolsai.jupyter@2025.9.1
+ms-toolsai.jupyter-keymap@1.1.2
+ms-toolsai.jupyter-renderers@1.3.0
+ms-toolsai.vscode-jupyter-cell-tags@0.1.9
+ms-toolsai.vscode-jupyter-slideshow@0.1.6
+njpwerner.autodocstring@0.6.1
+KevinRose.vsc-python-indent@1.21.0
+usernamehw.errorlens@3.30.0
+redhat.vscode-yaml@2.1.2026122508
+tamasfe.even-better-toml@0.21.2
+PKief.material-icon-theme@5.41.0

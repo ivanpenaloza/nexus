@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from nexus_api.config import Settings
-from nexus_api.tracker import MeasuredVersion, TrackedVersion, TrackerDown, TrackerRefused
+from nexus_api.tracker import (
+    FinishedTraining,
+    MeasuredVersion,
+    TrackedVersion,
+    TrackerDown,
+    TrackerRefused,
+)
 
 ALIAS = "production"
+MOST_METRICS = 1000  # that MLflow accepts at a time
+IN_EDITOR = "nexus.training"
 
 
 class MlflowTracker:
@@ -64,6 +73,81 @@ class MlflowTracker:
             "tags": [{"key": key, "value": value} for key, value in tags.items()],
         }
         return self._ask("POST", "runs/create", json=body)["run"]["info"]["run_id"]
+
+    def send_training(self, training: FinishedTraining) -> str:
+        experiment = self._experiment(f"{training.project}/{training.model}")
+        mark = f"tags.`{IN_EDITOR}` = '{training.code}'"
+        body = {"experiment_ids": [experiment], "filter": mark, "max_results": 1}
+        known = self._ask("POST", "runs/search", json=body).get("runs")
+        run = known[0] if known else self._begin(experiment, training)
+        run_id = run["info"]["run_id"]
+        # Also when the run was there: a try before this one could have stopped just after it began.
+        params = [{"key": key, "value": value} for key, value in training.settings.items()]
+        self._ask("POST", "runs/log-batch", json={"run_id": run_id, "params": params})
+        end = _ms(training.finished_at)
+        metrics = [
+            {"key": name, "value": value, "timestamp": end, "step": step}
+            for name, points in training.curves.items()
+            for step, value in points
+        ]
+        metrics += [
+            {"key": f"best_{name}", "value": value, "timestamp": end, "step": 0}
+            for name, value in training.best.items()
+        ]
+        for at in range(0, len(metrics), MOST_METRICS):
+            batch = {"run_id": run_id, "metrics": metrics[at : at + MOST_METRICS]}
+            self._ask("POST", "runs/log-batch", json=batch)
+        if training.file is not None:
+            self._put(run["info"]["artifact_uri"], f"model/{training.file.name}", training.file)
+        # Last: only a run that has everything is finished, and only those are shown.
+        done = {"run_id": run_id, "status": "FINISHED", "end_time": end}
+        self._ask("POST", "runs/update", json=done)
+        return run_id
+
+    def _begin(self, experiment: str, training: FinishedTraining) -> dict[str, Any]:
+        tags = {
+            "mlflow.runName": training.name,
+            "nexus.kind": "training",
+            IN_EDITOR: training.code,
+            "nexus.project": training.project,
+            "nexus.model": training.model,
+            "nexus.created_by": training.created_by,
+        }
+        body = {
+            "experiment_id": experiment,
+            "start_time": _ms(training.started_at),
+            "tags": [{"key": key, "value": value} for key, value in tags.items()],
+        }
+        return self._ask("POST", "runs/create", json=body)["run"]
+
+    def _put(self, place: str, name: str, file: Path) -> None:
+        """A file of a run, through the server: only it can write where they are."""
+        scheme, _, folder = place.partition(":/")
+        if scheme != "mlflow-artifacts":
+            raise TrackerRefused(f"the files of its runs are kept in {scheme}")
+        address = f"/api/2.0/mlflow-artifacts/artifacts/{folder.strip('/')}/{name}"
+        try:
+            with file.open("rb") as content:
+                self.client.put(address, content=content, timeout=60).raise_for_status()
+        except httpx.HTTPError as problem:
+            raise TrackerDown(str(problem)) from problem
+
+    def register(self, project: str, model: str, training_run: str, notes: str) -> None:
+        name = f"{project}.{model}"
+        if any(version["run_id"] == training_run for version in self._versions(name)):
+            return
+        if self._ask("GET", "registered-models/get", params={"name": name}) is None:
+            tags = [{"key": "nexus.project", "value": project}]
+            tags.append({"key": "nexus.model", "value": model})
+            self._ask("POST", "registered-models/create", json={"name": name, "tags": tags})
+        body = {
+            "name": name,
+            "source": f"runs:/{training_run}/model",
+            "run_id": training_run,
+            "description": notes,
+            "tags": [{"key": IN_EDITOR, "value": "yes"}],
+        }
+        self._ask("POST", "model-versions/create", json=body)
 
     def _experiment(self, name: str) -> str:
         found = self._ask("GET", "experiments/get-by-name", params={"experiment_name": name})

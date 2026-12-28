@@ -4,7 +4,8 @@
 #   API      http://localhost:8180/api/docs
 #   MLflow   http://localhost:8281
 #   Airflow  http://localhost:8280
-#   Database localhost:5480 (user nexus, password nexus, database nexus)
+#   VS Code  http://localhost:5280 (Nexus opens it, from the files of a model)
+#   Database docker compose exec db psql -U nexus
 #
 # The ports are unusual on purpose, so Nexus can run beside other projects. No container may
 # use swap (memswap_limit equals mem_limit): one that needs too much fails alone.
@@ -51,7 +52,7 @@ services:
       POSTGRES_USER: nexus
       POSTGRES_PASSWORD: nexus # local development only
       POSTGRES_DB: nexus
-    ports: ["127.0.0.1:5480:5432"]
+    # No port: in Docker Desktop, the terminal of VS Code could reach it through this computer.
     volumes: [db:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nexus"]
@@ -191,6 +192,11 @@ services:
       NEXUS_AIRFLOW_PASSWORD: ${NEXUS_AIRFLOW_PASSWORD}
       NEXUS_AIRFLOW_SCREEN: http://localhost:8280
       NEXUS_DAGS_FOLDER: /dags
+      NEXUS_JOBS_FOLDER: /jobs
+      # VS Code in the browser; dev.sh leaves the first one empty when its image could not be made.
+      NEXUS_EDITOR_DOOR: ${NEXUS_EDITOR_DOOR-http://editor:8090}
+      NEXUS_EDITOR_SCREEN: http://localhost:5280
+      NEXUS_EDITOR_PASSWORD: ${NEXUS_EDITOR_PASSWORD:?start Nexus with scripts/dev.sh}
       # The assistant. Without these lines in .env it says that it is not connected.
       NEXUS_ASSISTANT_PARAMETERS: ${NEXUS_ASSISTANT_PARAMETERS:-}
       NEXUS_ASSISTANT_MODEL: ${NEXUS_ASSISTANT_MODEL:-}
@@ -225,12 +231,62 @@ services:
       - ./blocks:/app/blocks
       - files:/data
       - dags:/dags
+      - jobs:/jobs
       - ./.assistant-keys:/aws:ro  # keys of one hour; see scripts/assistant-keys.sh
+    networks: [default, editor]
     depends_on:
       db:
         condition: service_healthy
     mem_limit: 1g
     memswap_limit: 1g
+
+  # Runs the code that people write in the editor. It has no network and no passwords, and each job
+  # has a user of its own that cannot see the others. Nexus leaves the jobs in a volume.
+  runner:
+    build:
+      context: .
+      dockerfile: runner/Dockerfile
+    image: nexus-runner
+    network_mode: none
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    # Only to give each job its user and its files, and to end its processes.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:mode=700", "/dev/shm:mode=755"]
+    volumes: ["jobs:/jobs", "/work"]
+    pids_limit: 256
+    cpus: 4
+    mem_limit: 2g
+    memswap_limit: 2g
+
+  # VS Code in the browser, with Kiro in its terminal. The person can run anything there and it has
+  # internet, so there is no data and no password of Nexus: from here only the API can be reached.
+  editor:
+    profiles: [editor]
+    build:
+      context: .
+      dockerfile: editor/Dockerfile
+      args:
+        KIRO: ${NEXUS_EDITOR_KIRO:-yes} # "no" in .env leaves Kiro out
+    image: nexus-editor
+    environment:
+      NEXUS_API: http://api:8000
+      NEXUS_EDITOR_PASSWORD: ${NEXUS_EDITOR_PASSWORD}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:mode=1777"]
+    # What is not saved yet, the preferences of the person and the login of Kiro.
+    volumes: ["editor_home:/home/nexus"]
+    networks: [editor]
+    ports: ["127.0.0.1:5280:8080"]
+    pids_limit: 1024
+    cpus: 4
+    mem_limit: 4g
+    memswap_limit: 4g
 
   portal:
     image: node:24-slim
@@ -272,10 +328,16 @@ services:
     mem_limit: 1536m
     memswap_limit: 1536m
 
+networks:
+  default:
+  editor: # apart from the database, MLflow and Airflow
+
 volumes:
   airflow_logs:
   dags:
   db:
+  editor_home:
   files:
+  jobs:
   mlflow_files:
   portal_modules:

@@ -20,6 +20,7 @@ import {
   useSetMember,
 } from '../api/hooks';
 import { SavedComparisons } from '../compare/saved-comparisons';
+import { useTicks } from '../compare/use-ticks';
 import { DataTable } from '../components/data-table';
 import { FormDialog } from '../components/form-dialog';
 import { formatDate, KEY_PATTERN, toKey } from '../components/format';
@@ -27,6 +28,8 @@ import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
 import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
 import { DataTab } from '../data/data-tab';
+import { systemPath } from '../making/paths';
+import { ProcessSteps } from '../making/process-steps';
 import { PipelinesTab } from '../pipelines/list/pipelines-tab';
 import { useOpenShare } from '../sharing/open-share';
 import { ShareButton } from '../sharing/share-button';
@@ -70,13 +73,24 @@ export function ProjectPage() {
 
   return (
     <>
+      {!isShared && <ProcessSteps project={key} />}
       <Trail steps={[{ label: 'Projects', to: '/' }, { label: project.data?.name ?? key }]} />
       <Loaded query={project}>
         {(loaded) => (
           <>
             <PageHeader
               title={loaded.name}
-              lead={loaded.description || undefined}
+              lead={
+                <>
+                  {loaded.description}
+                  {!isShared && (
+                    <>
+                      {' '}
+                      <TextLink to={systemPath(key)}>See the whole system</TextLink>
+                    </>
+                  )}
+                </>
+              }
               actions={
                 <>
                   {loaded.is_sample && <SampleTag />}
@@ -293,6 +307,7 @@ function RegisterModelDialog({ project, onClose }: { project: string; onClose: (
 function EvaluationsTab({ project }: { project: Project }) {
   const navigate = useNavigate();
   const evaluations = useEvaluations(project.key);
+  const ticks = useTicks(project.key);
   const start = canEdit(project) && project.models > 0 && (
     <Button onClick={() => navigate(`/p/${project.key}/evaluations/new`)}>New evaluation</Button>
   );
@@ -302,10 +317,13 @@ function EvaluationsTab({ project }: { project: Project }) {
         rows.length ? (
           <>
             <SavedComparisons project={project} />
-            <TabActions>{start}</TabActions>
+            <TabActions>
+              {ticks.button}
+              {start}
+            </TabActions>
             <DataTable
               caption="Evaluations"
-              columns={evaluationColumns(project.key, true)}
+              columns={[ticks.column, ...evaluationColumns(project.key, true)]}
               rows={rows}
               rowKey={(e) => e.id}
             />
@@ -431,6 +449,23 @@ const ACTIONS: Record<string, string> = {
   'table.created': 'Created the table',
   'table.file-uploaded': 'Uploaded a file to',
   'table.rules-changed': 'Changed the rules of',
+  'code.created': 'Created the files of',
+  'code.changed': 'Changed the files of',
+  'code.file-added': 'Added a file to',
+  'code.folder-added': 'Added a folder to',
+  'code.moved': 'Moved files of',
+  'code.removed': 'Deleted files of',
+  'code.restored': 'Brought back files of',
+  'code.kind-chosen': 'Chose the kind of model of',
+  'code.opened': 'Opened the files of a training of',
+  'code.vscode-opened': 'Opened VS Code for',
+  'training.started': 'Trained',
+  'training.stopped': 'Stopped the training of',
+  'version.asked': 'Asked for a version from',
+  'production.asked': 'Asked to put in production',
+  'scoring.started': 'Scored all customers with',
+  'customer.scored': 'Asked for the score of a customer from',
+  'table.features-changed': 'Changed the features of',
   'model.training-run-set': 'Chose the training run of',
   'comparison.saved': 'Saved the comparison',
   'comparison.changed': 'Changed the comparison',

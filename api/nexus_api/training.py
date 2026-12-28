@@ -18,6 +18,8 @@ from fastapi import Depends
 
 from nexus_api.config import get_settings
 
+BEST = "best_"
+
 
 class SourceUnavailable(Exception):
     """The tracking tool did not answer, or not in a way that can be used."""
@@ -31,6 +33,9 @@ class Run:
     settings: dict[str, float | str]
     # The records it was measured on (a file name) -> KPI -> value.
     results: dict[str, dict[str, float]] = field(default_factory=dict)
+    # What it measured while it learned: "val_auc", "train_logloss". The best one, if it says so.
+    measures: dict[str, float] = field(default_factory=dict)
+    seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +119,13 @@ class MlflowRuns:
             for m in data.get("metrics", [])
             if m["key"].startswith(self.KPI) and (value := _finite(m["value"])) is not None
         }
+        others = {
+            m["key"]: value
+            for m in data.get("metrics", [])
+            if not m["key"].startswith(self.KPI) and (value := _finite(m["value"])) is not None
+        }
+        best = {k.removeprefix(BEST): v for k, v in others.items() if k.startswith(BEST)}
+        start, end = info.get("start_time"), info.get("end_time")
         measured_on = tags.get(self.MEASURED_ON)
         return Run(
             id=info["run_id"],
@@ -121,6 +133,8 @@ class MlflowRuns:
             started_at=_moment(info.get("start_time")),
             settings={p["key"]: _number_or_text(p["value"]) for p in data.get("params", [])},
             results={measured_on: kpis} if measured_on and kpis else {},
+            measures={k: v for k, v in others.items() if not k.startswith(BEST)} | best,
+            seconds=round((int(end) - int(start)) / 1000, 1) if start and end else None,
         )
 
     def _experiment(self, project: str, model: str) -> str | None:

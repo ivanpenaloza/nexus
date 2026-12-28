@@ -320,6 +320,7 @@ def test_every_reading_tool_answers(ada, model, evaluated, daily, airflow):
         "compare_over_time": RISK,
         "best_version": RISK | {"kpi": "auc"},
         "training_runs": RISK | {"model": "card-default"},
+        "model_in_the_making": RISK | {"model": "card-default"},
         "pipelines": {},
         "read_pipeline": pipeline,
         "read_run": pipeline | {"run": number},

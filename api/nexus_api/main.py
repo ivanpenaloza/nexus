@@ -9,13 +9,16 @@ from nexus_api import installation
 from nexus_api.config import get_settings
 from nexus_api.db import new_session
 from nexus_api.deps import Caller
+from nexus_api.making import loop as making_loop
 from nexus_api.pipelines import sync
 from nexus_api.routers import (
     accounts,
     assistant,
     comparisons,
     datasets,
+    editor,
     evaluations,
+    making,
     maps,
     pipelines,
     projects,
@@ -37,6 +40,9 @@ api.include_router(tools.router)
 api.include_router(maps.router)
 api.include_router(maps.borders)
 api.include_router(datasets.router)
+api.include_router(making.everything)
+api.include_router(making.router)
+api.include_router(editor.router)
 api.include_router(pipelines.everywhere)
 api.include_router(pipelines.router)
 api.include_router(assistant.router)
@@ -61,12 +67,18 @@ async def lifespan(_app: FastAPI):
     with new_session() as db:
         installation.confirm(db)
     stop = threading.Event()
-    turning = threading.Thread(target=sync.loop, args=(stop,), name="pipelines", daemon=True)
-    turning.start()
+    turning = [
+        threading.Thread(target=sync.loop, args=(stop,), name="pipelines", daemon=True),
+        threading.Thread(target=making_loop.loop, args=(stop,), name="making", daemon=True),
+    ]
+    for one in turning:
+        one.start()
     yield
     stop.set()
     sync.wake.set()
-    turning.join(timeout=15)
+    making_loop.wake.set()
+    for one in turning:
+        one.join(timeout=15)
 
 
 app = FastAPI(

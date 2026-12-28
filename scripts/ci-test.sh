@@ -20,6 +20,24 @@ kpi() { python_package kpi; }
 api() { python_package api; }
 blocks() { python_package blocks; }
 seed() { python_package seed; }
+runner() {
+  (python_package runner)
+  if docker image inspect nexus-runner >/dev/null 2>&1; then
+    "$ROOT/runner/tests/container.sh"
+  else
+    echo "Skipped: the image nexus-runner is not on this computer. scripts/dev.sh builds it."
+  fi
+}
+
+editor() {
+  (python_package editor)
+  node --test "$ROOT"/editor/tests/*.test.js
+  if docker image inspect nexus-editor >/dev/null 2>&1; then
+    "$ROOT/editor/tests/container.sh"
+  else
+    echo "Skipped: the image nexus-editor is not on this computer. scripts/dev.sh builds it."
+  fi
+}
 
 portal() {
   cd "$ROOT/portal"
@@ -49,8 +67,8 @@ local_files() {
   if command -v docker >/dev/null; then
     NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
       NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
-      NEXUS_ID_KEY=x \
-      docker compose -f "$ROOT/docker-compose.yml" config --quiet
+      NEXUS_ID_KEY=x NEXUS_EDITOR_PASSWORD=x \
+      docker compose -f "$ROOT/docker-compose.yml" --profile '*' config --quiet
   fi
   node "$ROOT/docs/architecture/source/build.mjs" --check
   local script
@@ -59,6 +77,9 @@ local_files() {
   sh -n "$ROOT/deploy/mlflow/start.sh"
   bash -n "$ROOT/orchestration/init.sh"
   bash -n "$ROOT/orchestration/api.sh"
+  bash -n "$ROOT/runner/tests/container.sh"
+  bash -n "$ROOT/editor/tests/container.sh"
+  "$ROOT/scripts/tests/dev.sh"
 }
 
 orchestration() {
@@ -72,9 +93,10 @@ orchestration() {
 printf '== Python environment\n'
 [ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.12 "$VENV"
 uv pip install --quiet --python "$VENV/bin/python" -e "$ROOT/kpi[dev]" -e "$ROOT/api[dev]" \
-  -e "$ROOT/blocks[dev]" -e "$ROOT/seed[dev]"
+  -e "$ROOT/blocks[dev]" -e "$ROOT/seed[dev]" -e "$ROOT/runner[dev]" \
+  -e "$ROOT/editor[dev]"
 
-PARTS=(kpi api blocks seed orchestration portal terraform_stacks local_files)
+PARTS=(kpi api blocks seed runner editor orchestration portal terraform_stacks local_files)
 declare -A RUNNING
 for part in "${PARTS[@]}"; do
   # A new shell, because `set -e` is ignored inside a function whose result is tested.

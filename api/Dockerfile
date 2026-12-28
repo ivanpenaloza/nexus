@@ -16,8 +16,9 @@ COPY kpi kpi
 COPY blocks blocks
 COPY api api
 
-# /dags is where Nexus leaves the pipelines for Airflow.
-RUN useradd --create-home nexus && mkdir -p /data /dags && chown nexus /data /dags
+# /dags is where Nexus leaves the pipelines for Airflow, and /jobs the code of people to run.
+RUN useradd --create-home nexus && mkdir -p /data /dags && chown nexus /data /dags \
+    && install -d -o nexus -g nexus -m 750 /jobs
 USER nexus
 WORKDIR /app/api
 ENV NEXUS_STORAGE_URL=file:///data

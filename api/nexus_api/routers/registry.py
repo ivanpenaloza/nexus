@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from nexus_api import audit
 from nexus_api.deps import Caller, Db, Editable, Owned, Viewable, fail
+from nexus_api.making import loop, production
 from nexus_api.models import Model, ModelVersion, Project
 from nexus_api.schemas import ModelIn, ModelOut, StageIn, VersionIn, VersionOut
 
@@ -90,11 +91,16 @@ def set_stage(model_key: str, version: int, body: StageIn, project: Owned, db: D
     Putting a version in production retires the version that was there.
     """
     model = find_model(db, project, model_key)
+    # Held, so two owners at once cannot leave two versions in production.
+    db.execute(select(Model.id).where(Model.id == model.id).with_for_update())
+    held = select(ModelVersion).where(ModelVersion.model_id == model.id)
+    db.scalars(held.execution_options(populate_existing=True)).all()
     chosen = next((v for v in model.versions if v.version == version), None)
     if chosen is None:
         raise fail(404, "not-found", "This model has no such version.")
     before = chosen.stage
     if body.stage == "production":
+        production.check_approver(db, chosen, caller.email)
         for other in model.versions:
             if other.stage == "production" and other is not chosen:
                 other.stage = "retired"
@@ -109,4 +115,5 @@ def set_stage(model_key: str, version: int, body: StageIn, project: Owned, db: D
         after=body.stage,
     )
     db.commit()
+    loop.wake.set()  # a version in production scores the customers at once
     return chosen

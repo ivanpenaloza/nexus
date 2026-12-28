@@ -49,6 +49,7 @@ const uploaded = (key: string, name: string, more: Partial<Table> = {}): Table =
   outcome: null,
   sources: [],
   used_by: [named('card-features', 'Card features')],
+  in_production: [],
   pipeline: CLEAN,
   model: null,
   ...made,

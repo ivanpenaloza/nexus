@@ -31,6 +31,8 @@ export type Table = {
   outcome: string | null;
   sources: Named[];
   used_by: Named[];
+  /** The versions in use that read this table. Without its features they stop scoring. */
+  in_production: { model: string; version: number }[];
   pipeline: Named | null;
   /** The key of the model that learns from it, for a training set. */
   model: string | null;

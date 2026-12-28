@@ -10,11 +10,11 @@ from nexus_blocks import catalogue
 from nexus_blocks.definition import edges, order, step_spec
 from nexus_blocks.definition import problems as definition_problems
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from nexus_api.clock import aware, now
 from nexus_api.config import get_settings
-from nexus_api.models import Model, Pipeline, PipelineRun, PipelineVersion
+from nexus_api.models import Model, Pipeline, PipelineRun, PipelineVersion, Training
 from nexus_api.pipelines.engine import Plan, PlannedBlock
 
 RETRIES, RETRY_MINUTES = 2, 5
@@ -89,6 +89,10 @@ def _model_files(model: Model | None, definition: dict[str, Any]) -> dict[str, A
         if not step["block"].startswith("score.") or number is None:
             continue
         made = next((v for v in (model.versions if model else []) if v.version == number), None)
+        in_editor = select(Training.id).where(Training.version_id == made.id) if made else None
+        if made and object_session(model).scalar(in_editor) is not None:
+            message = f"Version {number} was made in the editor: Nexus scores with it by itself, "
+            raise NotPublished(message + "in Production, without a pipeline.")
         if made is None or not made.training_run:
             raise NotPublished(f"Version {number} has no model file in MLflow.")
         found[str(number)] = {"run_id": made.training_run}

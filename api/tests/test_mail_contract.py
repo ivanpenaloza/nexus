@@ -7,7 +7,7 @@ from botocore.stub import Stubber
 
 from nexus_api import config, mail
 from nexus_api.mail import Letter, MailDown, MailRefused
-from nexus_api.ses import SesMailer
+from nexus_api.ses import SesMailer, client_for
 from tests.fake_mail import FakeMailer
 
 LETTER = Letter("ada@bank.com", "Your code", "It is 123456. ¡Hola!")
@@ -122,3 +122,8 @@ def test_without_a_sender_there_is_no_mail(monkeypatch):
     assert isinstance(mail.get_mailer(), SesMailer)
     config.get_settings.cache_clear()
     mail._open.cache_clear()
+
+
+def test_with_old_keys_the_service_is_down(old_aws_keys):
+    with pytest.raises(MailDown):
+        SesMailer(client_for("us-west-2", ""), "nexus@bank.com").send(LETTER)

@@ -51,3 +51,8 @@ class SesMailer:
         except BotoCoreError as no:
             logger.warning("SES could not be reached: %s", type(no).__name__)
             raise MailDown(type(no).__name__) from no
+        except RuntimeError as no:  # what the library says when the keys are too old
+            if "credentials" not in str(no):
+                raise
+            logger.warning("SES could not be reached: the keys of AWS are too old")
+            raise MailDown("old keys") from no

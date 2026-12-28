@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button } from 'baseui/button';
-import { Checkbox } from 'baseui/checkbox';
 import { FormControl } from 'baseui/form-control';
 import { Select } from 'baseui/select';
 import { Textarea } from 'baseui/textarea';
@@ -16,17 +15,21 @@ import {
   useSetTrainingRun,
   useTrainingRuns,
 } from '../api/hooks';
+import { useTicks } from '../compare/use-ticks';
 import { DataTable } from '../components/data-table';
 import { FormDialog } from '../components/form-dialog';
 import { formatDate } from '../components/format';
 import { EmptyState, Loaded, PageHeader, Problem, Section } from '../components/layout';
 import { STAGE_LABELS, StageTag } from '../components/tags';
+import { ProcessSteps } from '../making/process-steps';
+import { TrainingsSection } from '../making/trainings-section';
+import { useOpenShare } from '../sharing/open-share';
 import { ShareButton } from '../sharing/share-button';
 import { Trail } from '../shell/trail';
 import { evaluationColumns } from './evaluation-columns';
 import { useProjectKey } from './use-project-key';
 
-import type { Evaluation, Model, ModelVersion, Stage, TrainingRun } from '../api/types';
+import type { Model, ModelVersion, Stage, TrainingRun } from '../api/types';
 import type { Column } from '../components/data-table';
 
 const STAGE_OPTIONS = (Object.keys(STAGE_LABELS) as Stage[]).map((id) => ({
@@ -44,8 +47,11 @@ export function ModelPage() {
   const typeLabel =
     catalog.data?.find((t) => t.name === model.data?.model_type)?.label ?? model.data?.model_type;
 
+  const share = useOpenShare();
+
   return (
     <>
+      {!share && <ProcessSteps project={projectKey} model={modelKey} here="training" />}
       <Trail
         steps={[
           { label: 'Projects', to: '/' },
@@ -66,6 +72,9 @@ export function ModelPage() {
                 />
               }
             />
+            {!share && (
+              <TrainingsSection project={projectKey} model={loaded} canEdit={role !== 'viewer'} />
+            )}
             <Versions project={projectKey} model={loaded} role={role} />
             <ModelEvaluations project={projectKey} model={loaded} canEdit={role !== 'viewer'} />
           </>
@@ -234,31 +243,14 @@ function ModelEvaluations(props: { project: string; model: Model; canEdit: boole
   const { project, model, canEdit } = props;
   const navigate = useNavigate();
   const evaluations = useEvaluations(project, model.key);
-  const [chosen, setChosen] = useState<number[]>([]);
+  const ticks = useTicks(project);
   const start = canEdit && (
     <Button onClick={() => navigate(`/p/${project}/evaluations/new?model=${model.key}`)}>
       New evaluation
     </Button>
   );
 
-  const toggle = (id: number) =>
-    setChosen((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
-
-  const columns: Column<Evaluation>[] = [
-    {
-      header: 'Compare',
-      narrow: true,
-      cell: (e) => (
-        <Checkbox
-          checked={chosen.includes(e.id)}
-          disabled={e.status !== 'succeeded'}
-          onChange={() => toggle(e.id)}
-          aria-label={`Compare ${e.name}`}
-        />
-      ),
-    },
-    ...evaluationColumns(project, false),
-  ];
+  const columns = [ticks.column, ...evaluationColumns(project, false)];
 
   return (
     <Section title="Evaluations">
@@ -268,13 +260,7 @@ function ModelEvaluations(props: { project: string; model: Model; canEdit: boole
             <>
               <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
                 {start}
-                <Button
-                  kind="secondary"
-                  disabled={chosen.length < 2}
-                  onClick={() => navigate(`/p/${project}/compare?ids=${chosen.join(',')}`)}
-                >
-                  {chosen.length < 2 ? 'Tick two or more to compare' : `Compare ${chosen.length}`}
-                </Button>
+                {ticks.button}
               </div>
               <DataTable
                 caption="Evaluations of this model"

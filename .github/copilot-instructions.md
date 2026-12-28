@@ -10,16 +10,18 @@ People work only in Nexus. MLflow (the record of training runs and versions) and
 
 | Folder | What it is |
 |---|---|
-| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/`, sharing in `src/sharing/`, and the Data tab in `src/data/` |
-| `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/`, the assistant in `nexus_api/assistant/`. Tables of the medallion: `tables.py` (what people do) and `pipelines/datasets.py` (what runs leave, and which pipeline starts next) |
+| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/`, sharing in `src/sharing/`, the Data tab in `src/data/`, and the four screens where models are made in `src/making/` |
+| `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/`, the assistant in `nexus_api/assistant/`, and what makes models in `nexus_api/making/` (files, trainings, versions, scoring; `loop.py` moves them on). Tables of the medallion: `tables.py` (what people do) and `pipelines/datasets.py` (what runs leave, and which pipeline starts next) |
 | `kpi/` | KPI engine: one file per KPI, chart or model type |
 | `blocks/` | The steps a pipeline is made of, and the pipeline templates. The medallion is here: `lake.py` (every path and version), `bronze.py`, `rules.py`, and the blocks `data_clean.py`, `data_join.py` and `data_training.py` |
+| `runner/` | The container that runs the code of people: no network, no passwords, limits. The exact versions of the libraries are in its `pyproject.toml` |
+| `editor/` | VS Code in the browser (code-server), one container on this computer. `nexus_editor/` keeps its folder and Nexus equal (`mirror.py`) and answers to both (`door.py`); `extension/` has the buttons Train, Saved in Nexus and Kiro, in plain JavaScript; `extensions.txt` has the exact extensions, only from Open VSX. After a change here: `docker compose --profile editor up -d --build editor` |
 | `orchestration/` | Airflow image, and the builder that turns a published pipeline into a DAG |
-| `seed/` | The sample project: invented customers, real XGBoost models, pipelines. Also a practice project in the name of each person (`practice.py`) |
+| `seed/` | The sample project: invented customers, real XGBoost models, pipelines, and trainings of the editor (`making.py`). Also a practice project in the name of each person (`practice.py`) |
 | `deploy/mlflow/` | The MLflow server |
 | `infra/terraform/` | AWS. `stacks/assistant`, the only one deployed, has the role, the choices (Parameter Store) and the lists of words of the assistant. `stacks/mail` has the sender and the role for mail; its addresses go in a `terraform.tfvars` that git ignores. `envs/` still describes an older version |
 | `docs/architecture/` | The architecture in diagrams, from today to the North Star. `medallion.md` has every path of the data. `index.html` is the interactive page. Every diagram is made from `source/`, except `composer/`: templates to look at in AWS Infrastructure Composer, never to create, and `14-flowchart.png`: a picture to make again after changing the flowchart (its README says how) |
-| `design/model-pipelines/` | The chosen design of how models will be made: map, data and features, training, production. `index.html` is made from `source/` with `node design/model-pipelines/source/build.mjs` |
+| `design/model-pipelines/` | The chosen design of how models are made: map, data and features, training, production. It is built in `src/making/`. `index.html` is made from `source/` with `node design/model-pipelines/source/build.mjs` |
 
 ## Commands
 
@@ -31,19 +33,23 @@ scripts/ci-test.sh    # every check; it must pass before a pull request
 
 `scripts/dev.sh --reset` deletes all local data. Never run it without asking.
 
+Start Nexus only with `scripts/dev.sh`, and leave it running: it also renews the AWS keys of the assistant, which last one hour. With `docker compose up` alone, the assistant stops answering after that hour. Containers that tests start need `--label com.docker.compose.project=nexus-tests`, or they can disturb the Nexus that is running.
+
 To check only one part (`ci-test.sh` creates `.venv` the first time):
 
 ```bash
-cd api && ../.venv/bin/python -m pytest -q      # the same in kpi, blocks and seed
+cd api && ../.venv/bin/python -m pytest -q      # the same in kpi, blocks, seed, runner and editor
 cd api && ../.venv/bin/ruff check . && ../.venv/bin/ruff format --check .
 cd portal && npm run lint && npm run typecheck && npm run format && npm run test
 orchestration/tests/run.sh                      # needs the image that dev.sh builds
+runner/tests/container.sh                       # hostile code cannot leave; needs the image too
+node --test editor/tests/*.test.js && editor/tests/container.sh   # VS Code; needs the image too
 node docs/architecture/source/build.mjs         # makes the diagrams again after changing their source
 ```
 
 ## Rules that are never broken
 
-1. **Ports and adapters.** Nexus reaches Airflow, MLflow, the AI and any other outside tool only through an adapter. The ports are `PipelineEngine` (`api/nexus_api/pipelines/engine.py`), `Tracker` (`api/nexus_api/tracker.py`), `RunSource` (`api/nexus_api/training.py`), `Mailer` (`api/nexus_api/mail.py`), and `ChatModel`, `SpeechToText` and `ChoiceSource` (`model.py`, `speech.py` and `choices.py` in `api/nexus_api/assistant/`). The model and the limits of the assistant come from `get_choices()`, never from `get_settings()`. Never call a tool from a router, from the background loop or from the portal. New behaviour goes first into the port, in the words of Nexus, then into the adapter, then into the shared tests in `api/tests/test_engine_contract.py`, `test_tracker.py`, `test_mail_contract.py` or `test_assistant_contract.py`.
+1. **Ports and adapters.** Nexus reaches Airflow, MLflow, the AI and any other outside tool only through an adapter. The ports are `PipelineEngine` (`api/nexus_api/pipelines/engine.py`), `Tracker` (`api/nexus_api/tracker.py`), `RunSource` (`api/nexus_api/training.py`), `Mailer` (`api/nexus_api/mail.py`), `JobRunner` (`api/nexus_api/making/jobs.py`), `Editors` (`api/nexus_api/making/editors.py`), and `ChatModel`, `SpeechToText` and `ChoiceSource` (`model.py`, `speech.py` and `choices.py` in `api/nexus_api/assistant/`). The model and the limits of the assistant come from `get_choices()`, never from `get_settings()`. Never call a tool from a router, from the background loop or from the portal. New behaviour goes first into the port, in the words of Nexus, then into the adapter, then into the shared tests in `api/tests/test_engine_contract.py`, `test_tracker.py`, `test_jobs_contract.py`, `test_editors_contract.py`, `test_mail_contract.py` or `test_assistant_contract.py`.
 2. **Everything is validated with tests.** Every change comes with tests, and they are run before saying that it is finished. Never remove or weaken a test to make it pass. The tests also run in AWS, in UTC: "today" is the day of the bank (`calendar.day_of`), never `date.today()`.
 3. **Customer data stays inside.** Never send records of customers to MLflow or to the AI. Places with fewer than 5 records stay hidden. Single records are only for editors and owners: `_without_records` in `routers/evaluations.py` takes them out of a report, so a chart with a point for each record must be of type `scatter` or `map`. The sample project uses only invented customers. The AI never gets the email of anyone, only the part before the @ (`as_text` in `assistant/tools/__init__.py`).
 4. **No outside map servers.** Maps use our own copy of OpenStreetMap, and the credit "© OpenStreetMap" stays visible.
@@ -52,7 +58,10 @@ node docs/architecture/source/build.mjs         # makes the diagrams again after
 7. **The assistant changes only what the person who asks created**, and only after they confirm it. It never deletes, publishes, or touches people, roles or stages. This is enforced in `ownership.py` and `proposals.py`, never only in the instructions of the AI.
 8. **A share only reads, and shows one thing and what is inside it.** Only `api/nexus_api/sharing.py` decides what it reaches. `routers/shared.py` has only `GET`, and endpoints of projects never accept the key of a link. The Data tab is never shared. Every new address goes in `REACH` in `api/tests/test_sharing.py`. Single records, names of authors and reasons of failures never come out. The key goes in a header, never in an address of the API or in a log.
 
-9. **Medallion: bronze, silver, gold.** Always those names. Only `blocks/nexus_blocks/lake.py` builds a path or writes a version; its test compares every path with the agreed ones, so change `medallion.md` with it. A version never changes, and exists only when its `_manifest.json` is there. Bronze keeps the file as it arrived and is the only level with real ids and personal columns. `NEXUS_ID_KEY` goes only to `data.clean`. Pipelines that follow data are started only by Nexus, in the transaction that writes the versions down. Such a run is asked only with `ask` in `pipelines/datasets.py`, after `hold`, so two files that end at once neither repeat it nor miss it. Functions in `tables.py` do not commit: the router does.
+9. **The code of people runs only in the runner**, never in the API or Airflow, and nobody else opens a model file that is not XGBoost's own (`model.ubj`), nor sends it to MLflow: it can have customers inside. It gets no ids of customers, and the test records only without their answers: Nexus measures the KPIs. What it says is not trusted (`told.py`), and it never goes to viewers, MLflow or the AI. The supervisor reads as root what that code left: it follows no link and waits for nothing. VS Code has a terminal and internet, so data never goes there, and from its network only the API can be reached (`editor/tests/container.sh` checks it). Its key opens one model, only in `routers/editor.py`. A version scores only with the features that it learned from (`_what_changed` in `scoring.py`).
+10. **Medallion: bronze, silver, gold.** Always those names. Only `blocks/nexus_blocks/lake.py` builds a path or writes a version; its test compares every path with the agreed ones, so change `medallion.md` with it. A version never changes, and exists only when its `_manifest.json` is there. Bronze keeps the file as it arrived and is the only level with real ids and personal columns. `NEXUS_ID_KEY` goes only to `data.clean`. Pipelines that follow data are started only by Nexus, in the transaction that writes the versions down. Such a run is asked only with `ask` in `pipelines/datasets.py`, after `hold`, so two files that end at once neither repeat it nor miss it. Functions in `tables.py` do not commit: the router does.
+
+11. **A change never breaks what already works.** Before changing something, look for who uses it (screens, API, pipelines, assistant, scripts, `docker-compose.yml`) and what it needs to keep running. Afterwards, run every check, and open Nexus in the browser to see that the main functions still work: sign in, projects, the assistant answers, Compare, pipelines, Data and the model editor. If something will be removed, replaced, deprecated or no longer used, tell the person **before** doing it: what it is, why, and what to use instead. Name it again in the last message and in the pull request. A function that disappears without a word is a bug.
 
 ## How to write code here
 
@@ -63,6 +72,7 @@ node docs/architecture/source/build.mjs         # makes the diagrams again after
 - Write every change that a person makes to the activity log, with `audit.record(...)` in the same transaction.
 - A change in `models.py` needs a new migration in `api/migrations/versions/`, numbered after the last one. Never edit a migration that is already committed. The API applies them when it starts; if it is already running, `docker compose exec api alembic upgrade head`.
 - When a response changes, change `api/nexus_api/schemas.py` and the portal types (`portal/src/api/types.ts` or `portal/src/pipelines/types.ts`) together.
+- There are two editors of the same files: the one of Nexus is CodeMirror, and **Open in VS Code** opens code-server. Tools for VS Code need a licence that allows it: never the store of Microsoft, Pylance or Copilot there, and never an API key of a person. Each one signs in to Kiro with their own account. The icons of its files come from Material Icon Theme (`portal/file-icons.ts` serves them, `file-icon.tsx` chooses); never draw others.
 - Take chart colours from `portal/src/theme/chart-colors.ts`, in their order.
 - Text on the screens is plain, short English, without jargon.
 
@@ -73,6 +83,7 @@ node docs/architecture/source/build.mjs         # makes the diagrams again after
 | A KPI, chart or model type | One new file in `kpi/nexus_kpi/`; nothing existing is edited. Then update the words of the assistant (`assistant/words.py` says how) |
 | A pipeline block | `@block(...)` in `blocks/nexus_blocks/`, then use it in `templates.py` |
 | A level of data or a check on it | A block with `@block(...)` that publishes with `Step.publish`, its template, and what reads it in `pipelines/datasets.py`. Then `medallion.md` |
+| A library for the code of models | Its exact version in `runner/pyproject.toml`; the first `uv.lock` of each model follows |
 | A chart in Compare | A component in `portal/src/compare/`, plus `chart-kinds.tsx`, `chart-pictures.tsx`, and `ComparisonChart` in `types.ts` and `schemas.py` |
 | A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py`. If it draws municipalities or hexagons, also `WITH_TOWNS` or `WITH_HEXAGONS` in `sharing.py` |
 | A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A new first word of what it says while it works, as "Reading", also goes in `portal/src/assistant/agents-in-words.ts`. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
@@ -113,10 +124,10 @@ The remote is `aws` (CodeCommit, profile `nexus-poc`). `origin`, in GitHub, has 
 
 ## Where it is going
 
-Today Nexus runs only on one computer. The agreed way is one AWS server of 16 GB with a small Kubernetes (k3s) inside, for demonstrations and only with invented data, and later EKS in two zones. So: nothing important is kept only inside k3s; Kubernetes is reached only through ports (`JobRunner` and `Editors`, not built yet); what differs between k3s and EKS goes in settings, never in the code. Making models will follow four pipelines that meet only in what they store: data, features (one feature store, read by both training and production), training (trees or neural networks), and production. The editor in the browser must let people create folders and files; its design is in `design/model-pipelines/`, with the list of trainings as the first page of each model. Of the four, the data pipeline is built, up to the training sets; trainings do not read them yet. `docs/architecture/README.md` has the stages. When a part, a port or a stage changes, change its diagram in `source/` too. The architecture looks like Infrastructure Composer: always white, never a dark mode, lines only between ports and never over a card (the build checks it).
+Today Nexus runs only on one computer. The agreed way is one AWS server of 16 GB with a small Kubernetes (k3s) inside, for demonstrations and only with invented data, and later EKS in two zones. So: nothing important is kept only inside k3s; Kubernetes is reached only through ports (`JobRunner`, today with a folder and the `runner` container, and `Editors`, today with one container for the whole computer; on a server each person needs their own, and that adapter is not built); what differs between k3s and EKS goes in settings, never in the code. Making models follows four pipelines that meet only in what they store: data, features (one feature store, read by both training and production), training (trees or neural networks), and production. The four are built, for binary models: a training is only a try; a version is made from it only if the test meets the limits of `nexus.yaml`; and Nexus scores every customer with the version in production when new features arrive (`making/scoring.py`). Pipelines of Airflow refuse those versions. An approved design is not finished until it works in Nexus: say first what is only a design. `docs/architecture/README.md` has the stages. When a part, a port or a stage changes, change its diagram in `source/` too. The architecture looks like Infrastructure Composer: always white, never a dark mode, lines only between ports and never over a card (the build checks it).
 
 ## When you finish a task
 
-1. Run the checks of the parts you changed, and report any that fail.
+1. Run the checks of the parts you changed, and report any that fail. Check in the browser that the rest still works (rule 11), and say what is no longer there.
 2. Update `README.md` if the way to use, run or extend Nexus changed.
 3. Update this file if something it says is no longer true, or if the next person needs a new rule, command, folder or port. Correct the existing line instead of adding a history of changes, and keep the file under about two pages.

@@ -74,6 +74,26 @@ def test_parameter_store_that_does_not_answer(error):
         store(error=error).read()
 
 
+def test_with_old_keys_the_symbol_stays_and_nexus_says_not_connected(
+    ada, old_aws_keys, monkeypatch
+):
+    with pytest.raises(ChoicesDown, match="too old"):
+        ParameterStore("us-west-2", PATH).read()
+    monkeypatch.setenv("NEXUS_ASSISTANT_PARAMETERS", PATH)
+    config.get_settings.cache_clear()
+    choices._connect.cache_clear()
+    answer = ada.get("/assistant")
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["connected"] is False
+    assert "place" in answer.json()
+
+
+def test_the_keys_that_dev_sh_leaves_when_it_ends_are_no_keys(old_aws_keys, tmp_path):
+    (tmp_path / "keys.json").write_text("{}\n")
+    with pytest.raises(ChoicesDown):
+        ParameterStore("us-west-2", PATH).read()
+
+
 def test_an_empty_path_is_a_mistake_and_not_a_choice():
     with pytest.raises(ChoicesDown, match="nothing in /nexus-poc/assistant"):
         store({}).read()

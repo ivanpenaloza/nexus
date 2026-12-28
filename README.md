@@ -10,13 +10,15 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `api/` | The API (Python, FastAPI, Postgres): accounts, projects, models, evaluations, activity log |
 | `kpi/` | The KPI engine: one file per KPI, chart or model type |
 | `blocks/` | The steps a pipeline is made of: clean, join and separate data; extract, prepare, train, score, evaluate, check |
+| `runner/` | Runs the code that people write for their models, alone: no network, no passwords, with limits |
+| `editor/` | VS Code in the browser, with what a model needs: its extensions, Kiro, and the program that saves the files in Nexus |
 | `orchestration/` | Airflow: its image, and the small builder that turns a published pipeline into a DAG |
 | `seed/` | The sample project: invented customers, models trained with XGBoost, four pipelines |
 | `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
 | `infra/terraform/` | Everything in AWS |
 | `docs/architecture/` | The architecture, from today to the North Star: an interactive page, AWS and UML diagrams |
 | `design/access-catalog/` | The 35 landing and log-in designs the team can choose from |
-| `design/model-pipelines/` | How models will be made, as interactive screens to show to an audience. Open `index.html` |
+| `design/model-pipelines/` | The design of how models are made, as interactive screens to show to an audience. Open `index.html` |
 | `scripts/` | `dev.sh` starts Nexus locally; `maps.sh` downloads the street map; `ci-test.sh` runs every check |
 
 ## Run it on your computer
@@ -35,9 +37,11 @@ Then open http://localhost:5180 and create an account with your email. For now i
 | http://localhost:8180/api/docs | API, with every endpoint documented |
 | http://localhost:8281 | MLflow, with its own login: user `nexus-service`, password in `.env` |
 | http://localhost:8280 | Airflow, with its own login: user `nexus`, password in `.env` |
-| `localhost:5480` | Postgres (user `nexus`, password `nexus`, database `nexus`) |
+| http://localhost:5280 | VS Code. Open it from the files of a model, in Nexus |
 
-Changes to files under `portal/`, `api/`, `kpi/` and `blocks/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 2.2 GB of memory, up to 1.5 GB more while pipelines run, and can never pass 7.2 GB.
+The database has no port on the computer. To look inside: `docker compose exec db psql -U nexus`.
+
+Changes to files under `portal/`, `api/`, `kpi/` and `blocks/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 2.3 GB of memory, up to 1.5 GB more while pipelines run and up to 2 GB more while a model trains. With VS Code open it uses about 1 GB more. It can never pass 13.2 GB.
 
 The first start writes random passwords for the tools to `.env`, which git ignores. Keep that file: without it the tools cannot open their databases again, except after `--reset`. It also has `NEXUS_ID_KEY`, which changes the ids of customers for codes: with another key, new files no longer join with the old ones. `NEXUS_ORGANIZATION` in the same file is the first word of the name of every bucket (up to 13 lower-case letters, digits or hyphens). Choose it before uploading data, because the files do not follow a new name.
 
@@ -53,7 +57,7 @@ The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev
 scripts/seed.sh
 ```
 
-In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons, four pipelines with a month of runs, and data in bronze, silver and gold with a training set. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
+In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons, four pipelines with a month of runs, and data in bronze, silver and gold with a training set. The model has its files, five trainings that really ran in Nexus, and a version that waits for the yes of an owner. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
 
 | Option | What it does |
 |---|---|
@@ -92,12 +96,13 @@ A new account of AWS is in test mode: 200 messages a day, and **only to addresse
 2. **Register model.** Give it a name and say what kind of prediction it makes: binary, multi-class or regression.
 3. **New evaluation.** Upload a `.csv` or `.parquet` file with one row per record, holding the model's prediction and what really happened. Nexus guesses which column is which; correct it if needed. A column with the state code gives the maps of the country; latitude and longitude give also municipalities, streets and drawn areas.
 4. **Read the report**: KPIs, thresholds, KPIs by segment, charts and the map.
-5. **Compare.** On the page of a model, tick two or more evaluations and choose **Compare**. Add or remove charts, and save the comparison for the project; it is then listed in the project's Evaluations tab.
+5. **Compare.** In the project's Evaluations tab, or on the page of a model, tick two or more evaluations and choose **Compare**. Add or remove charts, and save the comparison for the project; it is then listed at the top of that tab.
 6. **Maps.** In the project's Maps tab, choose **Add a map** and pick a kind by its picture.
 7. **Data.** In the project's Data tab, upload a file and say what each column is; see [Data](#data-bronze-silver-and-gold).
-8. **Versions and stages.** Add a version for each retraining, and choose the training run that made it. A project owner moves versions between development, candidate, production and retired.
+8. **Make the model** in Nexus, from its data to its scores; see [Making a model](#making-a-model).
+9. **Versions and stages.** A version is made from a training, or added for a model that was trained somewhere else. A project owner moves versions between development, candidate, production and retired.
 
-Roles in a project: a viewer sees everything except single records (on the maps, and in charts with a point for each record), an editor also registers models, runs evaluations, saves comparisons, and adds and changes maps, an owner also manages people and stages. Someone who is not a member cannot open the project. An owner also shares. Every change, and every time someone opens single records, is listed under the project's Activity tab.
+Roles in a project: a viewer sees everything except single records (on the maps, and in charts with a point for each record), an editor also registers models, writes their files, trains them, scores customers, runs evaluations, saves comparisons, and adds and changes maps, an owner also manages people and stages. Someone who is not a member cannot open the project. An owner also shares. Every change, and every time someone opens single records, is listed under the project's Activity tab.
 
 ## Sharing
 
@@ -163,6 +168,64 @@ Personal data, such as names and telephones, stays in bronze. Changing the rules
 
 Every path, and what is checked in each step: [docs/architecture/medallion.md](docs/architecture/medallion.md).
 
+## Making a model
+
+Four screens, joined by the steps at the top of each one. Open them from a project, with **The whole system**, or from the page of a model.
+
+| Screen | What it is for |
+|---|---|
+| **The whole system** | A map of the process, from the files to the scores, with what the project has in each step |
+| **Data and features** | The sources, the features (tables of gold) and the training set. Take out a source or a feature and see what changes. Press a card to see what it is, why it stopped, and the steps, the log and the code that made it |
+| **Training** | The trainings of the model, first on its page, and its files in the editor |
+| **Production** | The version in use, its results month after month, how much the customers changed, and the scores |
+
+1. **Prepare the training set** in Data and features.
+2. **Create the files.** On the page of the model, Nexus writes the first ones, and they work as they are. Create, rename, move and delete folders and files as you need. They are saved by themselves. The icons are those of Material Icon Theme for VS Code, served by Nexus.
+3. **Train.** Choose trees (XGBoost) or a neural network, change the settings in `nexus.yaml`, and press **Train**. The curves and the log appear while it runs. A training is only a try. It keeps exactly the files and the data that it used, so its files can be opened again later.
+4. **Compare** the trainings, on validation data.
+5. **Make a version.** Nexus scores the test records with the model of that training, measures the KPIs itself, and compares them with the limits of `nexus.yaml`. If one is not met, no version is made.
+6. **Put it in production.** An owner does it; an editor can ask an owner. From then on, Nexus scores every customer each time that new features arrive, and keeps the scores in gold.
+
+| File | What it says |
+|---|---|
+| `nexus.yaml` | What to train, with which settings, and the limits of a version |
+| `training/columns.py` | The features the model learns from |
+| `features/more.py` | Features calculated from others, the same way in training and in production |
+| `training/trees.py`, `training/network.py` | The code that trains |
+| `inference/predict.py` | The code that scores |
+| `tests/` | Tests, which run before each training |
+| `uv.lock` | The version of each library |
+
+### VS Code in the browser
+
+**Open in VS Code**, in the files of a model, opens the complete VS Code inside Nexus. It is for editors and owners.
+
+| What | How |
+|---|---|
+| Files | The same ones as in Nexus. What you save appears in Nexus in a second or two, and the other way round. The bar below says **Saved in Nexus** |
+| Autocomplete | Of Python, with exactly the libraries that a training has |
+| **Train**, in the bar below | Nexus trains with those files, where the data is. The checks and the log appear in the panel |
+| **Kiro**, in the bar below | The AI assistant of AWS for code, in the terminal. The first time it asks how to sign in and gives a link and a code |
+| Extensions | Python, Pyright (basedpyright), Ruff, the debugger, Jupyter, Error Lens, autoDocstring, Python Indent, YAML, TOML and Material Icon Theme. Others can be added from Open VSX |
+
+- **If two people change the same file**, nothing is lost: VS Code shows both texts and asks which one stays.
+- **There is no data in VS Code**, on purpose. It has a terminal and internet, so records of customers never go there. To try the code with data, press **Train**. To try something in the terminal or in a notebook, invent a small table.
+- The key that VS Code has opens only the files and trainings of one model, and ends with the session of the person.
+- **Licences.** VS Code here is code-server, which is open source (MIT) and uses the Open VSX store. The store of Microsoft is only for Microsoft's own VS Code, so Pylance and GitHub Copilot are not here.
+- **Kiro needs an account and a licence.** On your own computer you can use a personal account. For the code of a company, use only the subscription of the company. To leave Kiro out, write `NEXUS_EDITOR_KIRO=no` in `.env` and start `scripts/dev.sh` again.
+- If the network does not let the computer download VS Code or Kiro, `scripts/dev.sh` says so, and Nexus works with its own editor.
+- On one computer there is one VS Code for everybody who uses it, with one terminal and one login of Kiro. A server needs one container for each person: that adapter of `Editors` is not built yet, and Nexus refuses to use this one outside a computer.
+- To change the extensions, edit `editor/extensions.txt`, with exact versions.
+
+### What to know
+
+- **The code runs alone.** The `runner` container has no network and no passwords, and each training has limits of time, memory and disk. The code never gets the ids of customers, nor the test records with their answers.
+- **Changing the features never changes a version in silence.** The version in production gets only the features that it learned from, so adding others is safe. If one of them is taken out, or comes from another place, Nexus stops scoring with that version and says why in Production.
+- If the runner stops while it scores the customers, Nexus asks for the scores again, three times at most.
+- **Only models of yes or no** (binary) can be made here. The others are registered and evaluated as before.
+- `NEXUS_OTHER_APPROVER=true` stops the person who made a version from putting it in production. It is off by default.
+- The libraries are those of `runner/pyproject.toml`: XGBoost, scikit-learn, pandas, NumPy and PyArrow. To add one, write its exact version there and start `scripts/dev.sh` again.
+
 ## Pipelines
 
 A pipeline is a chain of blocks that Nexus runs by itself. Three kinds are for one model: **score** the customers of each day and check the result, **train** a new version and evaluate it, and **repeat** an evaluation. The others **follow the data**: Nexus makes them with the tables and starts them when a file arrives, so they have no time of their own. Airflow runs them; people work in Nexus.
@@ -180,7 +243,7 @@ A viewer sees everything except the tables with single customers; editors and ow
 
 A published pipeline never changes: another time or other settings make another version, and each run remembers its own. If Airflow is off, reading still works and the runs people ask for wait until it is back. Times that passed while this computer was off are shown as missed, and can be run as past days.
 
-The blocks for scoring and training still read the invented customers of the sample project, not the tables of the Data tab.
+The blocks for scoring and training still read the invented customers of the sample project, and cannot use versions made in the editor: Nexus scores with those by itself.
 
 ### To add a block
 
@@ -193,8 +256,10 @@ Nexus never talks to Airflow, MLflow or the service that sends mail directly. It
 | Port | Adapter | What passes through it |
 |---|---|---|
 | `PipelineEngine` in `api/nexus_api/pipelines/engine.py` | `api/nexus_api/pipelines/airflow/` | Publish, start, stop, run again, mark, read runs and logs |
-| `Tracker` in `api/nexus_api/tracker.py` | `api/nexus_api/mlflow_tracker.py` | Send evaluations and stages, bring registered versions |
+| `Tracker` in `api/nexus_api/tracker.py` | `api/nexus_api/mlflow_tracker.py` | Send trainings with their models, evaluations and stages; bring registered versions |
 | `RunSource` in `api/nexus_api/training.py` | `MlflowRuns` in the same file | Read training runs for Compare |
+| `JobRunner` in `api/nexus_api/making/jobs.py` | `folder_jobs.py`, beside it | Run the code of a model, follow it, stop it |
+| `Editors` in `api/nexus_api/making/editors.py` | `one_editor.py`, beside it | Open the files of a model in VS Code |
 | `Mailer` in `api/nexus_api/mail.py` | `api/nexus_api/ses.py` | Send a message |
 
 For another engine, write a class with the methods of `PipelineEngine`, choose it in `_connect` of `engine.py`, and add it to the places in `api/tests/test_engine_contract.py`. The same tests then run against an engine in memory, the Airflow adapter over a simulated Airflow, and the new one. No screen changes, and a test fails if any other file knows Airflow.
@@ -210,6 +275,7 @@ NEXUS_LIVE_AIRFLOW=yes NEXUS_LIVE_MLFLOW=yes ../.venv/bin/pytest -n0 -k real \
 ### What Nexus writes to MLflow
 
 - Each finished evaluation, as a run in the experiment `<project>/<model>/evaluations`, with its KPIs. Never records of customers.
+- Each finished training of the editor, as a run in the experiment `<project>/<model>`, with its settings and curves. The model file goes too when it is from XGBoost; any other kind can have records of customers inside, so it stays in Nexus. Its version is registered when it is made.
 - The stage of each version, as a tag, and the alias `production` on the one that is in production in Nexus.
 
 Versions that someone registers in MLflow as `<project>.<model>` appear in Nexus by themselves. A version that a person made in Nexus is never replaced: the one from MLflow takes the next free number, and its notes say so.
@@ -296,6 +362,8 @@ The AI decides each time whom to ask and how to say it, so the words, the second
 ### Connect it on your computer
 
 Without this it says that it is not connected, and the rest of Nexus works.
+
+Its AWS keys last one hour, and `scripts/dev.sh` renews them while it runs. If Nexus was started with `docker compose up` alone, or your AWS sign-in ended, its symbol stays on the screen, and the chat says that it is not connected or that the AI service does not accept Nexus. Sign in to AWS, and start `scripts/dev.sh` if it is not running: in about a minute it works again, without opening the page again.
 
 1. In the AWS account of the proof of concept, accept the agreement of the Claude model in Amazon Bedrock. Today it is **Sonnet 4.6**, the strongest that suits it among those open in this account. New accounts have a limit of 0 tokens a minute for Opus 4.7, Sonnet 5 and later, which only AWS Sales can raise; `aws service-quotas list-service-quotas --service-code bedrock` shows it. Opus 5.6 also needs AWS to keep questions and answers for 30 days.
 2. Create what it needs, after reading the plan:
@@ -385,7 +453,7 @@ The KPI then appears in the portal for binary models whenever a column is chosen
 scripts/ci-test.sh
 ```
 
-It runs lint, formatting and tests for `kpi/`, `api/`, `blocks/` and `seed/`, the tests of `orchestration/` when its image is on the computer, lint, types, formatting, tests and build for `portal/`, and Terraform validation. It needs Python with `uv`, Node 22 or newer, and Terraform. The same script runs in AWS for every pull request.
+It runs lint, formatting and tests for `kpi/`, `api/`, `blocks/`, `seed/`, `runner/` and `editor/`, the tests of `orchestration/` when its image is on the computer, lint, types, formatting, tests and build for `portal/`, and Terraform validation. It needs Python with `uv`, Node 22 or newer, and Terraform. The same script runs in AWS for every pull request.
 
 ## Branches
 
@@ -404,7 +472,10 @@ Nothing is deployed at the moment: the platform is being built locally first, so
 
 ## Not built yet
 
-- Training and scoring with the tables of the Data tab, and a screen to build a pipeline block by block.
+- VS Code on a server, with one container for each person.
+- In the editor: branches, models that are not of yes or no, and training again by itself or telling the owners when the AUC falls.
+- Sources that are not files: the map of Data and features shows Data lake and Databases as not connected.
+- A screen to build a pipeline block by block.
 - Deleting a table, or one customer from every level.
 - Messages by mail or chat when a run fails; today the Pipelines screen says which ones need a person.
 - Deleting the files of old runs.

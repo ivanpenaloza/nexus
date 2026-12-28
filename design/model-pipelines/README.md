@@ -1,8 +1,8 @@
-# How models will be made in Nexus: interactive designs
+# How models are made in Nexus: interactive designs
 
 **Open [index.html](index.html) with a double click.** It is one file, it works without internet, and it can be sent to anyone.
 
-These are designs, for showing the idea. Most of what they show is not built yet; on the map, each part says "Works today" or "New".
+These are the designs, for showing the idea to an audience. **The four screens are built in Nexus** since 2026-12-27 and work with real data: open a project and choose **The whole system**. What is still only here: telling the owners or training again when the AUC falls, and sources that are not files.
 
 | Screen | What to show |
 |---|---|
@@ -15,7 +15,7 @@ What is done in one screen stays there while the page is open. Reload the page t
 
 The customers are invented. The AUC, the KS and the changes of the features are real results of the sample project; the score in the example of the API is invented.
 
-The design of the training was chosen on 2026-12-27 from five: everything inside the editor. The list of trainings, as in MLflow, will be the first page of each model.
+The design of the training was chosen on 2026-12-27 from five: everything inside the editor. The list of trainings, as in MLflow, is the first thing on the page of each model.
 
 ## Changing it
 
