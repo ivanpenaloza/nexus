@@ -18,6 +18,7 @@ from nexus_api.routers import (
     datasets,
     editor,
     evaluations,
+    gate,
     making,
     maps,
     pipelines,
@@ -43,6 +44,7 @@ api.include_router(datasets.router)
 api.include_router(making.everything)
 api.include_router(making.router)
 api.include_router(editor.router)
+api.include_router(gate.router)
 api.include_router(pipelines.everywhere)
 api.include_router(pipelines.router)
 api.include_router(assistant.router)

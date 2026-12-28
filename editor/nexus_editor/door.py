@@ -141,7 +141,7 @@ class Benches:
         self.limits = limits or Limits()
         self.work, self.notes, self.address = home / "work", home / ".nexus" / "work", address
         self.open_ones: dict[str, Bench] = {}
-        self.lock = threading.Lock()
+        self.lock, self.began = threading.Lock(), time.monotonic()
         for file in self.notes.glob("*/*/*/key"):
             # The container started again; a window that was open goes on.
             bench = self._bench(str(file.parent.relative_to(self.notes)), file.read_text())
@@ -185,6 +185,10 @@ class Benches:
             raise Wrong("This folder is not of a model of Nexus.")
         found.seen = time.monotonic()
         return found
+
+    def quiet_for(self) -> float:
+        """Seconds since a window of any model was open, or since this started."""
+        return time.monotonic() - max([self.began, *(one.seen for one in self.open_ones.values())])
 
     def turn(self) -> None:
         for place, bench in list(self.open_ones.items()):

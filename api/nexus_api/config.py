@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     editor_door: str = ""
     editor_screen: str = ""
     editor_password: SecretStr = SecretStr("")
+    # One container for everybody of a computer, or one Pod for each person in Kubernetes. For the
+    # second: its image, where a Pod finds this API, and the folder with the home of each person.
+    editors_place: Literal["beside", "kubernetes"] = "beside"
+    editor_image: str = ""
+    editor_api: str = ""
+    editor_homes: str = "/editors"
+    editor_namespace: str = "nexus-editors"
     # Whether a version needs someone else than its author to go to production.
     other_approver: bool = False
     # Where Nexus leaves the pipelines for Airflow to read.

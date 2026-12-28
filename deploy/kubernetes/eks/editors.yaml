@@ -1,0 +1,39 @@
+# The homes of VS Code, in the shared file system, and the way between VS Code and Nexus, which is
+# in the namespace "nexus" of the same cluster.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-homes
+spec:
+  capacity:
+    storage: 8Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-editors
+    name: homes
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "s3files:<file-system>:/editors"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nexus
+  namespace: nexus-editors
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: nexus }
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 8090 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: nexus }
+      ports:
+        - { protocol: TCP, port: 8000 } # the API

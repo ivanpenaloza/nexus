@@ -181,6 +181,7 @@ case "$*" in
     else echo "Plan: 10 to add, 0 to change, 0 to destroy."; fi ;;
   *" apply "*) [ "$(cat "$plan")" = "$stack" ] && [ ! -f "$ACCOUNT/$stack.fails" ] && touch "$ACCOUNT/$stack" ;;
   *" output -raw url") echo https://nexus.test ;;
+  *" output -raw editor_url") echo https://code.test ;;
   *" output -raw images") echo registry.test/nexus ;;
   *" output "*) echo "${*: -1}" ;;
 esac
@@ -220,6 +221,8 @@ case "$*" in
   *checkip*) echo 198.51.100.7 ;;
   *Upgrade*) printf 101 ;;
   *http://203*) printf 000 ;;
+  *https://code.test/enter*) printf 405 ;;
+  *https://code.test/*) printf 403 ;;
   *http_code*api/projects*) printf 401 ;;
   *http_code*) printf 200 ;;
   *) printf '{"status":"ok","environment":"dev"}' ;;
@@ -314,10 +317,13 @@ grep -q "Nexus is ready: https://nexus.test" "$FOLDER/out" || wrong "it does not
 grep -q "scripts/server.sh seed you@company.test" "$FOLDER/out" || wrong "it does not say how to add the person"
 grep -q 'there: .*nexus.sh seed $' "$SAID" || wrong "the sample project was not made without the person"
 for file in docker-compose.yml version scripts/db-setup.sh deploy/kubernetes/k3s/kustomization.yaml \
-  deploy/server/{compose.yml,nexus.sh,cluster.sh,long.sh} deploy/server/units/k3s-agent.service; do
+  deploy/kubernetes/editors/kustomization.yaml deploy/server/{compose.yml,nexus.sh,cluster.sh,long.sh} deploy/server/units/k3s-agent.service; do
   [ -f "$ACCOUNT/programs/$file" ] || wrong "$file was not published"
 done
 
+for part in api runner airflow mlflow seed editor gate; do
+  grep -q "docker push --quiet registry.test/nexus:$part-" "$SAID" || wrong "the image $part was not published"
+done
 grep -q "there: docker inspect .*nexus-api-1 | grep -q ':api-$(cat "$ACCOUNT/programs/version")\$'" "$SAID" ||
   wrong "it says that a version is on without looking"
 for file in infra/terraform/stacks/server/first-boot{,-long}.sh.tftpl; do

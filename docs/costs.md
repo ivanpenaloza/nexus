@@ -37,7 +37,7 @@ All three are calculated in the same way: on from Monday to Friday, 8:00 to 18:0
 | Tax, 16% | 11.66 | 35.55 | 42.63 |
 | **Total** | **84.51** | **257.75** | **309.06** |
 
-- **Now** has no machines for code: the price assumes that people use VS Code on their own computers, which is not built yet. On the server they use the simple editor of Nexus.
+- **Now** has no machines for code: VS Code in the browser runs in the same server, for three people at once. While it is full, the others use the simple editor of Nexus. The price assumes that later people use VS Code on their own computers, which is not built yet.
 - **EKS** has two machines for code, because one is enough for 8 people. Without them it is $191, and the North Star is $242.
 - In EKS, the cluster and its load balancer are paid also at night: together they are about $105 with tax.
 

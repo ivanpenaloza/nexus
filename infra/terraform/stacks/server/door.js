@@ -1,5 +1,7 @@
 // Runs in CloudFront before each request. Terraform writes the list of addresses in its place.
 var ALLOWED = /*ALLOWED*/ [];
+// Where the address is the one of VS Code, no path is changed.
+var IS_PORTAL = true;
 
 function number(ip) {
   var parts = ip.split('.');
@@ -32,6 +34,7 @@ function handler(event) {
       body: 'Nexus opens only from authorised networks.',
     };
   }
+  if (!IS_PORTAL) return request;
   // The portal is one page: any address that is not a file nor the API gives that page.
   var last = request.uri.split('/').pop();
   if (request.uri.indexOf('/api/') !== 0 && last.indexOf('.') === -1) request.uri = '/index.html';

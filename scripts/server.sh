@@ -427,7 +427,7 @@ can_publish() {
 
 publish() {
   can_publish
-  local version images part running name file folder
+  local version images part running name file folder options
   version=$(git rev-parse --short=12 HEAD)
   images=$(output images)
   turn_on
@@ -438,14 +438,17 @@ $running"
 
   aws ecr get-login-password | docker login --username AWS --password-stdin "${images%%/*}"
   for part in api:api/Dockerfile:. runner:runner/Dockerfile:. airflow:orchestration/Dockerfile:. \
-    mlflow:deploy/mlflow/Dockerfile:deploy/mlflow seed:seed/Dockerfile:.; do
+    mlflow:deploy/mlflow/Dockerfile:deploy/mlflow seed:seed/Dockerfile:. editor:editor/Dockerfile:. \
+    gate:deploy/server/gate/Dockerfile:deploy/server/gate; do
     IFS=: read -r name file folder <<<"$part"
     if docker manifest inspect "$images:$name-$version" >/dev/null 2>&1; then
       say "$name: already there"
       continue
     fi
     say "$name: making it..."
-    docker build --quiet --platform linux/amd64 --file "$file" --tag "$images:$name-$version" "$folder"
+    options=()
+    [ "$name" != editor ] || options=(--build-arg "KIRO=${NEXUS_EDITOR_KIRO:-yes}")
+    docker build --quiet --platform linux/amd64 ${options[@]+"${options[@]}"} --file "$file" --tag "$images:$name-$version" "$folder"
     docker push --quiet "$images:$name-$version"
   done
 
@@ -483,7 +486,7 @@ systemctl restart nexus; systemctl is-active nexus && journalctl -u nexus -n 5 -
 }
 
 test_it() {
-  local url address failed=0 where
+  local url address failed=0 where editor
   url=$(output url)
   try() { if [ "$2" = "$3" ]; then say "ok      $1"; else say "FAILED  $1: $2, and it should be $3"; failed=1; fi; }
   code() { curl -s -o /dev/null -m 60 -w '%{http_code}' "$@" || true; }
@@ -496,10 +499,13 @@ test_it() {
   try "The machine of the long trainings exists" "$where" yes
   address=$(aws ec2 describe-instances --instance-ids "$(output machine)" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
   try "The server is closed to the internet" "$(code -m 8 "http://$address/api/health")" 000
+  editor=$(output editor_url)
+  try "VS Code is closed to who does not come from Nexus" "$(code "$editor/")$(code "$editor/enter")" 403405
+  try "The gate of VS Code is closed to the internet" "$(code -m 8 "http://$address:8080/")" 000
   try "The voice and other two-way lines arrive" "$(curl -s -o /dev/null -m 20 --http1.1 -w '%{http_code}' \
     -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
     -H 'Sec-WebSocket-Key: bmV4dXMtbmV4dXMtMTIzNA==' "$url/api/assistant/speech" || true)" 101
-  on_server 120 "$(cat <<'THERE'
+  on_server 300 "$(cat <<'THERE'
 set -e
 docker ps --format '{{.Names}}: {{.Status}}'
 if docker exec nexus-api-1 python -c 'import urllib.request as u
@@ -525,6 +531,46 @@ try "Nexus is not the owner of Kubernetes" "$(may '*' '*' --all-namespaces)" no
 rules=$(kube -n nexus-jobs get networkpolicy -o 'jsonpath={range .items[*]}{.spec}{"\n"}{end}' 2>&1)
 try "The code of people is closed to the network" "$(grep '"podSelector":{}' <<<"$rules" | grep '"Ingress"' | grep '"Egress"' |
   grep -vcE '"(in|e)gress":' || true)" 1
+# A Pod as the VS Code of a person, that tries to reach everything.
+kube -n nexus-editors delete pod check --ignore-not-found >/dev/null
+here=$(sed -n 's/^NEXUS_SERVER_ADDRESS=//p' /run/nexus/settings) base=$(sed -n 's/^NEXUS_DB_HOST=//p' /run/nexus/settings)
+mlflow=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' nexus-mlflow-1)
+kube apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: { name: check, namespace: nexus-editors }
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  nodeSelector: { nexus/editors: "yes" }
+  dnsPolicy: None
+  dnsConfig: { nameservers: [169.254.169.253] }
+  securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: check
+      image: $(sed -n 's/^NEXUS_IMAGES=//p' /run/nexus/settings):editor-$(cat /opt/nexus/version)
+      securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+      args: ["$here:80", "pypi.org:443", "$here:8080", "$here:6443", "$here:10250", "$here:22", "$base:5432", "$mlflow:5000", "169.254.169.254:80"]
+      command:
+        - python
+        - -c
+        - |
+          import socket, sys, time
+          time.sleep(3)  # the rules arrive a moment after the Pod
+          for one in sys.argv[1:]:
+              host, port = one.split(":")
+              try:
+                  socket.create_connection((host, int(port)), timeout=3).close()
+                  print("yes", end="")
+              except OSError:
+                  print("no", end="")
+YAML
+for _ in $(seq 45); do
+  case "$(kube -n nexus-editors get pod check -o 'jsonpath={.status.phase}')" in Succeeded | Failed) break ;; esac
+  sleep 2
+done
+try "VS Code reaches the API and the internet, and nothing else of ours" "$(kube -n nexus-editors logs check 2>&1)" yesyesnonononononono
+kube -n nexus-editors delete pod check --wait=false >/dev/null
 name=$(sed -n 's/^NEXUS_ORGANIZATION=//p' /run/nexus/settings)
 for folder in files/$name-nexus-dev-{bronze,silver,gold,ml} long-jobs; do
   try "The folder of S3 ${folder#files/"$name"-}" "$(mountpoint -q "/srv/nexus/$folder" && echo open || echo closed)" open
@@ -544,7 +590,7 @@ status() {
   say "The machine of the long trainings: $(machine_state long_machine || echo unknown)"
   [ "$state" = running ] || return 0
   answers || { say "It is still starting."; return 0; }
-  on_server 120 "docker ps --format '{{.Names}}: {{.Status}}'; echo; journalctl -u nexus -u nexus-sleep -n 25 --no-pager -o cat; echo; echo Trainings:; k3s kubectl -n nexus-jobs get pods -o wide; echo; echo Running now:; $NEXUS_SH busy"
+  on_server 120 "docker ps --format '{{.Names}}: {{.Status}}'; echo; journalctl -u nexus -u nexus-sleep -n 25 --no-pager -o cat; echo; echo Trainings:; k3s kubectl -n nexus-jobs get pods -o wide; echo; echo VS Code:; k3s kubectl -n nexus-editors get pods; echo; echo Running now:; $NEXUS_SH busy"
 }
 
 turn_off() {

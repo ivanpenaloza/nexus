@@ -68,6 +68,8 @@ server_compose() {
     NEXUS_ID_KEY=x NEXUS_EDITOR_PASSWORD=x NEXUS_DB_PASSWORD=x NEXUS_DB_HOST=database \
     NEXUS_IMAGES=images NEXUS_VERSION=1 NEXUS_DATA=/srv/nexus NEXUS_KEYS=/run/nexus/keys \
     NEXUS_CLUSTER=/run/nexus/cluster NEXUS_LONGEST_WORK_HOURS=168 \
+    NEXUS_SERVER_ADDRESS=10.0.0.1 NEXUS_EDITOR_SCREEN=https://code.test NEXUS_EDITOR_HOST=code.test \
+    NEXUS_PORTAL_URL=https://nexus.test \
     docker compose --env-file /dev/null -f "$ROOT/docker-compose.yml" \
     -f "$ROOT/deploy/server/compose.yml" --profile seed config --format json)
   "$VENV/bin/python" "$ROOT/scripts/tests/server_compose.py" "$ROOT" <<<"$all"
@@ -96,6 +98,11 @@ local_files() {
   for script in nexus long cluster; do bash -n "$ROOT/deploy/server/$script.sh"; done
   "$ROOT/scripts/tests/dev.sh"
   "$ROOT/scripts/tests/server.sh"
+  if docker image inspect "${NEXUS_GATE_IMAGE:-nexus-gate}" python:3.12-slim >/dev/null 2>&1; then
+    "$ROOT/scripts/tests/gate.sh"
+  else
+    echo "Skipped: the image nexus-gate is not on this computer. deploy/server/gate/Dockerfile makes it."
+  fi
 }
 
 orchestration() {

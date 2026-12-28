@@ -362,3 +362,18 @@ def test_what_a_window_left_arrives_by_the_door(make, nexus, tmp_path):
     finally:
         served.shutdown()
         served.server_close()
+
+
+def test_it_knows_since_when_nobody_has_it_open(tmp_path, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(door.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(door.Mirror, "open", lambda self: None)
+    monkeypatch.setattr(door.Mirror, "turn", lambda self: None)
+    benches = door.Benches(tmp_path, "http://nexus")
+    now[0] += 5
+    assert benches.quiet_for() == 5
+    folder = benches.open("p1", "project", "model", "key")
+    now[0] += 7
+    assert benches.quiet_for() == 7
+    benches.of(folder)  # a window asks how it is going
+    assert benches.quiet_for() == 0

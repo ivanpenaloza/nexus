@@ -36,13 +36,17 @@ class OneEditor:
         return cls(door, settings.editor_screen, settings.editor_password.get_secret_value())
 
     def open(self, bench: Bench, key: str, left: Sequence[Unsaved] = ()) -> Entrance:
-        try:
-            kept = json.dumps([asdict(one) for one in left])
-            folder = self._ask("/open", bench, key=key, left=kept)["folder"]
-        except (httpx.HTTPError, ValueError, KeyError) as no:
-            raise EditorsDown(OFF) from no
+        folder = self.leave(bench, key, left)
         to = urlencode({"to": f"/?{urlencode({'folder': folder})}"})
         return Entrance(f"{self.screen}/login?{to}", {"password": self.password})
+
+    def leave(self, bench: Bench, key: str, left: Sequence[Unsaved]) -> str:
+        """The folder with the files of the model, ready to be opened."""
+        try:
+            kept = json.dumps([asdict(one) for one in left])
+            return self._ask("/open", bench, key=key, left=kept)["folder"]
+        except (httpx.HTTPError, ValueError, KeyError) as no:
+            raise EditorsDown(OFF) from no
 
     def settle(self, bench: Bench, *, to_train: bool = False) -> str | None:
         try:
@@ -57,7 +61,7 @@ class OneEditor:
         answer = self.door.post(
             path,
             json=about | more,
-            headers={"X-Nexus-Door": self.password},
+            headers={"X-Nexus-Door": self.password} if self.password else {},
             timeout=MOST_WAIT if path == "/settle" else self.door.timeout,
         )
         answer.raise_for_status()

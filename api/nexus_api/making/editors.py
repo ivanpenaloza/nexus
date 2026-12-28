@@ -1,8 +1,7 @@
 """VS Code in the browser. Nexus only knows this port; where each one runs is an adapter.
 
-Today it is one container beside Nexus (``one_editor``), for the people of one computer. In
-Kubernetes each person has their own: write a class with the methods of ``Editors``, choose it in
-``_connect`` and add it to ``tests/test_editors_contract.py``.
+On one computer it is one container beside Nexus (``one_editor``). In Kubernetes, as on the server,
+each person has their own (``person_editors``), and there Nexus also says who goes in: ``Gate``.
 """
 
 from __future__ import annotations
@@ -12,7 +11,7 @@ import secrets
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Protocol
 
@@ -33,6 +32,7 @@ class Bench:
     person: int
     project: str
     model: str
+    session: str = field(default="", compare=False)  # its digest: VS Code closes with it
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,28 @@ class Editors(Protocol):
         VS Code is not on, there is nothing to wait for: it answers None and never raises."""
 
 
+@dataclass(frozen=True)
+class Way:
+    """Where the VS Code of a person is, and what opens it. The browser never sees either."""
+
+    address: str
+    cookie: str
+
+
+class Gate(Protocol):
+    """What the one at the door of VS Code asks Nexus, where each person has their own."""
+
+    def enter(self, ticket: str) -> str | None:
+        """The pass of a session, in exchange for the ticket of ``Entrance``. None if it is not
+        one, or if it is old."""
+
+    def session_of(self, given: str) -> str | None:
+        """The digest of the session of a pass. Whoever asks has to see that it did not end."""
+
+    def way(self, person: int) -> Way | None:
+        """None when that person has no VS Code now."""
+
+
 # Few on purpose: two models that share one only wait for each other a moment.
 _TURNS = [threading.Lock() for _ in range(32)]
 MOST_TURN = 10.0  # seconds; an opening takes less than one, unless VS Code does not answer
@@ -113,9 +135,19 @@ def get_editors() -> Editors | None:
     return _connect()
 
 
+def get_gate() -> Gate | None:
+    """None where VS Code is one for everybody, or there is none."""
+    place = _connect()
+    return place if hasattr(place, "way") else None
+
+
 @lru_cache
 def _connect() -> Editors | None:
     settings = get_settings()
+    if settings.editors_place == "kubernetes":
+        from nexus_api.making.person_editors import connect
+
+        return connect(settings) if settings.editor_screen else None
     if not settings.editor_door:
         return None
     from nexus_api.making.one_editor import OneEditor

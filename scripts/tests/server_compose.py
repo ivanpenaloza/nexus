@@ -6,8 +6,8 @@ import sys
 root = sys.argv[1]
 everything = json.load(sys.stdin)
 services = everything["services"]
-# No runner: each training is a Pod of Kubernetes.
-RUN_HERE = {"api", "mlflow", "db-setup", "seed"} | {
+# No runner nor editor: each training, and the VS Code of each person, is a Pod of Kubernetes.
+RUN_HERE = {"api", "gate", "mlflow", "db-setup", "seed"} | {
     f"airflow-{part}" for part in ("setup", "api", "reader", "scheduler")
 }
 assert set(services) == RUN_HERE, f"other containers: {set(services) ^ RUN_HERE}"
@@ -25,8 +25,8 @@ for name, one in services.items():
     assert settings.get("NEXUS_ENVIRONMENT", "dev") == "dev", f"{name} is not of this server"
     assert "@db:" not in json.dumps(settings), f"{name} looks for a database in a container"
     for port in one.get("ports", []):
-        is_api = name == "api" and port["published"] == "80"
-        assert is_api or port.get("host_ip") == "127.0.0.1", f"{name} opens {port}"
+        is_public = (name, port["published"]) in {("api", "80"), ("gate", "8080")}
+        assert is_public or port.get("host_ip") == "127.0.0.1", f"{name} opens {port}"
 
 hours = services["api"]["environment"]["NEXUS_LONGEST_WORK_HOURS"]
 assert hours == "168", f"work of days would end after {hours} hours"
@@ -42,6 +42,17 @@ assert {"/data", "/jobs", "/long-jobs"} <= set(folders), f"the API has no {folde
 assert told["NEXUS_LONG_JOBS_FOLDER"] == "/long-jobs", "the long trainings go to another folder"
 assert told["NEXUS_KUBERNETES_CONFIG"] == "/cluster/config", "the API looks for another key"
 assert folders["/cluster"].get("read_only"), "the API could change its key of Kubernetes"
+# VS Code: one for each person, in an address that is not the one of Nexus.
+assert told["NEXUS_EDITORS_PLACE"] == "kubernetes", "everybody would share one VS Code"
+assert not told["NEXUS_EDITOR_DOOR"], "the API would look for the VS Code of a computer"
+assert told["NEXUS_EDITOR_IMAGE"] == f"images:editor-{version}", "VS Code is of another version"
+assert told["NEXUS_EDITOR_API"] == "http://10.0.0.1:80", "VS Code would not find the API"
+assert told["NEXUS_EDITOR_SCREEN"] == "https://code.test", "the browser would not find VS Code"
+assert "/editors" in folders, "the API cannot make the home of a person"
+gate = services["gate"]
+assert gate["environment"]["NEXUS_EDITOR_HOST"] == "code.test", "VS Code would refuse its page"
+assert gate["read_only"] and gate["cap_drop"] == ["ALL"] and not gate.get("volumes")
+assert not [key for key in gate["environment"] if "PASSWORD" in key], "the gate needs no password"
 with_cluster = {
     name
     for name, one in services.items()

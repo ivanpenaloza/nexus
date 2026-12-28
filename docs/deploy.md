@@ -124,7 +124,7 @@ Your answers are in `terraform.tfvars` files that git ignores, in `infra/terrafo
 | Accept the agreement of the Claude model, in the console of Amazon Bedrock, if the assistant does not answer | It is a contract of the company |
 | Create your account in Nexus, and then `scripts/server.sh seed you@company.com` | It puts you in the sample project. Running `install` again also does it |
 
-A new account of AWS only sends mail to addresses that accepted. For more people, write them in `test_receivers`, in `infra/terraform/stacks/mail/terraform.tfvars`, and run `install` again. For everybody, ask AWS to take Amazon SES out of its test mode.
+If Nexus says that it cannot send mail to an address, `scripts/server.sh account you@company.com` lets that person create it without mail. A new account of AWS only sends mail to addresses that accepted. For more people, write them in `test_receivers`, in `infra/terraform/stacks/mail/terraform.tfvars`, and run `install` again. For everybody, ask AWS to take Amazon SES out of its test mode.
 
 The sample people, as `lucia@nexus.example`, use the password in Parameter Store, `/nexus-server/passwords/NEXUS_SEED_PASSWORD`.
 

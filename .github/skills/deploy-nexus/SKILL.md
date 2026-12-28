@@ -27,7 +27,7 @@ Ask, and wait for the answer:
 - before `install`, whether they know the answers that it asks for: the table of step B.2. They write them in the terminal, not in the chat;
 - when `install` says that something would be destroyed or replaced. Say what it is, and why, before anything else.
 
-**`scripts/server.sh install`, `prepare` and `apply` are run by the person, in their own terminal.** They ask for a yes that you must not write. You can run `check`, `plan`, `publish`, `test`, `status` and `seed`. After a `plan`, say how many things would be created, changed and destroyed, and the price that it says: about $85 a month for 10 people, explained in `docs/costs.md`. Never run `terraform apply` or `terraform destroy` in another way, nor `-auto-approve`.
+**`scripts/server.sh install`, `prepare` and `apply` are run by the person, in their own terminal.** They ask for a yes that you must not write. You can run `check`, `plan`, `publish`, `test`, `status` and `seed`. `account` lets a person in without a code: only when the person who installs asks for it. After a `plan`, say how many things would be created, changed and destroyed, and the price that it says: about $85 a month for 10 people, explained in `docs/costs.md`. Never run `terraform apply` or `terraform destroy` in another way, nor `-auto-approve`.
 
 ## Never
 

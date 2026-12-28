@@ -49,7 +49,7 @@ What is inside the $85, before tax:
 
 **What costs nothing, and why:** there is no domain, because CloudFront gives an address; no encryption key of our own, because those of AWS are free; no logs in CloudWatch, because they stay on the server; and no firewall (WAF), because a small function of CloudFront lets in only our addresses. CloudFront, its private link to the server, Parameter Store and the budget are inside the free amounts of AWS.
 
-**The $85 counts on VS Code on the computer of each person, and that is NOT built yet.** Until it is, people write in the simple editor of Nexus, which costs nothing.
+**With the $85, three people can have VS Code in the browser open at once.** It runs in the same server, so it costs nothing more. While it is full, the others write in the simple editor of Nexus. For everybody, VS Code goes on the computer of each person, and that is NOT built yet.
 
 These are estimates, with the public prices of AWS in Oregon on 28 December 2026. The machines, the disks and the hours come from the code; the files, the questions and the tests are guesses until there is a month of real use. `node docs/architecture/source/costs.mjs` shows every line. Change a price or a size there, and the build says which texts to correct.
 
@@ -61,6 +61,7 @@ These are estimates, with the public prices of AWS in Oregon on 28 December 2026
 | Screens | Files in S3. They open even when the server is off, and then say when it opens |
 | Nexus, MLflow, Airflow | The same Docker Compose as on a computer, in one `r6a.large` (2 processors, 16 GB) |
 | Trainings | K3s, a small Kubernetes, in the same server. Each training and each score is a Pod: no network, no passwords, and only the folder of its job. One short training at a time; the others wait. A score does not wait |
+| VS Code in the browser | Each person has their own, a Pod of K3s: no data, no passwords, and it reaches only the API of Nexus and the internet. It has an address of its own in CloudFront, and a small gate in the server takes each person to theirs. It ends 10 minutes after they close it, and their files stay |
 | Long trainings | Another machine, `m7a.medium` (1 processor, 4 GB), of the same Kubernetes. The server turns it on when a long training waits, and it turns itself off |
 | Database | PostgreSQL 16 in RDS, with copies of the last 7 days |
 | Files | Five buckets of S3: bronze, silver, gold, ml, and one for the long trainings. S3 Files shows them as folders. What is deleted by mistake is there for 7 days, or 1 day in the last bucket |
@@ -74,7 +75,7 @@ These are estimates, with the public prices of AWS in Oregon on 28 December 2026
 
 What it does not have, so nobody is surprised:
 
-- **VS Code** in the browser is off, because today there is only one for everybody.
+- **VS Code for more than three people at once.** The memory of the server is not enough.
 - **One server.** If it fails, Nexus stops until it is on again. A long training goes on.
 - **Only invented data**, until a security review.
 
@@ -90,6 +91,7 @@ What it does not have, so nobody is surprised:
 | Progress that is saved | Code | A training that is killed in the middle ends, and did not begin again |
 | The machine of the long trainings | Code | The server turns off at 18:00, the training goes on, and its result is in Nexus the next morning |
 | All with one command, from a clone | Code | Someone who never did it installs Nexus with `scripts/server.sh install` |
+| VS Code in the browser, one for each person | Code | A person opens a model at the address of AWS, writes in VS Code, and it is saved in Nexus |
 | **VS Code on the computer of each person**, with an extension of Nexus | **Not built** | A person signs in, writes and trains from there, and customer data never reaches that computer |
 | EKS | Later. Only the Kubernetes files of the trainings are written | See below |
 | North Star | Later | See below |
@@ -109,7 +111,7 @@ The trainings move without new code, because they already run in Kubernetes:
 | Who turns machines on | `nexus.sh machines` | The autoscaler of Kubernetes |
 | Settings of the API | The address of K3s, the size of each training | Those of EKS |
 
-Still to be written: the Terraform of EKS, the Kubernetes files of Nexus, MLflow and Airflow, and the adapter of `Editors` with one VS Code for each person.
+Still to be written: the Terraform of EKS, and the Kubernetes files of Nexus, MLflow and Airflow. VS Code moves as the trainings do: `deploy/kubernetes/editors` is the same.
 
 ### The groups of machines
 

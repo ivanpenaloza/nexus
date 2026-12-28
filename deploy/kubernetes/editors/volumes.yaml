@@ -1,0 +1,12 @@
+# The folder with the home of each person. Each Pod sees only the one of its person.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homes
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: nexus-homes
+  resources:
+    requests:
+      storage: 8Gi

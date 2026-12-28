@@ -1,4 +1,4 @@
-# Makes the two folders of the jobs, for the user of Nexus. Doing it again changes nothing.
+# Makes the folders of the jobs and of the homes of VS Code, for the user of Nexus. Doing it again changes nothing.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -21,7 +21,7 @@ spec:
         - name: folders
           image: "<runner-image>"
           command:
-            [install, -d, -o, "1000", -g, "1000", -m, "750", /shared/jobs, /shared/long-jobs]
+            [install, -d, -o, "1000", -g, "1000", -m, "750", /shared/jobs, /shared/long-jobs, /shared/editors]
           resources:
             requests: { cpu: 100m, memory: 64Mi }
             limits: { memory: 128Mi }

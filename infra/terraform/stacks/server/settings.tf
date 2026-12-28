@@ -3,6 +3,7 @@
 locals {
   settings = {
     NEXUS_PORTAL_URL           = "https://${aws_cloudfront_distribution.this.domain_name}"
+    NEXUS_EDITOR_SCREEN        = "https://${aws_cloudfront_distribution.editor.domain_name}"
     NEXUS_IMAGES               = aws_ecr_repository.this.repository_url
     NEXUS_DB_HOST              = aws_db_instance.this.address
     NEXUS_DB_NAME              = aws_db_instance.this.identifier

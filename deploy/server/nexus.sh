@@ -46,6 +46,7 @@ read_settings() {
     echo "NEXUS_DATA=$DATA"
     echo "NEXUS_KEYS=$RUN/keys/.assistant-keys"
     echo "NEXUS_CLUSTER=$RUN/cluster"
+    echo "NEXUS_EDITOR_HOST=$(sed -n 's|^NEXUS_EDITOR_SCREEN=https://||p' "$SETTINGS.new")"
   } >>"$SETTINGS.new"
   mv "$SETTINGS.new" "$SETTINGS"
 }
@@ -58,7 +59,7 @@ open_disk() {
   wait_for 600 "the disk of data" test -e "$disk"
   if [ -z "$(blkid -o value -s TYPE "$disk" || true)" ]; then mkfs.xfs "$disk"; fi
   mkdir -p "$DATA"
-  mount -o noatime "$disk" "$DATA"
+  mount -o noatime,prjquota "$disk" "$DATA"
 }
 
 open_folders() {
@@ -74,7 +75,14 @@ open_folders() {
     install -d -o 1000 -g 0 -m 775 "$folder"
   done
   open_bucket "$(setting NEXUS_FOLDER_TRAININGS)" "$DATA/long-jobs"
-  install -d -o 1000 -g 1000 -m 750 "$DATA/jobs" "$DATA/long-jobs"
+  install -d -o 1000 -g 1000 -m 750 "$DATA/jobs" "$DATA/long-jobs" "$DATA/editors"
+  limit_homes
+}
+
+# What people leave in the terminal of VS Code never fills the disk of Nexus.
+limit_homes() {
+  xfs_quota -x -c "project -s -p $DATA/editors 7" -c 'limit -p bhard=8g 7' "$DATA" >/dev/null ||
+    echo "The homes of VS Code have no limit until this machine starts again."
 }
 
 # All the folders of S3 are there. Without them everything would be written on the disk, in silence.
@@ -95,8 +103,8 @@ start_cluster() {
   install_cluster
   mkdir -p /etc/rancher/k3s
   (umask 077 && setting NEXUS_JOIN_TOKEN >/etc/rancher/k3s/agent-token)
-  # Most of the memory is for Nexus, in Docker. What is left takes one training and some scores;
-  # the others wait for their turn.
+  # Half of the memory is for Nexus, in Docker. What is left takes one training, a score and the VS
+  # Code of three people. By the processors, a second training waits for its turn.
   cat >/etc/rancher/k3s/config.yaml.new <<YAML
 node-name: server
 node-ip: $(setting NEXUS_SERVER_ADDRESS)
@@ -104,7 +112,7 @@ node-label: ["nexus/trainings=yes"]
 agent-token-file: /etc/rancher/k3s/agent-token
 write-kubeconfig-mode: "0600"
 disable: [traefik, servicelb, metrics-server, local-storage, coredns]
-kubelet-arg: ["system-reserved=memory=10Gi", "pod-max-pids=512"]
+kubelet-arg: ["system-reserved=cpu=200m,memory=8Gi", "pod-max-pids=512"]
 YAML
   use_units k3s.service nexus-machines.service nexus-machines.timer
   # Only when something of it changed: a new start leaves the trainings running.
@@ -114,9 +122,19 @@ YAML
   fi
   systemctl start k3s.service
   wait_for 300 "Kubernetes" cluster get node server >/dev/null
+  # K3s reads the labels of its settings only the first time.
+  cluster label node server nexus/editors=yes --overwrite >/dev/null
+  close_machine
   cluster apply -k "$APP/deploy/kubernetes/k3s"
   give_cluster_to_nexus
   systemctl enable --quiet --now nexus-machines.timer
+}
+
+# The rules of Kubernetes never cover its own machine. No Pod has anything to ask it, and VS Code has
+# a terminal: it does not even reach the doors that ask for a key.
+close_machine() {
+  local rule=(INPUT -i cni0 -m conntrack --ctstate NEW -j DROP)
+  iptables -C "${rule[@]}" 2>/dev/null || iptables -I "${rule[@]}"
 }
 
 has_key() { [ -n "$(cluster -n nexus-jobs get secret nexus -o 'jsonpath={.data.token}' 2>/dev/null)" ]; }
@@ -210,6 +228,9 @@ start() {
   compose up --detach --no-build --remove-orphans
   connected || { compose stop --timeout 60; echo "A folder of S3 went away, so Nexus does not start."; return 1; }
   docker image prune --all --force >/dev/null # of the versions before
+  # Now, and not when the first person opens VS Code: it is the largest image.
+  k3s crictl pull --creds "AWS:$(aws ecr get-login-password)" "$images:editor-$(setting NEXUS_VERSION)" >/dev/null ||
+    echo "The image of VS Code did not arrive. The first person who opens it waits for it."
   echo "Nexus is on: $(setting NEXUS_PORTAL_URL)"
 }
 

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexus-editors
+  labels:
+    # The hardest rules of Kubernetes: no user root, nothing of the machine.
+    pod-security.kubernetes.io/enforce: restricted

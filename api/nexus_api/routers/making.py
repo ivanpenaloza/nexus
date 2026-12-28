@@ -216,7 +216,7 @@ def open_vscode(
         raise fail(404, "not-found", "This Nexus has no VS Code. Use the simple editor.")
     if workspace.of(db, model) is None:
         raise fail(409, "not-ready", "Create the files of this model first.")
-    bench = editors.Bench(caller.id, project.key, model.key)
+    bench = editors.Bench(caller.id, project.key, model.key, token_digest(token))
     left = [editors.Unsaved(one.path, one.text, one.seen) for one in body.unsaved] if body else []
     mine = token_digest(token)
     db.commit()  # nothing is held while this waits for its turn, nor while VS Code gets ready

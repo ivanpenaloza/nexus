@@ -226,7 +226,7 @@ It is VS Code in the browser, with the files of the model, for editors and owner
 - The key that VS Code has opens only the files of one model, and ends with the session of the person.
 - **Licences.** VS Code here is code-server, which is open source (MIT) and uses the Open VSX store. The store of Microsoft is only for Microsoft's own VS Code, so Pylance and GitHub Copilot are not here.
 - **Kiro needs an account and a licence.** On your own computer you can use a personal account. For the code of a company, use only the subscription of the company. To leave Kiro out, write `NEXUS_EDITOR_KIRO=no` in `.env` and start `scripts/dev.sh` again.
-- On one computer there is one VS Code for everybody who uses it, with one terminal and one login of Kiro. A server needs one container for each person: that adapter of `Editors` is not built yet, and Nexus refuses to use this one outside a computer.
+- On one computer there is one VS Code for everybody who uses it, with one terminal and one login of Kiro. On the server of AWS each person has their own, a Pod of Kubernetes with the same image (`person_editors.py`). It ends 10 minutes after they close it, and what they had there stays. Three people can have it open at once; while it is full, the others get the simple editor. It has another address, so the code of people never shares one with the session of Nexus.
 
 **To update VS Code**, once a month, or in days when there is a security problem:
 
@@ -281,7 +281,7 @@ Nexus never talks to Airflow, MLflow or the service that sends mail directly. It
 | `Tracker` in `api/nexus_api/tracker.py` | `api/nexus_api/mlflow_tracker.py` | Send trainings with their models, evaluations and stages; bring registered versions |
 | `RunSource` in `api/nexus_api/training.py` | `MlflowRuns` in the same file | Read training runs for Compare |
 | `JobRunner` in `api/nexus_api/making/jobs.py` | On a computer `folder_jobs.py`, and on the server `kubernetes_jobs.py`, both beside it | Run the code of a model, follow it, stop it |
-| `Editors` in `api/nexus_api/making/editors.py` | `one_editor.py`, beside it | Open the files of a model in VS Code |
+| `Editors` in `api/nexus_api/making/editors.py` | `one_editor.py` on a computer and `person_editors.py` in Kubernetes, beside it | Open the files of a model in VS Code |
 | `Mailer` in `api/nexus_api/mail.py` | `api/nexus_api/ses.py` | Send a message |
 
 For another engine, write a class with the methods of `PipelineEngine`, choose it in `_connect` of `engine.py`, and add it to the places in `api/tests/test_engine_contract.py`. The same tests then run against an engine in memory, the Airflow adapter over a simulated Airflow, and the new one. No screen changes, and a test fails if any other file knows Airflow.
@@ -504,7 +504,7 @@ The parts, and the way to EKS: [docs/architecture/infrastructure.md](docs/archit
 
 ## Not built yet
 
-- VS Code on the computer of each person, with an extension of Nexus, or one container for each person in EKS. Until then, people on the server use the simple editor.
+- VS Code on the computer of each person, with an extension of Nexus. On the server, VS Code in the browser has room for three people at once.
 - In the editor: branches, models that are not of yes or no, and training again by itself or telling the owners when the AUC falls.
 - Sources that are not files: the map of Data and features shows Data lake and Databases as not connected.
 - A screen to build a pipeline block by block.

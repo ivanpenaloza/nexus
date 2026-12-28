@@ -17,7 +17,7 @@ services:
     profiles: [never]
   portal: # the screens are files in S3
     profiles: [never]
-  editor: # one for each person is not built yet; people use the simple editor
+  editor: # each person has their own, a Pod of Kubernetes with the same image
     profiles: [never]
 
   db-setup:
@@ -59,7 +59,11 @@ services:
       NEXUS_DATABASE_URL: postgresql+psycopg://nexus:${NEXUS_DB_PASSWORD}@${NEXUS_DB_HOST}:5432/nexus
       NEXUS_AIRFLOW_SCREEN: ""
       NEXUS_EDITOR_DOOR: ""
-      NEXUS_EDITOR_SCREEN: ""
+      NEXUS_EDITOR_SCREEN: ${NEXUS_EDITOR_SCREEN:-}
+      NEXUS_EDITORS_PLACE: kubernetes
+      NEXUS_EDITOR_IMAGE: ${NEXUS_IMAGES}:editor-${NEXUS_VERSION}
+      # From a Pod: the port of this API in the machine.
+      NEXUS_EDITOR_API: http://${NEXUS_SERVER_ADDRESS}:${NEXUS_PORT:-80}
       NEXUS_JOBS_PLACE: kubernetes
       NEXUS_LONG_JOBS_FOLDER: /long-jobs
       NEXUS_KUBERNETES_CONFIG: /cluster/config
@@ -76,6 +80,7 @@ services:
       - dags:/dags
       - jobs:/jobs
       - long_jobs:/long-jobs
+      - editor_homes:/editors
       - ${NEXUS_KEYS}:/aws:ro
       - ${NEXUS_CLUSTER}:/cluster:ro
     networks: !override [default]
@@ -89,6 +94,25 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+
+  gate: # between the browser and the VS Code of each person
+    image: ${NEXUS_IMAGES}:gate-${NEXUS_VERSION}
+    restart: unless-stopped
+    environment:
+      NEXUS_GATE_API: api:8000
+      NEXUS_PORTAL_URL: ${NEXUS_PORTAL_URL}
+      NEXUS_EDITOR_HOST: ${NEXUS_EDITOR_HOST:-closed}
+    read_only: true
+    tmpfs: ["/tmp:mode=1777", "/etc/nginx/conf.d:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Only the private link of CloudFront can reach this port.
+    ports: ["${NEXUS_GATE_PORT:-8080}:8080"]
+    networks: [default]
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
 
   runner: # each training is a Pod of Kubernetes, with the same image
     profiles: [never]
@@ -117,6 +141,9 @@ volumes:
   long_jobs: # shared with the machine of the long trainings
     <<: *disk
     driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/long-jobs" }
+  editor_homes: # the home of each person in VS Code
+    <<: *disk
+    driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/editors" }
   mlflow_files:
     <<: *disk
     driver_opts: { type: none, o: bind, device: "${NEXUS_DATA}/mlflow_files" }

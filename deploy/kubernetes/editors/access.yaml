@@ -1,0 +1,29 @@
+# Who each VS Code is. It can do nothing, and its key is not even in the Pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: editor
+automountServiceAccountToken: false
+---
+# What Nexus can do here: make the Pod of a person, look at it, and delete it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nexus
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nexus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nexus
+subjects:
+  - kind: ServiceAccount
+    name: nexus
+    namespace: nexus-jobs

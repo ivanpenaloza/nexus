@@ -20,6 +20,7 @@ from nexus_editor.programs import MODEL
 
 CODE, DOOR = 8080, 8090
 GRACE = 90  # seconds
+NOBODY = 600  # seconds without a window, until it ends where each person has their own
 # Only what a person should not have to choose. Their preferences are theirs; the first ones are in
 # the extension (configurationDefaults).
 MACHINE = {
@@ -151,8 +152,14 @@ def main() -> None:
         cwd=home,
     )
     ordered = 0.0
+    ends_alone = os.environ.get("NEXUS_EDITOR_ENDS_ALONE") == "yes"
     while code.poll() is None:
         benches.turn()
+        if ends_alone and benches.quiet_for() > NOBODY:
+            logging.info("Nobody has it open, so it ends.")
+            code.terminate()
+            code.wait(20)
+            sys.exit(0)
         if time.monotonic() - ordered > 1:
             programs.order()
             ordered = time.monotonic()

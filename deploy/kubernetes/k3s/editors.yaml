@@ -1,0 +1,47 @@
+# The homes of VS Code, on the disk of the server, and the way between VS Code and Nexus.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nexus-homes
+spec:
+  capacity:
+    storage: 8Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: nexus-editors
+    name: homes
+  hostPath:
+    path: /srv/nexus/editors
+    type: Directory
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: nexus/editors
+              operator: In
+              values: ["yes"]
+---
+# Nexus is in Docker, in the same machine. These are the networks of its containers: Docker lets
+# others reach there only the ports that are open, which are those of the API and of the gate.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nexus
+  namespace: nexus-editors
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.16.0.0/12
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 8090 }
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 172.16.0.0/12
+      ports:
+        - { protocol: TCP, port: 8000 } # the API

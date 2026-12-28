@@ -59,7 +59,7 @@ resource "aws_ecr_repository" "this" {
   image_scanning_configuration { scan_on_push = true }
 }
 
-# Five images in each version: three versions stay, to go back.
+# Seven images in each version, so this one and the one before stay, to go back.
 resource "aws_ecr_lifecycle_policy" "this" {
   repository = aws_ecr_repository.this.name
   policy = jsonencode({ rules = [{

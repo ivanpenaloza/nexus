@@ -603,22 +603,23 @@ def _sizes(changes: Mapping[str, Mapping[str, str]]) -> dict[str, Size]:
     return SIZES | {kind: replace(SIZES[kind], **values) for kind, values in changes.items()}
 
 
+def client_of(settings: Settings) -> tuple[Any, Any]:
+    """The two parts of Kubernetes that Nexus talks to: the jobs, and the Pods."""
+    from kubernetes import client, config
+
+    about = client.Configuration()
+    if settings.kubernetes_config:
+        config.load_kube_config(settings.kubernetes_config, client_configuration=about)
+    else:
+        config.load_incluster_config(client_configuration=about)
+    about.retries = False  # it is asked again a moment later anyway
+    api = client.ApiClient(about)
+    return client.BatchV1Api(api), client.CoreV1Api(api)
+
+
 def connect(settings: Settings) -> KubernetesJobs:
     if not settings.runner_image:
         raise ValueError("NEXUS_RUNNER_IMAGE has to say which image runs the code")
-
-    def apis() -> tuple[Any, Any]:
-        """Later, when it is needed: Nexus can start before the cluster does."""
-        from kubernetes import client, config
-
-        about = client.Configuration()
-        if settings.kubernetes_config:
-            config.load_kube_config(settings.kubernetes_config, client_configuration=about)
-        else:
-            config.load_incluster_config(client_configuration=about)
-        about.retries = False  # it is asked again a moment later anyway
-        api = client.ApiClient(about)
-        return client.BatchV1Api(api), client.CoreV1Api(api)
 
     short = Path(settings.jobs_folder)
     long = Path(settings.long_jobs_folder) if settings.long_jobs_folder else None
@@ -626,7 +627,8 @@ def connect(settings: Settings) -> KubernetesJobs:
         FolderJobs(short),
         # The same folder has no place for what must go on while Nexus is off.
         FolderJobs(long) if long and long != short else None,
-        Cluster(apis, settings.kubernetes_namespace),
+        # Later, when it is needed: Nexus can start before the cluster does.
+        Cluster(lambda: client_of(settings), settings.kubernetes_namespace),
         settings.runner_image,
         sizes=_sizes(settings.job_sizes),
     )
