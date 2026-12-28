@@ -65,6 +65,22 @@ resource "aws_instance" "long" {
   depends_on = [aws_iam_role_policy.long, aws_iam_role_policy.open_files, aws_s3files_mount_target.this]
 }
 
+# A system that hangs would keep it on, and paid. After this a training goes on from its last saved point.
+resource "aws_cloudwatch_metric_alarm" "long_hangs" {
+  alarm_name          = "${local.name}-long-does-not-answer"
+  alarm_description   = "The machine of the long trainings does not answer, so AWS starts it again"
+  namespace           = "AWS/EC2"
+  metric_name         = "StatusCheckFailed_Instance"
+  dimensions          = { InstanceId = aws_instance.long.id }
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 5
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching" # it is off
+  alarm_actions       = ["arn:aws:automate:${var.region}:ec2:reboot", aws_sns_topic.alerts.arn]
+}
+
 # --- What it may do: its programs, the image, one password, and the folder of the trainings ----
 
 data "aws_iam_policy_document" "long" {
