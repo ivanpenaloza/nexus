@@ -318,6 +318,12 @@ for file in docker-compose.yml version scripts/db-setup.sh deploy/kubernetes/k3s
   [ -f "$ACCOUNT/programs/$file" ] || wrong "$file was not published"
 done
 
+grep -q "there: docker inspect .*nexus-api-1 | grep -q ':api-$(cat "$ACCOUNT/programs/version")\$'" "$SAID" ||
+  wrong "it says that a version is on without looking"
+for file in infra/terraform/stacks/server/first-boot{,-long}.sh.tftpl; do
+  ! grep "s3 sync" "$file" | grep -qv -- "--exact-timestamps" || wrong "a new version of the same size would not arrive: $file"
+done
+
 writes '' account 'you@company.test; reboot' && wrong "it accepts orders in place of an email"
 writes '' account you@company.test || wrong "it does not let the person in"
 grep -q 'there: .*nexus_api.let_in you@company.test$' "$SAID" || wrong "the server was not asked to let the person in"

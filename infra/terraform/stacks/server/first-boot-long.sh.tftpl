@@ -17,7 +17,8 @@ set -euo pipefail
 systemctl is-active --quiet nexus-give-up.timer || systemd-run --quiet --unit=nexus-give-up --on-active=45min \
   /bin/sh -c 'systemctl is-active --quiet k3s-agent.service || shutdown -h now'
 mkdir -p /opt/nexus
-aws s3 sync --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
+# Without --exact-timestamps a file of the same size, as the one with the version, is never taken.
+aws s3 sync --exact-timestamps --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
 if [ -f /opt/nexus/deploy/server/long.sh ]; then exec bash /opt/nexus/deploy/server/long.sh start; fi
 echo "No version with this machine was published yet, so it turns off."
 shutdown -h +1

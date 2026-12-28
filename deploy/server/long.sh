@@ -16,6 +16,8 @@ DATA=${NEXUS_DATA:-/srv/nexus}
 . "$APP/deploy/server/cluster.sh"
 
 start() {
+  # Only for a machine made before December 28, 2026, which kept files of the same size.
+  sed -i 's/s3 sync --delete/s3 sync --exact-timestamps --delete/' /usr/local/bin/nexus-start || true
   install -d -m 700 "$RUN"
   (umask 077 && parameters_of "/$NAME-cluster" >"$RUN/settings")
   setting() { sed -n "s/^$1=//p" "$RUN/settings" | tail -1; }

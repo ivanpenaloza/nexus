@@ -26,7 +26,8 @@ cat >/usr/local/bin/nexus-start <<'START'
 set -euo pipefail
 . /etc/nexus.conf
 mkdir -p /opt/nexus
-aws s3 sync --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
+# Without --exact-timestamps a file of the same size, as the one with the version, is never taken.
+aws s3 sync --exact-timestamps --delete --only-show-errors "s3://$BUCKET/server" /opt/nexus
 [ -f /opt/nexus/deploy/server/nexus.sh ] || { echo "No version was published yet."; exit 0; }
 exec bash /opt/nexus/deploy/server/nexus.sh start
 START

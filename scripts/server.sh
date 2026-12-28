@@ -471,8 +471,14 @@ $running"
   aws s3 sync "$programs" "s3://$(output programs_bucket)/server" --delete --only-show-errors
 
   say "Starting it on the server. The first time takes some minutes..."
-  on_server 5400 "cloud-init status --wait >/dev/null; systemctl restart nexus; systemctl is-active nexus && journalctl -u nexus -n 5 --no-pager -o cat" ||
+  # The first line corrects a machine made before December 28, 2026, which kept files of the same size.
+  on_server 5400 "cloud-init status --wait >/dev/null
+sed -i 's/s3 sync --delete/s3 sync --exact-timestamps --delete/' /usr/local/bin/nexus-start
+systemctl restart nexus; systemctl is-active nexus && journalctl -u nexus -n 5 --no-pager -o cat" ||
     stop "It did not start. To see why: scripts/server.sh status"
+  # What is running, and not what was sent.
+  on_server 60 "docker inspect --format '{{.Config.Image}}' nexus-api-1 | grep -q ':api-$version\$'" >/dev/null ||
+    stop "The server started, but with another version. Nothing new is there: scripts/server.sh status"
   say "Version $version is on: $(output url)"
 }
 
