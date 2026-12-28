@@ -61,7 +61,8 @@ resource "aws_instance" "long" {
   }
   tags = { Name = "${local.name}-long" }
   # Nothing of value stays in it: change its size, or make it again, when no training is running.
-  lifecycle { ignore_changes = [ami, user_data] }
+  # While it is off it has no address, and without this Terraform would want to make it again.
+  lifecycle { ignore_changes = [ami, user_data, associate_public_ip_address] }
   depends_on = [aws_iam_role_policy.long, aws_iam_role_policy.open_files, aws_s3files_mount_target.this]
 }
 

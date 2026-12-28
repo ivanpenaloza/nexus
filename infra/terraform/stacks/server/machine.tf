@@ -35,7 +35,8 @@ resource "aws_instance" "this" {
   tags = { Name = local.name }
 
   # A newer system is chosen on purpose, and not because AWS published one: see infrastructure.md.
-  lifecycle { ignore_changes = [ami, user_data] }
+  # While it is off it has no address, and without this Terraform would want to make it again.
+  lifecycle { ignore_changes = [ami, user_data, associate_public_ip_address] }
 }
 
 # Apart from the disk of the system, so that the machine can be made again without losing anything.

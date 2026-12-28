@@ -368,6 +368,12 @@ grep -qF '^[a-z0-9][a-z0-9-]{0,12}$' infra/terraform/stacks/server/variables.tf 
 writes '' status || wrong "status does not work"
 grep -q "The machine of the long trainings: stopped" "$FOLDER/out" || wrong "status does not say if the long machine is on"
 grep -q 'there: .*-n nexus-jobs get pods' "$SAID" || wrong "status does not show the trainings"
+# AWS takes the address of a machine that is off. Terraform must not want to make it again for that.
+for file in machine long; do
+  grep -q 'ignore_changes = .*associate_public_ip_address' "infra/terraform/stacks/server/$file.tf" ||
+    wrong "a machine that is off would be made again: $file.tf"
+done
+
 echo "The server turns off only when nothing is running, only a person accepts what costs money, and one command installs it."
 
 # --- The step by step names only commands that exist, and Copilot finds it -------------
