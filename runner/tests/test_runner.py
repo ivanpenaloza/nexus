@@ -52,7 +52,36 @@ def train(data, settings, track):
             break
     return track.best
 """
-CODE = {"training/trees.py": TREES, "training/network.py": NETWORK, "inference/predict.py": PREDICT}
+PYTORCH = """
+import torch
+from sklearn.preprocessing import StandardScaler
+from training.trees import COLUMNS
+
+def train(data, settings, track):
+    scale = StandardScaler().fit(data.train[COLUMNS])
+    learn = torch.tensor(scale.transform(data.train[COLUMNS]), dtype=torch.float32)
+    answer = torch.tensor(data.train.outcome.to_numpy(), dtype=torch.float32)
+    network = torch.nn.Sequential(
+        torch.nn.Linear(2, 8), torch.nn.ReLU(), torch.nn.Dropout(0.1), torch.nn.Linear(8, 1)
+    )
+    learning = torch.optim.Adam(network.parameters(), lr=0.02)
+    for epoch in range(settings["epochs"]):
+        for some in torch.randperm(len(learn)).split(64):
+            learning.zero_grad()
+            made = network(learn[some]).squeeze(1)
+            torch.nn.functional.binary_cross_entropy_with_logits(made, answer[some]).backward()
+            learning.step()
+        if track(epoch, scale, network):
+            break
+        assert network.training, "track must leave the network as it was"
+    return track.best
+"""
+CODE = {
+    "training/trees.py": TREES,
+    "training/network.py": NETWORK,
+    "training/pytorch.py": PYTORCH,
+    "inference/predict.py": PREDICT,
+}
 RIGHT = {"max_depth": 2, "eta": 0.3, "rounds": 12}
 
 
@@ -130,11 +159,12 @@ def test_trees_are_trained_and_every_round_is_told(place):
     assert not list(place.supervisor.work.iterdir())  # nothing of the job stays
 
 
-def test_a_network_is_trained_again_equal_and_scores_new_records(place):
+@pytest.mark.parametrize("script", ["network", "pytorch"])
+def test_a_network_is_trained_again_equal_and_scores_new_records(place, script):
     settings = {"layers": [8, 4], "epochs": 15}
     left = []
     for name in ("one", "two"):
-        folder = place.leave(name, train="training/network.py", settings=settings)
+        folder = place.leave(name, train=f"training/{script}.py", settings=settings)
         assert place.wait(folder)["state"] == "finished"
         left.append(events(folder)[-1]["result"]["validation"])
     assert left[0] == left[1]
@@ -190,6 +220,20 @@ def train(data, settings, track):
     return KNeighborsClassifier().fit(data.train[["a", "b"]], data.train.outcome)
 """
     assert "keeps records of customers" in problem_of(place, {"training/trees.py": neighbours})
+
+
+def test_a_network_that_keeps_customers_is_refused(place):
+    remembers = PYTORCH.replace(
+        "    return track.best",
+        "    track.best.network.register_buffer('seen', learn)\n    return track.best",
+    )
+    said = problem_of(
+        place,
+        {"training/pytorch.py": remembers},
+        train="training/pytorch.py",
+        settings={"epochs": 1},
+    )
+    assert "keeps records of customers" in said
 
 
 def test_a_job_can_be_stopped_and_can_take_too_long(tmp_path):

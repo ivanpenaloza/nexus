@@ -38,6 +38,8 @@ const NAMES: Record<string, string> = {
   layers: 'Hidden layers',
   alpha: 'Penalty for size',
   batch_size: 'Rows in each step',
+  dropout: 'Part left out at random',
+  weight_decay: 'Weight decay',
   epochs: 'Most epochs',
   rounds: 'Most rounds',
 };

@@ -188,11 +188,14 @@ def _same_luck() -> None:
     """The same code and records give the same model, however often it is trained."""
     random.seed(1)
     np.random.seed(1)
+    if torch := sys.modules.get("torch"):
+        torch.manual_seed(1)
 
 
 def _keeps_records(model: Any, rows: int) -> bool:
     """Tells a person who did it without knowing. It does not find every way, and the code runs
     beside it, so what is not from XGBoost never leaves Nexus."""
+    torch = sys.modules.get("torch")
     seen: set[int] = set()
     waiting = [model]
     while waiting:
@@ -201,6 +204,8 @@ def _keeps_records(model: Any, rows: int) -> bool:
             continue
         seen.add(id(one))
         if isinstance(one, pd.DataFrame | pd.Series):
+            return True
+        if torch and isinstance(one, torch.Tensor) and one.ndim and one.shape[0] == rows:
             return True
         if isinstance(one, np.ndarray):
             if one.ndim and one.shape[0] == rows:

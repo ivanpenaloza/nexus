@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import copy
 import math
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import xgboost as xgb
 from sklearn.metrics import log_loss, roc_auc_score
@@ -28,6 +30,45 @@ def measures(outcome: pd.Series, scores: Any) -> dict[str, float]:
         "auc": float(roc_auc_score(outcome, scores)),
         "logloss": float(log_loss(outcome, scores, labels=[0, 1])),
     }
+
+
+class Network:
+    """The steps that prepare the records and a network of PyTorch, as one model.
+
+    The network gives one number for each record, before the sigmoid (a logit).
+    """
+
+    def __init__(self, steps: tuple[Any, ...], network: Any) -> None:
+        self.steps, self.network = steps, network
+
+    def predict_proba(self, records: pd.DataFrame) -> np.ndarray:
+        """No and yes for each record, as the models of scikit-learn."""
+        import torch
+
+        for step in self.steps:
+            records = step.transform(records)
+        was_learning = self.network.training
+        self.network.eval()
+        try:
+            with torch.no_grad():
+                made = self.network(torch.as_tensor(np.asarray(records), dtype=torch.float32))
+        finally:
+            self.network.train(was_learning)
+        yes = torch.sigmoid(made.double()).numpy()
+        if yes.size != len(yes):
+            raise ValueError("the network must give one number for each record.")
+        yes = yes.reshape(-1)
+        return np.column_stack([1 - yes, yes])
+
+
+def _whole(steps: tuple[Any, ...]) -> Any:
+    from sklearn.pipeline import make_pipeline
+
+    # Only a person who uses PyTorch waits for it to load, which their own code already did.
+    torch = sys.modules.get("torch")
+    if torch is not None and isinstance(steps[-1], torch.nn.Module):
+        return Network(steps[:-1], steps[-1])
+    return make_pipeline(*steps)
 
 
 class Track(xgb.callback.TrainingCallback):
@@ -66,9 +107,7 @@ class Track(xgb.callback.TrainingCallback):
     # Networks ---------------------------------------------------------------
 
     def __call__(self, epoch: int, *steps: Any) -> bool:
-        from sklearn.pipeline import make_pipeline
-
-        whole = make_pipeline(*steps)
+        whole = _whole(steps)
         columns = list(getattr(steps[0], "feature_names_in_", []))
         if not columns:
             raise ValueError("track needs a first step that learned from the table with its names.")

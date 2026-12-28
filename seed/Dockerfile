@@ -15,7 +15,8 @@ COPY seed/pyproject.toml seed/pyproject.toml
 RUN mkdir -p kpi/nexus_kpi blocks/nexus_blocks api/nexus_api runner/nexus_runner seed/nexus_seed \
     && touch kpi/nexus_kpi/__init__.py blocks/nexus_blocks/__init__.py \
         api/nexus_api/__init__.py runner/nexus_runner/__init__.py seed/nexus_seed/__init__.py \
-    && pip install -e ./kpi -e ./blocks -e ./api -e ./runner -e ./seed
+    && pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+        -e ./kpi -e ./blocks -e ./api -e ./runner -e ./seed
 
 COPY kpi kpi
 COPY blocks blocks

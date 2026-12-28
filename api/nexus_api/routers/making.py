@@ -5,7 +5,7 @@ Shapes: portal/src/making/types.ts.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -24,7 +24,7 @@ from nexus_api.making import (
     versions,
     workspace,
 )
-from nexus_api.making.recipe import WrongRecipe
+from nexus_api.making.recipe import Kind, WrongRecipe
 from nexus_api.making.recipe import read as read_recipe
 from nexus_api.models import (
     Account,
@@ -154,7 +154,7 @@ def restore(model_key: str, body: CodeIn, project: Editable, db: Db, caller: Cal
 
 
 class KindIn(BaseModel):
-    kind: Literal["trees", "network"]
+    kind: Kind
 
 
 @router.post("/workspace/kind")

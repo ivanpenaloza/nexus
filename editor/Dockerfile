@@ -48,7 +48,8 @@ WORKDIR /opt/nexus
 # The same libraries that a training has, so what VS Code completes is what will run.
 COPY runner/pyproject.toml runner/pyproject.toml
 RUN mkdir runner/nexus_runner && touch runner/nexus_runner/__init__.py \
-    && pip install ./runner pytest ipykernel ruff && pip uninstall -y nexus-runner
+    && pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+        ./runner pytest ipykernel ruff && pip uninstall -y nexus-runner
 COPY --from=code /usr/lib/code-server /usr/lib/code-server
 RUN ln -s /usr/lib/code-server/bin/code-server /usr/bin/code-server
 COPY --from=kiro /kiro/bin/ /usr/local/bin/

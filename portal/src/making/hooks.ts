@@ -6,6 +6,7 @@ import type { ApiClient } from '../api/client';
 import type { TableDetail } from '../data/types';
 import type {
   CustomerScore,
+  ModelKind,
   Production,
   Scoring,
   SharedTableChange,
@@ -167,7 +168,7 @@ export function useOpenVsCode(project: string, model: string) {
 
 /** Trees or a neural network: writes nexus.yaml again, with the same data and limits. */
 export const useSetKind = (project: string, model: string) =>
-  useFilesChange<{ kind: 'trees' | 'network' }>(project, model, (api, path, body) =>
+  useFilesChange<{ kind: ModelKind }>(project, model, (api, path, body) =>
     api.send('POST', `${path}/kind`, body)
   );
 

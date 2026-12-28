@@ -13,6 +13,7 @@ import { Trail } from '../shell/trail';
 import { useSystem } from './hooks';
 import { Drawing } from './map/drawing';
 import { isLit, partsOf, TRIPS } from './map/parts';
+import { LogoNames } from './map/technologies';
 import { useTrip } from './map/use-trip';
 import { flowPath, modelPath, productionPath } from './paths';
 import { Pills } from './pills';
@@ -177,7 +178,8 @@ const TextBar = forwardRef<HTMLDivElement, { children: ReactNode }>(function Tex
         aria-live="polite"
         className={css({
           boxSizing: 'border-box',
-          minHeight: '92px',
+          // The part with the most lines, so the map does not move when another one is pressed.
+          minHeight: '138px',
           padding: '16px 22px',
           border: `1px solid ${LINE}`,
           borderRadius: '16px',
@@ -210,14 +212,24 @@ function PartText({ part }: { part: Part }) {
         <p className={css({ margin: '4px 0 0' })}>{part.about}</p>
       </div>
       <dl className={css({ display: 'grid', alignContent: 'start', gap: '5px', margin: 0 })}>
+        {part.uses && (
+          <div className={row}>
+            <dt className={name}>Technology</dt>
+            <dd className={value}>
+              <LogoNames uses={part.uses} />
+            </dd>
+          </div>
+        )}
         <div className={row}>
           <dt className={name}>Now</dt>
           <dd className={value}>{part.now}</dd>
         </div>
-        <div className={row}>
-          <dt className={name}>Where it is</dt>
-          <dd className={value}>{part.place}</dd>
-        </div>
+        {part.place && (
+          <div className={row}>
+            <dt className={name}>Where it is</dt>
+            <dd className={value}>{part.place}</dd>
+          </div>
+        )}
         {part.link && (
           <div className={row}>
             <dt className={name}>Go there</dt>

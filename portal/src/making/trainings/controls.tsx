@@ -5,7 +5,7 @@ import { NEXUS_PALETTE } from '../../theme/nexus-theme';
 import { Icon } from './icons';
 
 import type { ReactNode } from 'react';
-import type { Workspace } from '../types';
+import type { ModelKind, Workspace } from '../types';
 
 /** A button that stays pressed: one of a few that go together. */
 export function Pill(props: {
@@ -43,13 +43,14 @@ export function Pill(props: {
 const KINDS = [
   { id: 'trees', name: 'Trees (XGBoost)' },
   { id: 'network', name: 'Neural network' },
+  { id: 'pytorch', name: 'PyTorch network' },
 ] as const;
 
 /** What `nexus.yaml` says to train. */
 export function KindChoice(props: {
   kind: Workspace['kind'];
   isDisabled: boolean;
-  onChoose: (kind: 'trees' | 'network') => void;
+  onChoose: (kind: ModelKind) => void;
 }) {
   return (
     <div

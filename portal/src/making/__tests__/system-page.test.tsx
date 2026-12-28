@@ -65,6 +65,24 @@ it('says what each part is, what there is now, and where to go', async () => {
   );
 });
 
+it('shows the logo of each tool, only where it does the work', async () => {
+  show();
+  const logos = async (name: RegExp) =>
+    [...(await part(name)).querySelectorAll('img')].map((logo) => logo.alt);
+  expect(await logos(/^Extract and clean/)).toEqual(['Apache Airflow']);
+  expect(await logos(/^Card features/)).toEqual(['Apache Airflow']);
+  expect(await logos(/^Train Trees/)).toEqual(['Docker', 'XGBoost', 'scikit-learn', 'PyTorch']);
+  expect(await logos(/^Model registry/)).toEqual(['MLflow']);
+  expect(await logos(/^Model in production/)).toEqual(['Docker']);
+  for (const name of [/^Files/, /^Clean data/, /^All features/, /^Test the candidate/]) {
+    expect(await logos(name)).toEqual([]);
+  }
+  await userEvent.click(await part(/^Train Trees/));
+  expect(details().getByText('PyTorch')).toBeDefined();
+  await userEvent.click(await part(/^Clean data/));
+  expect(details().queryByText('Technology')).toBeNull();
+});
+
 it('says plainly what is not connected', async () => {
   show();
   for (const name of [/^Data lake/, /^Databases/, /^Other systems/]) {

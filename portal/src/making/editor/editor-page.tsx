@@ -39,7 +39,7 @@ import { useFiles } from './use-files';
 import { VersionPanel } from './version-panel';
 
 import type { ReactNode } from 'react';
-import type { Workspace } from '../types';
+import type { ModelKind, Workspace } from '../types';
 
 const PANELS = [
   { id: 'train', name: 'Train' },
@@ -207,7 +207,7 @@ function Bench(props: { project: string; model: string; canEdit: boolean; worksp
     await restore.mutateAsync({ code: undo.code });
     setUndo(null);
   });
-  const chooseKind = useAction(async (kind: 'trees' | 'network') => {
+  const chooseKind = useAction(async (kind: ModelKind) => {
     await save();
     const changed = await setKind.mutateAsync({ kind });
     if (changed.train_file) openFile(changed.train_file);

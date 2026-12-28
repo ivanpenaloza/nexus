@@ -4,7 +4,9 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 COPY runner/pyproject.toml pyproject.toml
-RUN mkdir nexus_runner && touch nexus_runner/__init__.py && pip install -e .
+# PyTorch comes from its own place, in the build without graphics-card libraries.
+RUN mkdir nexus_runner && touch nexus_runner/__init__.py \
+    && pip install --extra-index-url https://download.pytorch.org/whl/cpu -e .
 COPY runner/nexus_runner nexus_runner
 
 # /jobs is of the user of the API, who leaves the jobs there. The users of the jobs cannot enter.

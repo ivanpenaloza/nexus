@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { NEXUS_PALETTE } from '../../theme/nexus-theme';
 import { HEIGHT, WIDTH, WIRES } from './parts';
+import { LogoTiles } from './technologies';
 
 import type { ReactNode } from 'react';
 import type { StyleObject } from 'styletron-react';
@@ -184,6 +185,9 @@ function PartButton(props: { part: Part; isOn: boolean; onLook: () => void }) {
   const [css] = useStyletron();
   const { part, isOn, onLook } = props;
   const isStore = part.kind === 'store';
+  const uses = part.uses ?? [];
+  // With several logos they take the whole upper edge, and the words go under them.
+  const isWide = uses.length > 1;
   const { fill, edge } = SURFACE[part.kind === 'store' ? 'source' : part.kind];
   const line = isOn ? `3px solid ${ON}` : `1px ${part.isBuilt ? 'solid' : 'dashed'} ${edge}`;
   return (
@@ -199,9 +203,17 @@ function PartButton(props: { part: Part; isOn: boolean; onLook: () => void }) {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: isStore ? 'flex-start' : 'center',
+        justifyContent: isStore ? 'flex-start' : isWide ? 'flex-end' : 'center',
         gap: '1px',
-        padding: isStore ? 0 : isOn ? '2px 6px' : '4px 8px',
+        padding: isStore
+          ? 0
+          : isWide
+            ? isOn
+              ? '0 6px 8px'
+              : '0 8px 10px'
+            : isOn
+              ? '2px 6px'
+              : '4px 8px',
         border: isStore ? 0 : line,
         borderRadius: '12px',
         backgroundColor: isStore ? 'transparent' : fill,
@@ -231,6 +243,20 @@ function PartButton(props: { part: Part; isOn: boolean; onLook: () => void }) {
       <span className={css({ fontSize: '13px', lineHeight: '17px', color: SOFT })}>
         {part.small}
       </span>
+      {uses.length > 0 && (
+        // On the upper right corner, also of the drum, over the edge.
+        <span
+          style={{
+            position: 'absolute',
+            top: isStore ? -22 : -20,
+            ...(isStore ? { left: 88 } : { right: isWide ? 8 : -16 }),
+            display: 'flex',
+            gap: 6,
+          }}
+        >
+          <LogoTiles uses={uses} />
+        </span>
+      )}
     </button>
   );
 }

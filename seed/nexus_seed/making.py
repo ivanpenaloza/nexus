@@ -48,6 +48,7 @@ TRIES = [
     Try("trees", {"max_depth": 6, "eta": 0.1, "min_child_weight": 1}),
     Try("network", {"layers": [32, 16], "epochs": 60}),
     Try("network", {"layers": [16], "epochs": 60}),
+    Try("pytorch", {"layers": [32, 16], "epochs": 60}),
     Try("trees", {"max_depth": 3, "eta": 0.06}, notes="Three questions per tree, made in Nexus."),
 ]
 

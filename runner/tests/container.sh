@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Code that tries to leave, inside the container and with the limits of docker-compose.yml.
+# Code that tries to leave, and a network of PyTorch that has to fit, inside the container and with
+# the limits of docker-compose.yml.
 # Needs the image that scripts/dev.sh builds.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -33,18 +34,22 @@ docker volume create "$NAME" >/dev/null
 # The image says that it belongs to the project "nexus". Without another label, Docker Compose takes
 # this container for one of the Nexus that is running, and can fail when it ends.
 APART=(--label com.docker.compose.project=nexus-tests)
-docker run --rm "${APART[@]}" --network none --user 1000 --volume "$NAME:/jobs" \
-  --volume "$PWD/runner/tests/hostile.py:/hostile.py:ro" nexus-runner python -c '
-import json, pathlib, pandas as pd
-job = pathlib.Path("/jobs/hostile")
+leave() { # <name of the job> <file with its code, in this folder>
+  docker run --rm "${APART[@]}" --network none --user 1000 --volume "$NAME:/jobs" \
+    --volume "$PWD/runner/tests/$2:/code.py:ro" nexus-runner python -c '
+import json, pathlib, sys, pandas as pd
+job = pathlib.Path("/jobs") / sys.argv[1]
 for name in ("in/code/training", "in/data", "out"):
     (job / name).mkdir(parents=True)
-(job / "in/code/training/trees.py").write_text(pathlib.Path("/hostile.py").read_text())
-frame = pd.DataFrame({"a": range(100), "outcome": [0, 1] * 50})
+(job / "in/code/training/code.py").write_text(pathlib.Path("/code.py").read_text())
+frame = pd.DataFrame({"a": range(20_000), "outcome": [0] * 10_000 + [1] * 10_000})
 for name in ("train", "validation"):
     frame.to_parquet(job / f"in/data/{name}.parquet")
-about = {"kind": "train", "train": "training/trees.py", "predict": "x.py", "settings": {}}
-(job / "job.json").write_text(json.dumps(about))'
+script = "training/code.py"
+about = {"kind": "train", "train": script, "predict": script, "settings": {}}
+(job / "job.json").write_text(json.dumps(about))' "$1"
+}
+leave hostile hostile.py
 docker run --detach --name "$NAME" "${APART[@]}" "${OPTIONS[@]}" --volume "$NAME:/jobs" --volume /work \
   nexus-runner >/dev/null
 
@@ -66,3 +71,13 @@ if docker top "$NAME" | grep -q 'sleep 300'; then fail "a process stayed"; fi
 [ -z "$(inside ls /work)" ] || fail "its files stayed"
 inside test -e /jobs/runner.json || fail "the runner does not say that it is there"
 echo "The code could not leave its place."
+
+# Only now, so what is looked at above is of the other job alone.
+leave network network.py
+for _ in $(seq 300); do
+  if inside test -e /jobs/network/out/end.json; then break; fi
+  sleep 0.2
+done
+END=$(inside cat /jobs/network/out/end.json)
+grep -q '"finished"' <<<"$END" || fail "PyTorch: $END $(inside cat /jobs/network/out/log.txt)"
+echo "A network of PyTorch trains with those limits."

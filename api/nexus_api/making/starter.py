@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from nexus_api.making import recipe
 from nexus_api.making.jobs import packages
-from nexus_api.making.recipe import NETWORK, PREDICT, TREES, Recipe
+from nexus_api.making.recipe import NETWORK, PREDICT, PYTORCH, TREES, Kind, Recipe
 
 SETTINGS = {
     "trees": {
@@ -25,8 +25,16 @@ SETTINGS = {
         "batch_size": 128,
         "epochs": 120,
     },
+    "pytorch": {
+        "layers": [32, 16],
+        "dropout": 0.1,
+        "learning_rate": 0.001,
+        "weight_decay": 0.01,
+        "batch_size": 128,
+        "epochs": 120,
+    },
 }
-SCRIPT = {"trees": TREES, "network": NETWORK}
+SCRIPT: dict[Kind, str] = {"trees": TREES, "network": NETWORK, "pytorch": PYTORCH}
 THRESHOLD = 0.2
 LIMITS = {"auc": 0.7, "ks": 0.3}
 
@@ -100,6 +108,50 @@ def train(data, settings, track):
             break
     return track.best
 '''
+PYTORCH_PY = '''"""A neural network with PyTorch."""
+
+import torch
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from torch import nn
+
+from features.more import add
+from training.columns import COLUMNS
+
+
+def build(inputs, layers, dropout):
+    parts = []
+    for size in layers:
+        parts += [nn.Linear(inputs, size), nn.ReLU(), nn.Dropout(dropout)]
+        inputs = size
+    # One number for each record. Nexus turns it into a probability
+    return nn.Sequential(*parts, nn.Linear(inputs, 1))
+
+
+def train(data, settings, track):
+    # What is missing and the scale are learned only from the training data
+    records = add(data.train)[COLUMNS]
+    prepare = make_pipeline(SimpleImputer(), StandardScaler()).fit(records)
+    learn = torch.tensor(prepare.transform(records), dtype=torch.float32)
+    answer = torch.tensor(data.train.outcome.to_numpy(), dtype=torch.float32)
+
+    network = build(learn.shape[1], settings["layers"], settings["dropout"])
+    optimizer = torch.optim.AdamW(
+        network.parameters(),
+        lr=settings["learning_rate"],
+        weight_decay=settings["weight_decay"],
+    )
+    loss = nn.BCEWithLogitsLoss()
+    for epoch in range(settings["epochs"]):
+        for some in torch.randperm(len(learn)).split(settings["batch_size"]):
+            optimizer.zero_grad()
+            loss(network(learn[some]).squeeze(1), answer[some]).backward()
+            optimizer.step()
+        if track(epoch, prepare, network):  # stops when it no longer improves
+            break
+    return track.best
+'''
 PREDICT_PY = '''"""How the model is used every day: one probability for each customer."""
 
 import xgboost as xgb
@@ -131,7 +183,7 @@ README_MD = """# {name}
 {about}
 
 - `nexus.yaml`: what to train, its settings and its limits
-- `training`: how the model learns. `trees.py` and `network.py` are two ways
+- `training`: how the model learns. `trees.py`, `network.py` and `pytorch.py` are three ways
 - `features/more.py`: features that you calculate from the ones of the table
 - `inference/predict.py`: how the model gives a probability
 - `tests`: what must always be true
@@ -156,11 +208,15 @@ def files(
         "tests/test_columns.py": TEST_PY.format(outcome=outcome),
         "training/columns.py": COLUMNS_PY.format(names=names),
         NETWORK: NETWORK_PY,
+        PYTORCH: PYTORCH_PY,
         TREES: TREES_PY,
     }
 
 
-def of_kind(kind: str, before: Recipe | None = None) -> Recipe:
+CODE: dict[Kind, str] = {"trees": TREES_PY, "network": NETWORK_PY, "pytorch": PYTORCH_PY}
+
+
+def of_kind(kind: Kind, before: Recipe | None = None) -> Recipe:
     """The settings of trees or of a network, with the data and the limits there were."""
     kept = before.model_dump(include={"data", "predict", "threshold", "limits"}) if before else {}
     first = {"threshold": THRESHOLD, "limits": LIMITS}
@@ -169,6 +225,16 @@ def of_kind(kind: str, before: Recipe | None = None) -> Recipe:
 
 def lock(libraries: Sequence[str]) -> str:
     text = "# The exact libraries that Nexus trains with.\nversion = 1\n"
-    for name, version in packages(libraries).items():
-        text += f'\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
-    return text
+    return text + "".join(_package(*one) for one in packages(libraries).items())
+
+
+def _package(name: str, version: str) -> str:
+    return f'\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
+
+
+def with_library(text: str, name: str, libraries: Sequence[str]) -> str:
+    """A ``uv.lock`` from before Nexus had this library, now with it."""
+    version = packages(libraries).get(name)
+    if version is None or f'name = "{name}"' in text:
+        return text
+    return text.rstrip("\n") + "\n" + _package(name, version)

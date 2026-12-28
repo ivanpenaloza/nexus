@@ -13,11 +13,22 @@ dependencies = [
   "pandas==3.1.2",
   "pyarrow==27.0.0",
   "scikit-learn==1.10.0",
+  "torch==2.16.0",
   "xgboost-cpu==3.5.0",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff>=0.6"]
+
+# The build without graphics-card libraries: 0.2 GB instead of several. pip does not read this, so
+# the Dockerfiles that install the runner name the same place.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [tool.setuptools.packages.find]
 include = ["nexus_runner*"]

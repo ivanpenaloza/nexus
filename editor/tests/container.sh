@@ -71,8 +71,8 @@ from importlib.metadata import version
 wanted = re.findall(r'"([\w-]+)==([\d.]+)"', """$(cat runner/pyproject.toml)""")
 assert len(wanted) >= 5
 for name, number in wanted:
-    assert version(name) == number, name
-import pandas, sklearn, xgboost
+    assert version(name).split("+")[0] == number, name  # 2.16.0+cpu is 2.16.0
+import pandas, sklearn, torch, xgboost
 PY
 if inside sh -c 'command -v kiro-cli' >/dev/null; then
   inside kiro-cli --version || fail "Kiro does not start"

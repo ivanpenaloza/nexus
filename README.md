@@ -57,7 +57,7 @@ The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev
 scripts/seed.sh
 ```
 
-In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons, four pipelines with a month of runs, and data in bronze, silver and gold with a training set. The model has its files, five trainings that really ran in Nexus, and a version that waits for the yes of an owner. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
+In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons, four pipelines with a month of runs, and data in bronze, silver and gold with a training set. The model has its files, six trainings that really ran in Nexus (trees, neural networks and PyTorch), and a version that waits for the yes of an owner. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
 
 | Option | What it does |
 |---|---|
@@ -174,14 +174,14 @@ Four screens, joined by the steps at the top of each one. Open them from a proje
 
 | Screen | What it is for |
 |---|---|
-| **The whole system** | A map of the process, from the files to the scores, with what the project has in each step |
+| **The whole system** | A map of the process, from the files to the scores, with what the project has in each step, and the logo of each tool that does the work |
 | **Data and features** | The sources, the features (tables of gold) and the training set. Take out a source or a feature and see what changes. Press a card to see what it is, why it stopped, and the steps, the log and the code that made it |
 | **Training** | The trainings of the model, first on its page, and its files in the editor |
 | **Production** | The version in use, its results month after month, how much the customers changed, and the scores |
 
 1. **Prepare the training set** in Data and features.
 2. **Create the files.** On the page of the model, Nexus writes the first ones, and they work as they are. Create, rename, move and delete folders and files as you need. They are saved by themselves. The icons are those of Material Icon Theme for VS Code, served by Nexus.
-3. **Train.** Choose trees (XGBoost) or a neural network, change the settings in `nexus.yaml`, and press **Train**. The curves and the log appear while it runs. A training is only a try. It keeps exactly the files and the data that it used, so its files can be opened again later.
+3. **Train.** Choose trees (XGBoost), a neural network (scikit-learn) or a PyTorch network, change the settings in `nexus.yaml`, and press **Train**. The curves and the log appear while it runs. A training is only a try. It keeps exactly the files and the data that it used, so its files can be opened again later.
 4. **Compare** the trainings, on validation data.
 5. **Make a version.** Nexus scores the test records with the model of that training, measures the KPIs itself, and compares them with the limits of `nexus.yaml`. If one is not met, no version is made.
 6. **Put it in production.** An owner does it; an editor can ask an owner. From then on, Nexus scores every customer each time that new features arrive, and keeps the scores in gold.
@@ -191,7 +191,7 @@ Four screens, joined by the steps at the top of each one. Open them from a proje
 | `nexus.yaml` | What to train, with which settings, and the limits of a version |
 | `training/columns.py` | The features the model learns from |
 | `features/more.py` | Features calculated from others, the same way in training and in production |
-| `training/trees.py`, `training/network.py` | The code that trains |
+| `training/trees.py`, `training/network.py`, `training/pytorch.py` | The code that trains: with XGBoost, scikit-learn or PyTorch |
 | `inference/predict.py` | The code that scores |
 | `tests/` | Tests, which run before each training |
 | `uv.lock` | The version of each library |
@@ -224,7 +224,8 @@ Four screens, joined by the steps at the top of each one. Open them from a proje
 - If the runner stops while it scores the customers, Nexus asks for the scores again, three times at most.
 - **Only models of yes or no** (binary) can be made here. The others are registered and evaluated as before.
 - `NEXUS_OTHER_APPROVER=true` stops the person who made a version from putting it in production. It is off by default.
-- The libraries are those of `runner/pyproject.toml`: XGBoost, scikit-learn, pandas, NumPy and PyArrow. To add one, write its exact version there and start `scripts/dev.sh` again.
+- The libraries are those of `runner/pyproject.toml`: XGBoost, scikit-learn, PyTorch, pandas, NumPy and PyArrow. To add one, write its exact version there and start `scripts/dev.sh` again.
+- **PyTorch** runs on the processor, without a graphics card. A network gives one number for each record, before the sigmoid, and `track(epoch, prepare, network)` draws its curve and says when to stop. The files of a model from before PyTorch go on as they were; pressing **PyTorch network** adds its code, and its version to `uv.lock`.
 
 ## Pipelines
 

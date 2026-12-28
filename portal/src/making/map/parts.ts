@@ -3,6 +3,7 @@ import { counted } from '../../data/words';
 import { editorPath, flowPath, modelPath, productionPath } from '../paths';
 
 import type { System } from '../types';
+import type { Technology } from './technologies';
 
 export type SystemModel = System['models'][number];
 
@@ -17,8 +18,10 @@ export type Part = {
   kind: PartKind;
   box: { left: number; top: number; width: number; height: number };
   about: string;
-  /** Where it runs or is kept. */
-  place: string;
+  /** Where it runs or is kept. Not said when the technology already says it. */
+  place: string | null;
+  /** The tools that do its work, with their logo. */
+  uses?: Technology[];
   /** What there is now in this project. */
   now: string;
   link: { label: string; to: string } | null;
@@ -90,11 +93,12 @@ export function partsOf(project: string, system: System, model: SystemModel | un
     {
       id: 'etl',
       name: 'Extract and clean',
-      small: 'Airflow',
+      small: 'Checks every row',
       kind: 'job',
-      box: box(242, 131, 150, 64),
+      box: box(242, 131, 176, 64),
       about: 'Checks every row, and keeps the bad ones apart with the reason.',
-      place: 'Airflow',
+      place: null,
+      uses: ['airflow'],
       now: data.stopped
         ? `${counted(data.stopped, 'table')} stopped, and someone has to look`
         : 'Nothing is stopped',
@@ -136,7 +140,8 @@ export function partsOf(project: string, system: System, model: SystemModel | un
       box: box(944, 369, 200, 64),
       about:
         'You choose the features and what the model learns. Nexus divides the records in training, validation and test.',
-      place: 'Airflow',
+      place: null,
+      uses: ['airflow'],
       now: made.length ? 'Ready to choose' : 'It needs a table of features first',
       link: toFlow,
       isBuilt: true,
@@ -160,10 +165,11 @@ export function partsOf(project: string, system: System, model: SystemModel | un
       name: 'Train',
       small: 'Trees or neural network',
       kind: 'job',
-      box: box(388, 369, 190, 64),
+      box: box(306, 366, 272, 78),
       about:
         'Runs your code in a closed container: no network, no passwords, and it never sees the test records.',
       place: 'A container of its own',
+      uses: ['docker', 'xgboost', 'scikitLearn', 'pytorch'],
       now: model ? (model.running ? `${model.running} running now` : 'None running now') : noModel,
       link: toEditor ?? toModels,
       isBuilt: true,
@@ -176,6 +182,7 @@ export function partsOf(project: string, system: System, model: SystemModel | un
       box: box(22, 369, 210, 64),
       about: 'Keeps every training: its settings, its curves, its data and its code.',
       place: 'Nexus and MLflow',
+      uses: ['mlflow'],
       now: model ? counted(model.trainings, 'training') : noModel,
       link: toTrainings ?? toModels,
       isBuilt: true,
@@ -197,9 +204,10 @@ export function partsOf(project: string, system: System, model: SystemModel | un
       name: 'Model registry',
       small: 'every version',
       kind: 'store',
-      box: drum(57, 634),
+      box: drum(57, 638),
       about: 'Every version of the model, with its stage: development, production or retired.',
       place: 'Nexus and MLflow',
+      uses: ['mlflow'],
       now: model ? counted(model.versions, 'version') : noModel,
       link: toTrainings ?? toModels,
       isBuilt: true,
@@ -209,7 +217,7 @@ export function partsOf(project: string, system: System, model: SystemModel | un
       name: 'Approve, deploy',
       small: 'An owner decides',
       kind: 'job',
-      box: box(282, 662, 150, 56),
+      box: box(282, 674, 150, 52),
       about: 'An owner of the project looks at the version and puts it in production.',
       place: 'Nexus',
       now: model ? live : noModel,
@@ -221,9 +229,10 @@ export function partsOf(project: string, system: System, model: SystemModel | un
       name: 'Model in production',
       small: model?.live ? `Version ${model.live}` : 'None yet',
       kind: 'job',
-      box: box(544, 676, 200, 64),
+      box: box(544, 676, 220, 64),
       about: 'The version that is used now. The one before it is ready to come back.',
       place: 'Nexus',
+      uses: ['docker'],
       now: model ? live : noModel,
       link: toProduction ?? toModels,
       isBuilt: true,
@@ -288,7 +297,8 @@ function groupsOf(project: string, tables: System['features']['tables']): Part[]
     small: counted(table.features, 'feature'),
     kind: 'job',
     about,
-    place: 'Airflow',
+    place: null,
+    uses: ['airflow'],
     now: table.version === null ? 'Not made yet' : `Version ${table.version}`,
     link: { label: 'Open the table', to: tablePath(project, table.key) },
     isBuilt: true,
@@ -301,7 +311,8 @@ function groupsOf(project: string, tables: System['features']['tables']): Part[]
       small: more ? 'Open the data to see all' : 'Make a table in gold',
       kind: 'job',
       about,
-      place: 'Airflow',
+      place: null,
+      uses: ['airflow'],
       now: more ? counted(tables.length, 'table') : 'No table of features yet',
       link: { label: 'Open the data', to: dataPath(project) },
       isBuilt: true,
@@ -337,18 +348,18 @@ export const WIRES: Wire[] = [
   { id: 'choose', d: 'M944 401L822 401' },
   { id: 'sets', d: 'M750 401L578 401' },
   { id: 'train', d: 'M388 401L232 401' },
-  { id: 'new', d: 'M483 433L483 640Q483 652 471 652L163 652' },
-  { id: 'ask', d: 'M110 632L110 550' },
-  { id: 'pass', d: 'M146 550L146 632' },
-  { id: 'reg', d: 'M163 690L282 690' },
-  { id: 'dep', d: 'M432 694L544 694' },
+  { id: 'new', d: 'M483 433L483 650Q483 662 471 662L163 662' },
+  { id: 'ask', d: 'M96 636L96 550' },
+  { id: 'pass', d: 'M128 550L128 636' },
+  { id: 'reg', d: 'M163 688L282 688' },
+  { id: 'dep', d: 'M432 696L544 696' },
   {
     id: 'same',
     d: 'M1264 482L1264 591Q1264 603 1252 603L935 603Q923 603 923 615L923 676',
     isDashed: true,
   },
   { id: 'in', d: 'M1090 708L1028 708' },
-  { id: 'feed', d: 'M818 708L744 708' },
+  { id: 'feed', d: 'M818 708L764 708' },
   { id: 'watch', d: 'M544 724L504 724Q492 724 492 736L492 757Q492 769 480 769L432 769' },
   { id: 'again', d: 'M250 769L24 769Q12 769 12 757L12 582', isDashed: true },
 ];

@@ -16,7 +16,7 @@ Only the supervisor touches this folder. The code of a person works on a copy, w
 own that cannot see anything else, and what it leaves is never trusted.
 """
 
-LIBRARIES = ("xgboost-cpu", "scikit-learn", "pandas", "numpy")
+LIBRARIES = ("xgboost-cpu", "scikit-learn", "torch", "pandas", "numpy")
 MODEL_FILES = ("model.ubj", "model.pkl")
 # Only numbers of 8 bytes, one after another: there is nothing in it to open or to believe.
 SCORES = "scores.f64"
@@ -30,4 +30,5 @@ def libraries() -> list[str]:
     from importlib.metadata import version
 
     python = f"Python {platform.python_version()}"
-    return [python, *(f"{name} {version(name)}" for name in LIBRARIES)]
+    # What follows a + only says how it was built, as in 2.16.0+cpu.
+    return [python, *(f"{name} {version(name).split('+')[0]}" for name in LIBRARIES)]

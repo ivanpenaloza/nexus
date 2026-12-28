@@ -12,6 +12,8 @@ from nexus_api.making.jobs import packages
 
 NO_PASSWORDS, FIXED = "No passwords inside", "Libraries are fixed"
 NAMES = (NO_PASSWORDS, FIXED, *told.OF_THE_RUNNER)
+# Libraries that Nexus did not have at first, and how the code calls them.
+LATER = {"torch": "torch"}
 
 SECRETS = (
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
@@ -67,9 +69,19 @@ def _not_fixed(files: Mapping[str, str], libraries: Sequence[str]) -> str | None
             return f"uv.lock asks for {name}, and Nexus does not have it."
         if version != there[name]:
             return f"uv.lock asks for {name} {version}, and Nexus has {there[name]}."
-    if missing := [name for name in there if name not in wanted]:
+    missing = [name for name in there if name not in wanted and _is_needed(name, files)]
+    if missing:
         return f"uv.lock does not say the version of {missing[0]}. Nexus has {there[missing[0]]}."
     return None
+
+
+def _is_needed(library: str, files: Mapping[str, str]) -> bool:
+    """A library that came later is not in the ``uv.lock`` of the models from before. It changes
+    nothing for them until their code uses it."""
+    if library not in LATER:
+        return True
+    uses = re.compile(rf"(?m)^\s*(?:import|from)\s+{LATER[library]}\b")
+    return any(path.endswith(".py") and uses.search(text) for path, text in files.items())
 
 
 def with_told(

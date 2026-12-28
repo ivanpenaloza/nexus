@@ -30,7 +30,7 @@ export function NoFiles(props: { project: string; model: string; canEdit: boolea
         }
       >
         {canEdit
-          ? 'Nexus creates folders and files that already train, with trees and with a neural network. Then you change them here, in the browser.'
+          ? 'Nexus creates folders and files that already train, with trees and with neural networks (scikit-learn or PyTorch). Then you change them here, in the browser.'
           : 'An editor of the project can create them, and train the model here.'}
       </EmptyState>
       {create.error ? <Problem error={create.error} /> : null}

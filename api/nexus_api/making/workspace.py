@@ -19,7 +19,7 @@ from nexus_api import audit
 from nexus_api.clock import aware, now
 from nexus_api.deps import fail
 from nexus_api.making import editors, jobs, recipe, starter, training_sets
-from nexus_api.making.recipe import Recipe, WrongRecipe
+from nexus_api.making.recipe import Kind, Recipe, WrongRecipe
 from nexus_api.models import (
     AuditRecord,
     DatasetVersion,
@@ -332,18 +332,23 @@ def restore(
 
 
 def set_kind(
-    db: Session, project: Project, model: Model, kind: str, by: str
+    db: Session, project: Project, model: Model, kind: Kind, by: str
 ) -> tuple[Workspace, str]:
-    """Only ``nexus.yaml`` changes, and a script that is not there comes back."""
+    """Only ``nexus.yaml`` changes, and a script that is not there comes back. The models from
+    before PyTorch also need it in their ``uv.lock``."""
 
     def change(files: Files) -> tuple[Files, None]:
         try:
             before = recipe.read(files, model.model_type)
         except WrongRecipe:
             before = None
-        script = {"trees": starter.TREES_PY, "network": starter.NETWORK_PY}[kind]
         made = starter.of_kind(kind, before)
-        return {made.train: script} | files | {recipe.FILE: recipe.write(made)}, None
+        changed = {made.train: starter.CODE[kind]} | files | {recipe.FILE: recipe.write(made)}
+        runner = jobs.get_runner()
+        if kind == "pytorch" and "uv.lock" in files and runner:
+            libraries = runner.libraries() or []
+            changed["uv.lock"] = starter.with_library(files["uv.lock"], "torch", libraries)
+        return changed, None
 
     return replace(db, project, model, change, by, "code.kind-chosen", kind=kind)
 

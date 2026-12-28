@@ -52,7 +52,11 @@ def lucia(nexus):
 def test_the_trainings_are_there_with_what_each_one_did(lucia):
     found = lucia.call("GET", f"{HERE}/trainings")
     assert [one["state"] for one in found["trainings"]] == ["finished"] * len(making.TRIES)
-    assert {one["kind"] for one in found["trainings"]} == {"Trees", "Neural network"}
+    assert {one["kind"] for one in found["trainings"]} == {
+        "Trees",
+        "Neural network",
+        "PyTorch network",
+    }
     assert {"max_depth", "layers"} <= set(found["settings"])
     # All of them learned something: a coin would get 0.5.
     assert all(one["validation"]["auc"] > 0.65 for one in found["trainings"])

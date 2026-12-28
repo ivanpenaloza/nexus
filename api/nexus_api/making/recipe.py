@@ -23,9 +23,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 FILE = "nexus.yaml"
 TREES, NETWORK = "training/trees.py", "training/network.py"
+PYTORCH = "training/pytorch.py"
 PREDICT = "inference/predict.py"
-KINDS = {TREES: "trees", NETWORK: "network"}
-IN_WORDS = {"trees": "Trees", "network": "Neural network", "other": "Own code"}
+Kind = Literal["trees", "network", "pytorch"]  # the ones that Nexus gives the first code of
+KINDS: dict[str, Kind] = {TREES: "trees", NETWORK: "network", PYTORCH: "pytorch"}
+IN_WORDS = {
+    "trees": "Trees",
+    "network": "Neural network",
+    "pytorch": "PyTorch network",
+    "other": "Own code",
+}
 NEWEST = "newest"
 
 Number = int | float
@@ -68,7 +75,7 @@ class Recipe(BaseModel):
         return path
 
     @property
-    def kind(self) -> Literal["trees", "network", "other"]:
+    def kind(self) -> Kind | Literal["other"]:
         return KINDS.get(self.train, "other")
 
     @property
@@ -82,7 +89,7 @@ class Recipe(BaseModel):
         name, layers = IN_WORDS[self.kind], self.settings.get("layers")
         if self.kind == "trees" and "max_depth" in self.settings:
             return f"{name}, depth {self.settings['max_depth']}"
-        if self.kind == "network" and layers:
+        if self.kind in ("network", "pytorch") and layers:
             each = layers if isinstance(layers, list) else [layers]
             return f"{name}, {' and '.join(map(str, each))}"
         return f"{name}, {self.train}" if self.kind == "other" else name
@@ -94,7 +101,7 @@ class Recipe(BaseModel):
 
     @property
     def unit(self) -> str:
-        return "Round" if self.kind == "trees" else "Epoch" if self.kind == "network" else "Step"
+        return {"trees": "Round", "other": "Step"}.get(self.kind, "Epoch")
 
 
 class _Plain(yaml.SafeLoader):

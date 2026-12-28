@@ -17,13 +17,16 @@ export type TrainingSetUsed = {
   features: { key: string; name: string; number: number };
 };
 
+/** The kinds that Nexus writes the first code of. */
+export type ModelKind = 'trees' | 'network' | 'pytorch';
+
 export type Workspace = {
   /** False until someone creates the files of this model. */
   exists: boolean;
   files: CodeFile[];
   folders: string[];
   /** What nexus.yaml says to train; `other` is a file that the person wrote. */
-  kind: 'trees' | 'network' | 'other';
+  kind: ModelKind | 'other';
   /** The file that nexus.yaml trains with. */
   train_file: string | null;
   training_set: TrainingSetUsed | null;
@@ -59,7 +62,7 @@ export type Training = {
   /** Made in the editor, or recorded in MLflow by something else. */
   source: 'editor' | 'record';
   state: TrainingState;
-  kind: string; // "Trees", "Neural network"
+  kind: string; // "Trees", "Neural network", "PyTorch network"
   what: string; // "Trees, depth 3"
   /** The run in MLflow, once it is there. */
   run_id: string | null;

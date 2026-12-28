@@ -292,6 +292,46 @@ def test_a_network_trains_and_makes_a_version(studio, runner):
     assert there.best["val_auc"] == done["validation"]["auc"]
 
 
+def test_a_network_of_pytorch_trains_makes_a_version_and_scores(studio, runner):
+    ok(studio.post(f"{W}/kind", json={"kind": "pytorch"}))
+    save(studio, "nexus.yaml", lambda t: t.replace("epochs: 120", "epochs: 25"))
+    done = trained(studio, runner)
+    assert done["state"] == "finished", done["log"]
+    assert (done["kind"], done["unit"]) == ("PyTorch network", "Epoch")
+    assert done["what"] == "PyTorch network, 32 and 16" and done["validation"]["auc"] > 0.7
+    version_of(studio, runner, done)
+    ok(studio.post(f"{M}/scorings", json={"version": 1}), 202)
+    runner.finish()
+    [scoring] = ok(studio.get(f"{M}/production"))["scorings"]
+    assert scoring["state"] == "finished" and scoring["rows"] > 0
+    # What is not from XGBoost never leaves Nexus.
+    tracker = FakeTracker()
+    tell_mlflow(TrackerLink(tracker))
+    assert [one.file for one in tracker.trainings.values()] == [None]
+
+
+def test_the_models_from_before_pytorch_go_on_as_they_were(studio, runner):
+    def without_it(text):
+        before, after = text.split('\n[[package]]\nname = "torch"\n')
+        return before + after.split("\n", 1)[1]
+
+    save(studio, "uv.lock", without_it)
+    ok(studio.post(f"{W}/remove", json={"path": "training/pytorch.py"}))
+    assert trained(studio, runner)["state"] == "finished"
+
+    save(studio, "features/more.py", lambda text: "import torch\n" + text)
+    done = ok(studio.post(f"{M}/trainings"), 201)
+    assert done["problem"].startswith("uv.lock does not say the version of torch")
+
+    # Whoever chooses it gets its code and its version.
+    space = ok(studio.post(f"{W}/kind", json={"kind": "pytorch"}))
+    texts = {file["path"]: file["text"] for file in space["files"]}
+    assert "import torch" in texts["training/pytorch.py"]
+    assert texts["uv.lock"].count('name = "torch"') == 1
+    save(studio, "nexus.yaml", lambda t: t.replace("epochs: 120", "epochs: 3"))
+    assert trained(studio, runner)["checks"][1]["state"] == "passed"
+
+
 # What the code can and cannot have ---------------------------------------------------------
 
 
@@ -351,9 +391,9 @@ def test_limits_that_are_not_met_make_no_version(studio, runner):
         ("uv.lock", "version = 1\n", "Libraries are fixed", "uv.lock does not say the version of"),
         (
             "uv.lock",
-            '[[package]]\nname = "torch"\nversion = "2"\n',
+            '[[package]]\nname = "tensorflow"\nversion = "2"\n',
             "Libraries are fixed",
-            "uv.lock asks for torch, and Nexus does not have it.",
+            "uv.lock asks for tensorflow, and Nexus does not have it.",
         ),
     ],
 )
