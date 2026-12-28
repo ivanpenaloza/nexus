@@ -75,7 +75,7 @@ def train(data, settings, track):
         num_boost_round=rounds,
         evals=[(learn, "train"), (check, "validation")],
         early_stopping_rounds=20,
-        callbacks=[track],  # draws the curve in Nexus
+        callbacks=[track],  # draws the curve in Nexus, and saves the progress
         verbose_eval=20,
     )
     return trees[: trees.best_iteration + 1]
@@ -102,7 +102,8 @@ def train(data, settings, track):
         batch_size=settings["batch_size"],
     )
     learn = prepare.transform(records)
-    for epoch in range(settings["epochs"]):
+    # track.epochs saves the network. If its machine stops, the training goes on from there
+    for epoch in track.epochs(settings["epochs"], network):
         network.partial_fit(learn, data.train.outcome, classes=[0, 1])
         if track(epoch, prepare, network):  # stops when it no longer improves
             break
@@ -143,7 +144,8 @@ def train(data, settings, track):
         weight_decay=settings["weight_decay"],
     )
     loss = nn.BCEWithLogitsLoss()
-    for epoch in range(settings["epochs"]):
+    # track.epochs saves both. If its machine stops, the training goes on from there
+    for epoch in track.epochs(settings["epochs"], network, optimizer):
         for some in torch.randperm(len(learn)).split(settings["batch_size"]):
             optimizer.zero_grad()
             loss(network(learn[some]).squeeze(1), answer[some]).backward()

@@ -1,6 +1,7 @@
 """One job, in a process of its own: it loads the code of a person and says what happens.
 
-    python -m nexus_runner.work <folder> <number of the pipe for the events> <seconds of processor>
+    python -m nexus_runner.work <folder> <number of the pipe for the events>
+        <seconds of processor> <seconds between one save and the next>
 
 Everything here runs beside code that nobody has read, so nothing that it says is trusted: Nexus
 measures the KPIs itself, on answers that this process never has.
@@ -27,6 +28,8 @@ import pandas as pd
 import xgboost as xgb
 
 from nexus_runner import LARGEST_FILE, LARGEST_MODEL, SCORES
+from nexus_runner.closed import no_network
+from nexus_runner.progress import Progress
 from nexus_runner.track import Data, Track, measures
 
 SOME = 400  # records of the first try, which only shows that the code runs
@@ -42,8 +45,8 @@ class Refused(Exception):
 
 
 class Work:
-    def __init__(self, folder: Path, events: int) -> None:
-        self.folder, self.events = folder, events
+    def __init__(self, folder: Path, events: int, save_seconds: float) -> None:
+        self.folder, self.events, self.save_seconds = folder, events, save_seconds
         self.code = folder / "code"
         self.job = json.loads((folder / "job.json").read_text())
 
@@ -84,6 +87,7 @@ class Work:
     def train(self) -> None:
         data = Data(self.table("train"), self.table("validation"))
         settings = self.job["settings"]
+        track = Track(data, self.say, Progress(self.folder, self.save_seconds, self.say))
         with _Check(self, RUNS):
             learn = self.function(self.job["train"], "train")
             few = Data(_some(data.train), _some(data.validation))
@@ -98,7 +102,7 @@ class Work:
         rows = f"{len(data.train):,} rows, {len(data.validation):,} to validate"
         print(f"Training with {rows}", flush=True)
         _same_luck()
-        began, track = time.monotonic(), Track(data, self.say)
+        began = time.monotonic()
         model = learn(data, copy.deepcopy(settings), track)
         found = {
             part: measures(records["outcome"], self.scores(model, records.drop(columns="outcome")))
@@ -272,8 +276,8 @@ def _find_first(code: Path) -> None:
             sys.modules[folder.name] = package
 
 
-def main(folder: Path, events: int) -> int:
-    work = Work(folder, events)
+def main(folder: Path, events: int, save_seconds: float) -> int:
+    work = Work(folder, events, save_seconds)
     _find_first(work.code)
     sys.dont_write_bytecode = True
     os.chdir(work.code)
@@ -293,4 +297,5 @@ if __name__ == "__main__":
     from nexus_runner import work
 
     work.limit(int(sys.argv[3]))
-    sys.exit(work.main(Path(sys.argv[1]).resolve(), int(sys.argv[2])))
+    no_network()
+    sys.exit(work.main(Path(sys.argv[1]).resolve(), int(sys.argv[2]), float(sys.argv[4])))
