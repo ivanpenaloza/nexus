@@ -38,6 +38,7 @@ YAML
 # A bucket of S3 as a folder: file system, folder.
 open_bucket() {
   mountpoint -q "$2" && return 0
+  [ -n "$1" ] || { echo "Nobody said which bucket is $2."; return 1; }
   command -v mount.s3files >/dev/null || dnf install -y -q amazon-efs-utils
   command -v mount.s3files >/dev/null || { echo "This system cannot open folders of S3."; return 1; }
   mkdir -p "$2"
