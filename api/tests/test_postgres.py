@@ -1,5 +1,6 @@
 """Rules that live in the database itself, on a real Postgres."""
 
+import io
 import tempfile
 import threading
 import time
@@ -13,18 +14,24 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
+from nexus_blocks import files
+from nexus_blocks.definition import run_pipeline
+from nexus_blocks.rules import Rules
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
-from nexus_api import config, db, installation
+from nexus_api import config, db, installation, tables
 from nexus_api.assistant import chats, proposals
 from nexus_api.db import Base
 from nexus_api.main import app
 from nexus_api.models import (
     Account,
     AssistantDay,
+    BlockRun,
     Chat,
     ChatProposal,
+    Dataset,
+    DatasetVersion,
     Pipeline,
     PipelineRun,
     PipelineVersion,
@@ -35,7 +42,7 @@ from nexus_api.models import (
     Share,
     SharePerson,
 )
-from nexus_api.pipelines import actions, sync
+from nexus_api.pipelines import actions, collect, publish, show, sync
 from tests.conftest import Person
 
 
@@ -268,6 +275,104 @@ def test_two_people_asking_for_the_same_past_days_run_them_once(start, monkeypat
         one.join()
     assert len(session.scalars(select(PipelineRun.id)).all()) == 3
     assert [no.status_code for no in refused] == [409]
+
+
+def _with_gold(session, monkeypatch, tmp_path):
+    """Two tables that a third one joins, still without files."""
+    monkeypatch.setenv("NEXUS_STORAGE_URL", f"file://{tmp_path}")
+    monkeypatch.setenv("NEXUS_ID_KEY", "k" * 48)
+    project = sample(is_sample=False)
+    session.add(project)
+    names = {"customer": "id", "day": "day", "use": "number"}
+    columns = [{"name": name, "kind": kind} for name, kind in names.items()]
+    rules = Rules(columns=columns, key=["customer", "day"], day="day")
+    for name in ("Accounts", "Bureau"):
+        tables.create(session, project, name, "", rules, "ada")
+        session.flush()
+    joined = {"base": "accounts", "tables": [{"table": "bureau"}]}
+    tables.create_shared(session, project, "Features", "", joined, "ada")
+    session.commit()
+
+
+def _upload(table: str, use: int) -> None:
+    content = f"customer,day,use\n001,2026-01-31,{use}\n002,2026-01-31,2\n".encode()
+    with db.new_session() as own:
+        dataset = own.scalar(select(Dataset).where(Dataset.key == table))
+        tables.upload(own, dataset, io.BytesIO(content), "a.csv", "ada")
+        own.commit()
+
+
+def test_two_people_uploading_at_once_get_two_versions(start, monkeypatch, tmp_path):
+    session = start()
+    _with_gold(session, monkeypatch, tmp_path)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda use: _upload("accounts", use), range(4)))
+    found = session.execute(select(DatasetVersion.number, DatasetVersion.run_id)).all()
+    assert sorted(number for number, _ in found) == [1, 2, 3, 4]
+    assert len({run for _, run in found}) == 4
+
+
+def _end(run_id: int, before_collecting=lambda: None) -> None:
+    """A run that cleans a file, to its end."""
+    with db.new_session() as own:
+        run = own.get(PipelineRun, run_id)
+        ended = run_pipeline(
+            run.version.definition,
+            pipeline=publish.about(run.version),
+            models={},
+            dag_id=run.engine_id,
+            run_id=f"sample-{run.number}",
+            as_of=run.as_of,
+            settings=run.settings,
+        )
+        assert ended == {"clean": 0}
+        result = files.read_json(f"{show.folder_of(run)}/clean/result.json")
+        run.blocks.append(BlockRun(block="clean", attempt=1, state="succeeded", result=result))
+        run.state = "succeeded"
+        own.flush()
+        before_collecting()
+        collect.collect(own, run)
+        own.commit()
+
+
+def test_a_table_of_gold_made_while_its_last_file_ends_is_not_left_empty(
+    start, monkeypatch, tmp_path
+):
+    session = start()
+    _with_gold(session, monkeypatch, tmp_path)
+    _upload("accounts", 1)
+    _upload("bureau", 1)
+    _end(1)
+    is_made = threading.Event()
+
+    def make():
+        with db.new_session() as own:
+            project = own.scalar(select(Project))
+            joined = {"base": "accounts", "tables": [{"table": "bureau"}]}
+            tables.create_shared(own, project, "Others", "", joined, "ada")
+            is_made.set()
+            time.sleep(0.5)  # the file ends now, and does not see this table yet
+            own.commit()
+
+    with ThreadPoolExecutor(2) as pool:
+        both = [pool.submit(make), pool.submit(_end, 2, is_made.wait)]
+        for one in both:
+            one.result()
+    joins = select(Pipeline.name).join(PipelineRun).where(PipelineRun.id > 2)
+    assert sorted(session.scalars(joins)) == ["Make Features", "Make Others"]
+
+
+def test_two_files_that_end_at_once_start_one_run_with_both(start, monkeypatch, tmp_path):
+    """Each one sees what the other left, so gold is never made from half of the news."""
+    session = start()
+    _with_gold(session, monkeypatch, tmp_path)
+    _upload("accounts", 1)
+    _upload("bureau", 1)
+    together = threading.Barrier(2)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda run: _end(run, together.wait), (1, 2)))
+    (started,) = session.scalars(select(PipelineRun).where(PipelineRun.id > 2)).all()
+    assert started.settings == {"join": {"versions": {"accounts": 1, "bureau": 1}}}
 
 
 def test_the_loop_takes_its_lock_again_when_postgres_closed_the_connection(start):

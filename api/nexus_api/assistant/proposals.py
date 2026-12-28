@@ -26,7 +26,7 @@ from nexus_api.assistant.screens import Place, link
 from nexus_api.clock import aware, now
 from nexus_api.deps import fail
 from nexus_api.models import Account, ChatProposal, Pipeline
-from nexus_api.pipelines import actions, calendar, show, sync
+from nexus_api.pipelines import actions, calendar, datasets, show, sync
 from nexus_api.pipelines.engine import PipelineEngine
 from nexus_api.routers import comparisons
 from nexus_api.routers.evaluations import find_evaluation
@@ -187,6 +187,7 @@ class StartRun(_OfPipeline):
     def plan(self, db: Session, caller: Account) -> Plan:
         pipeline = self._found(db, caller)
         version = pipeline.current
+        actions.not_by_hand(version)
         if self._day(pipeline) > calendar.day_of(now(), version.timezone):
             raise fail(422, "bad-day", "A run cannot be about a day that has not come yet.")
         lines = [
@@ -268,7 +269,7 @@ class _TurnPipeline(_OfPipeline):
         if (pipeline.wanted == "on") == (self.wanted == "on"):
             state = "on" if pipeline.wanted == "on" else "paused"
             raise fail(409, "already", f"{pipeline.name} is already {state}.")
-        lines = [self.says[1], f"Its time: {calendar.in_words(pipeline.current.schedule)}"]
+        lines = [self.says[1], f"When it runs: {datasets.when_in_words(pipeline.current)}"]
         return Plan(f"{self.says[0]} {pipeline.name}", lines, self._address(db, caller))
 
     def do(self, db: Session, caller: Account, engine: PipelineEngine | None) -> Done:
@@ -292,7 +293,7 @@ class TurnOnPipeline(_TurnPipeline):
     about = "Turn on a paused pipeline that the person created."
     button = "Turn it on"
     wanted = "on"
-    says = ("Turn on", "It runs again at its time", "is on")
+    says = ("Turn on", "It runs again when it has to", "is on")
 
 
 @kind
@@ -310,6 +311,7 @@ class ChangeTime(_OfPipeline):
         pipeline = self._found(db, caller)
         actions.check_schedule(self.schedule, self.finish_by)
         old = pipeline.current
+        actions.only_by_data(old)
         if (old.schedule, old.finish_by) == (self.schedule, self.finish_by):
             raise fail(409, "already", "It already runs at that time.")
         upcoming = calendar.next_times(self.schedule, old.timezone, now(), 1)[0]

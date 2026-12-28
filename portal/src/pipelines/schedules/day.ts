@@ -165,6 +165,7 @@ export function whyIdle(pipeline: Pipeline, day: string, now: string): string {
   if (pipeline.wanted === 'pausing') return 'It pauses when the run that is going ends';
   if (pipeline.wanted === 'paused' && since && day >= dayOf(since))
     return `Paused${by ? ` by ${by}` : ''} since ${shortDay(dayOf(since))}`;
+  if (pipeline.starts_with) return 'It has no time: it follows its data';
   if (!pipeline.schedule) return 'No run on this day. It runs only by hand';
   if (day >= dayOf(now) && next.length)
     return `No run on this day. Next: ${dayAndClock(next[0], now)}`;

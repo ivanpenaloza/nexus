@@ -8,7 +8,9 @@ and Airflow are used here; the blocks run in another Python.
 from __future__ import annotations
 
 import json
+import logging
 import os
+import subprocess
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -32,12 +34,17 @@ PASSED_ON = (
     "HOME",
     "LANG",
     "NEXUS_ENVIRONMENT",
+    "NEXUS_ORGANIZATION",
     "NEXUS_STORAGE_URL",
     "MLFLOW_TRACKING_URI",
     "MLFLOW_TRACKING_USERNAME",
     "MLFLOW_TRACKING_PASSWORD",
 )
+# Only the block that turns the ids of customers into codes gets the secret key for it.
+ID_KEY, NEEDS_ID_KEY = "NEXUS_ID_KEY", "data.clean@"
 WRONG, KILLED = 10, -9
+
+log = logging.getLogger(__name__)
 
 
 def build(file: str) -> DAG:
@@ -100,7 +107,7 @@ class RunBlock(BaseOperator):
         began = datetime.now(UTC)
         self.child = Popen(
             [BLOCKS_PYTHON, "-m", "nexus_blocks"],
-            env=clean_environment(),
+            env=clean_environment(spec["step"]["block"]),
             stdin=PIPE,
             stdout=PIPE,
             stderr=STDOUT,
@@ -192,8 +199,9 @@ def day_of(moment: datetime | None, timezone: str) -> str:
     return (moment or datetime.now(UTC)).astimezone(ZoneInfo(timezone)).date().isoformat()
 
 
-def clean_environment() -> dict[str, str]:
-    passed = {name: os.environ[name] for name in PASSED_ON if name in os.environ}
+def clean_environment(block: str = "") -> dict[str, str]:
+    names = (*PASSED_ON, ID_KEY) if block.startswith(NEEDS_ID_KEY) else PASSED_ON
+    passed = {name: os.environ[name] for name in names if name in os.environ}
     return passed | {
         "PYTHONPATH": BLOCKS_PATH,
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -205,29 +213,19 @@ def clean_environment() -> dict[str, str]:
 
 
 def write_result(spec: dict[str, Any], began: datetime, kind: str, message: str) -> None:
-    """A block that was killed could not write its own end, so it is written here."""
-    kind_of_storage, _, place = os.environ.get("NEXUS_STORAGE_URL", "").partition(":")
-    if kind_of_storage != "file":
-        return
-    run, step = spec["run"], spec["step"]
-    name = "".join(c if c.isascii() and (c.isalnum() or c in "_-") else "-" for c in run["run_id"])
-    folder = (
-        Path(place.removeprefix("//"))
-        / f"runs/{run['dag_id']}/{name}/{step['id']}/try-{run['attempt']}"
-    )
-    if (folder / "result.json").exists():
-        return
-    folder.mkdir(parents=True, exist_ok=True)
-    now = datetime.now(UTC).isoformat()
-    result = {
-        "block": step["block"],
-        "status": "failed",
-        "started_at": began.isoformat(),
-        "finished_at": now,
-        "outputs": {},
-        "metrics": {},
-        "error": {"kind": kind, "message": message},
-    }
-    (folder / "result.json").write_text(json.dumps(result))
-    with (folder / "log.jsonl").open("a") as log:
-        log.write(json.dumps({"at": now, "level": "ERROR", "text": message}) + "\n")
+    """A block that was killed could not write its own end, so another process does it.
+
+    The blocks do it, not Airflow: only they know where the files of a run are.
+    """
+    ended = {"spec": spec, "began": began.isoformat(), "kind": kind, "message": message}
+    try:
+        subprocess.run(
+            [BLOCKS_PYTHON, "-m", "nexus_blocks", "ended"],
+            env=clean_environment(),
+            input=json.dumps(ended),
+            text=True,
+            check=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        log.exception("How the block ended could not be written down")

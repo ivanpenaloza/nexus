@@ -115,6 +115,12 @@ class Run(unittest.TestCase):
             given = nexus_airflow.clean_environment()
         self.assertFalse([name for name in given if "AIRFLOW" in name])
 
+    def test_only_the_block_that_makes_the_codes_gets_their_key(self):
+        with mock.patch.dict(os.environ, {"NEXUS_ID_KEY": "secret"}):
+            self.assertIn("NEXUS_ID_KEY", nexus_airflow.clean_environment("data.clean@1"))
+            for other in ("data.join@1", "model.train@1", ""):
+                self.assertNotIn("NEXUS_ID_KEY", nexus_airflow.clean_environment(other))
+
 
 class Process(unittest.TestCase):
     def test_stopping_ends_the_block(self):
@@ -152,8 +158,15 @@ class Process(unittest.TestCase):
                 "run": {"dag_id": "d", "run_id": "manual__a+b", "attempt": 1},
                 "step": {"id": "train", "block": "model.train@1"},
             }
-            with mock.patch.dict(os.environ, {"NEXUS_STORAGE_URL": f"file://{folder}"}):
+            place = {
+                "NEXUS_STORAGE_URL": f"file://{folder}",
+                "NEXUS_ORGANIZATION": "acme",
+                "NEXUS_ENVIRONMENT": "local",
+            }
+            with mock.patch.dict(os.environ, place):
                 nexus_airflow.write_result(spec, datetime.now(UTC), "memory", "Too much.")
                 nexus_airflow.write_result(spec, datetime.now(UTC), "bug", "Something else.")
-            kept = Path(folder) / "runs/d/manual__a-b/train/try-1/result.json"
-            self.assertEqual(json.loads(kept.read_text())["error"]["message"], "Too much.")
+            kept = Path(folder) / "acme-nexus-local-ml/runs/d/manual__a-b/train/try-1"
+            result = json.loads((kept / "result.json").read_text())
+            self.assertEqual(result["error"]["message"], "Too much.")
+            self.assertEqual(len((kept / "log.jsonl").read_text().splitlines()), 1)

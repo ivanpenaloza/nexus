@@ -20,8 +20,11 @@ export type BlockState =
   | 'skipped' // a person marked it as skipped
   | 'not_run'; // an earlier block failed
 
-/** `past`: one of many past days asked for together. `sample`: came with the sample project. */
-export type Trigger = 'schedule' | 'manual' | 'past' | 'sample';
+/**
+ * `past`: one of many past days asked for together. `sample`: came with the sample project.
+ * `data`: Nexus started it, because a file arrived or a table that it reads changed.
+ */
+export type Trigger = 'schedule' | 'manual' | 'past' | 'sample' | 'data';
 export type Mode = 'manual' | 'trial' | 'production';
 /** `pausing`: it pauses when the run that is going ends. */
 export type Wanted = 'on' | 'pausing' | 'paused';
@@ -83,6 +86,8 @@ export type Pipeline = {
   schedule: string | null;
   /** "Every day at 09:00", or "Only by hand". */
   schedule_text: string;
+  /** What starts a pipeline that follows the data and has no time; null for the others. */
+  starts_with: 'file' | 'tables' | 'person' | null;
   timezone: string;
   /** "09:30" */
   finish_by: string | null;
@@ -121,7 +126,7 @@ export type Field = {
   value: unknown;
 };
 
-export type Stage = 'extract' | 'features' | 'train' | 'score' | 'evaluate' | 'check';
+export type Stage = 'data' | 'extract' | 'features' | 'train' | 'score' | 'evaluate' | 'check';
 export type BlockInfo = {
   id: string;
   title: string;

@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 from nexus_api import audit
 from nexus_api.clock import aware, now
 from nexus_api.deps import fail
-from nexus_api.models import PastJob, Pipeline, PipelineRun, PipelineVersion
-from nexus_api.pipelines import calendar, parts, publish, show, sync
+from nexus_api.models import DatasetVersion, PastJob, Pipeline, PipelineRun, PipelineVersion
+from nexus_api.pipelines import calendar, datasets, parts, publish, show, sync
 from nexus_api.pipelines.engine import EngineDown, EngineRefused, NotThere, PipelineEngine
 
 MOST_PAST_DAYS = 100
@@ -56,6 +56,7 @@ def change_schedule(
 ) -> None:
     check_schedule(schedule, finish_by)
     old = pipeline.current
+    only_by_data(old)
     if (old.schedule, old.finish_by) == (schedule, finish_by):
         return
     version = publish.add_version(
@@ -103,6 +104,9 @@ def start(
     if as_of > calendar.day_of(now(), version.timezone):
         raise fail(422, "bad-day", "A run cannot be about a day that has not come yet.")
     own = _own_settings(version, settings or {})
+    if datasets.is_about_data(version.definition):
+        for step, values in _versions_to_read(db, pipeline).items():
+            own[step] = own.get(step, {}) | values
     run = sync.new_run(
         db,
         pipeline,
@@ -121,6 +125,29 @@ def start(
     db.commit()
     sync.wake.set()
     return run
+
+
+def _versions_to_read(db: Session, pipeline: Pipeline) -> dict[str, dict[str, Any]]:
+    """What a person did not have to say: which version of each table the run reads."""
+    definition = pipeline.current.definition
+    not_by_hand(pipeline.current)
+    found = datasets.settings_for(definition, datasets.tables_of(db, pipeline.project_id))
+    if found is None:
+        message = "A table that it reads has no good version yet. Look at it in Data."
+        raise fail(409, "no-data", message)
+    return found
+
+
+def not_by_hand(version: PipelineVersion) -> None:
+    if datasets.is_cleaning(version.definition):
+        message = "This pipeline starts by itself when a file is uploaded. Upload it in Data."
+        raise fail(409, "starts-alone", message)
+
+
+def only_by_data(version: PipelineVersion) -> None:
+    if datasets.is_about_data(version.definition):
+        message = "This pipeline follows its data: Nexus starts it when a table changes."
+        raise fail(409, "starts-alone", message)
 
 
 def _own_settings(
@@ -202,6 +229,8 @@ def again(
         raise fail(404, "not-found", "The run has no such block.")
     if not show.is_in_engine(run):
         why = f"Started it to repeat run {run.number}."
+        if datasets.is_cleaning(run.version.definition):
+            return _clean_again(db, run, by, why)
         settings = _still_there(run)
         return start(db, run.pipeline, run.as_of, by, note=note, settings=settings, why=why)
     if engine is None or not parts.is_up(db):
@@ -214,6 +243,20 @@ def again(
     steps = show.after(run, block) if block else list(show.titles(run.version))
     _do(db, engine, run, lambda e: e.run_again(run.engine_id, run.engine_run_id, steps))
     return run
+
+
+def _clean_again(db: Session, run: PipelineRun, by: str, why: str) -> PipelineRun:
+    """The same file in a new run: cleaning is always about one version of one table."""
+    made = datasets.start(db, run.pipeline, run.settings, by, f"{by}: {why}", started_by=run)
+    arrived = select(DatasetVersion).where(
+        DatasetVersion.run_id == run.id, DatasetVersion.layer == "bronze"
+    )
+    for version in db.scalars(arrived):
+        version.run = made
+    _record(db, by, "run.started", run.pipeline, _name(made), run_number=made.number)
+    db.commit()
+    sync.wake.set()
+    return made
 
 
 def _still_there(run: PipelineRun) -> dict[str, dict[str, Any]]:
@@ -298,6 +341,7 @@ def past_days(
 ) -> list[dict[str, Any]]:
     """Every day the pipeline would have run between two days, and which of them would run now."""
     version = pipeline.current
+    only_by_data(version)
     today = calendar.day_of(now(), version.timezone)
     if first > last:
         raise fail(422, "bad-days", "The first day comes after the last one.")

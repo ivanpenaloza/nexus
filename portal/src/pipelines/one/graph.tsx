@@ -20,6 +20,7 @@ const COLUMN = 166;
 const ROW = 132;
 
 const ICONS: Record<Stage, string> = {
+  data: 'M10 2l8 4-8 4-8-4ZM2 10l8 4 8-4M2 14l8 4 8-4',
   extract:
     'M3 5c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3ZM3 5v10c0 1.7 3.1 3 7 3s7-1.3 7-3V5M3 10c0 1.7 3.1 3 7 3s7-1.3 7-3',
   features: 'M3 3h14v14H3ZM3 8h14M8 8v9M13 8v9',

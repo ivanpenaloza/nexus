@@ -139,3 +139,19 @@ it('says why a pipeline that Airflow cannot read does not start', async () => {
   expect(within(daily).getByText(/cannot start. The file is empty/)).toBeDefined();
   expect(within(daily).queryByRole('link', { name: /^Start/ })).toBeNull();
 });
+
+it('does not offer to start by hand what only a file starts', async () => {
+  const clean = {
+    ...DAILY,
+    key: 'clean-new-files',
+    name: 'Clean new files',
+    schedule: null,
+    schedule_text: 'When a file is uploaded',
+    starts_with: 'file' as const,
+    next_runs: [],
+  };
+  open('/pipelines', { pipelines: [DAILY, clean] });
+  expect((await screen.findAllByText('When a file is uploaded')).length).toBeGreaterThan(0);
+  expect(screen.getByRole('link', { name: `Start ${DAILY.name}` })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Start Clean new files' })).toBeNull();
+});

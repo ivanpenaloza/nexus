@@ -3,6 +3,7 @@ import { useStyletron } from 'baseui';
 import { Button } from 'baseui/button';
 
 import { Problem } from '../../components/layout';
+import { isAboutData } from '../about-data';
 import {
   useNow,
   usePastJobs,
@@ -57,7 +58,9 @@ function StartForm(props: Props & { onAnother: () => void }) {
   const today = dayOf(now, detail.timezone);
   const of = { project: detail.project, pipeline: detail.key };
 
-  const [mode, setMode] = useState<Mode>(choice.do === 'past' ? 'past' : 'one');
+  // What a table is made from decides its runs, so there are no past days to ask for.
+  const isByData = isAboutData(detail.blocks);
+  const [mode, setMode] = useState<Mode>(choice.do === 'past' && !isByData ? 'past' : 'one');
   const [day, setDay] = useState(today);
   const [typed, setTyped] = useState<Typed>({});
   const [jsonProblem, setJsonProblem] = useState<string>();
@@ -152,7 +155,7 @@ function StartForm(props: Props & { onAnother: () => void }) {
           })}
         >
           <Title about={<Trigger airflowId={detail.engine_id} />}>Start a run</Title>
-          <ModeChoice mode={mode} onChange={setMode} />
+          {!isByData && <ModeChoice mode={mode} onChange={setMode} />}
           {mode === 'one' ? (
             <>
               <DayField day={day} today={today} problem={dayProblem} onChange={setDay} />

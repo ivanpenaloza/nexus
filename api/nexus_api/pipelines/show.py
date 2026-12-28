@@ -10,14 +10,14 @@ from datetime import datetime
 from statistics import median
 from typing import Any
 
-from nexus_blocks import catalogue, files
+from nexus_blocks import catalogue, files, lake
 from nexus_blocks.definition import inputs_of, order
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from nexus_api.clock import aware, now
 from nexus_api.models import BlockRun, Pipeline, PipelineRun, PipelineVersion
-from nexus_api.pipelines import calendar, publish
+from nexus_api.pipelines import calendar, datasets, publish
 from nexus_api.pipelines.engine import PipelineEngine
 from nexus_api.pipelines.sync import MOVING
 
@@ -287,7 +287,8 @@ def pipeline_out(db: Session, pipeline: Pipeline, role: str) -> dict[str, Any]:
         "version": version.number,
         "engine_id": version.engine_id,
         "schedule": version.schedule,
-        "schedule_text": calendar.in_words(version.schedule),
+        "schedule_text": datasets.when_in_words(version),
+        "starts_with": datasets.starts_with(version.definition),
         "timezone": version.timezone,
         "finish_by": version.finish_by,
         "wanted": pipeline.wanted,
@@ -334,7 +335,7 @@ def pipeline_detail(
                 "mode": v.mode,
                 "model_version": v.model_version,
                 "schedule": v.schedule,
-                "schedule_text": calendar.in_words(v.schedule),
+                "schedule_text": datasets.when_in_words(v),
                 "finish_by": v.finish_by,
                 "notes": v.notes,
                 "created_by": v.created_by,
@@ -497,7 +498,7 @@ def _comparison(
 
 def folder_of(run: PipelineRun) -> str:
     """Where the files of a run are. The runs of a sample were never in the engine."""
-    return files.run_key(run.engine_id, run.engine_run_id or f"sample-{run.number}")
+    return lake.run_folder(run.engine_id, run.engine_run_id or f"sample-{run.number}")
 
 
 def step_of(run: PipelineRun, name: str) -> dict[str, Any] | None:

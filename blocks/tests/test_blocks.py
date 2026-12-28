@@ -12,7 +12,7 @@ from nexus_blocks.step import WRONG, run_step
 
 from .conftest import ABOUT, DAY
 
-RUN = "runs/nexus-d000001/scheduled__2026-12-24"
+RUN = "organization-nexus-local-ml/runs/nexus-d000001/scheduled__2026-12-24"
 
 
 def result(step, attempt=1):

@@ -14,7 +14,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 PLACE_MB = 512  # the memory of one place in Airflow's pool "blocks"
 PLACES = 3
-MODULES = ("extract_sample", "extract_file", "features", "train", "score", "evaluate", "check")
+MODULES = (
+    "extract_sample",
+    "extract_file",
+    "data_clean",
+    "data_join",
+    "data_training",
+    "features",
+    "train",
+    "score",
+    "evaluate",
+    "check",
+)
 
 
 class BlockError(Exception):

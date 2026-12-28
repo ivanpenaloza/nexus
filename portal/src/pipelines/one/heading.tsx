@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useStyletron } from 'baseui';
 import { HeadingMedium } from 'baseui/typography';
 
+import { dataPath } from '../../data/paths';
+import { isAboutData, isCleaning } from '../about-data';
 import { ChangeTimeDialog } from '../new/change-time-dialog';
 import { Code, INK, OnSwitch } from '../parts';
 import { controlPath } from '../paths';
@@ -80,14 +82,22 @@ export function Heading({ pipeline }: { pipeline: PipelineDetail }) {
       </div>
       {pipeline.role !== 'viewer' && (
         <div className={css({ display: 'flex', flexWrap: 'wrap', gap: '10px' })}>
-          <ActionButton onClick={() => setIsChanging(true)}>Change time</ActionButton>
-          <ActionLink
-            isMain
-            to={controlPath(pipeline.project, pipeline.key, { do: 'start' })}
-            why={whyNotStart(pipeline)}
-          >
-            Start a run
-          </ActionLink>
+          {isAboutData(pipeline.blocks) ? (
+            <ActionLink isMain={isCleaning(pipeline.blocks)} to={dataPath(pipeline.project)}>
+              Open Data
+            </ActionLink>
+          ) : (
+            <ActionButton onClick={() => setIsChanging(true)}>Change time</ActionButton>
+          )}
+          {!isCleaning(pipeline.blocks) && (
+            <ActionLink
+              isMain
+              to={controlPath(pipeline.project, pipeline.key, { do: 'start' })}
+              why={whyNotStart(pipeline)}
+            >
+              Start a run
+            </ActionLink>
+          )}
         </div>
       )}
       {isChanging && <ChangeTimeDialog pipeline={pipeline} onClose={() => setIsChanging(false)} />}

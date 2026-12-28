@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
@@ -453,7 +452,7 @@ class PipelineIn(BaseModel):
 @router.post("/pipelines", status_code=201)
 def create_pipeline(body: PipelineIn, project: Editable, db: Db, caller: Caller):
     name = body.name.strip()
-    key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:63].strip("-")
+    key = publish.key_of(name)
     if not key:
         raise fail(422, "bad-name", "The name needs at least one letter or digit.")
     taken = select(Pipeline.id).where(Pipeline.project_id == project.id, Pipeline.key == key)
@@ -750,14 +749,14 @@ def block_table(number: int, block: str, output: str, pipeline: Changed, db: Db,
     path = files.root() / about["key"]
     if not path.is_file():
         raise fail(404, "not-found", "The file of this table is no longer there.")
-    columns, rows = _first_rows(path)
+    columns, rows = first_rows(path)
     target = f"{pipeline.name}, run {run.number}: {output}"
     audit.record(db, caller.email, "records.opened", project=pipeline.project, target=target)
     db.commit()
     return {"columns": columns, "rows": rows, "total": about["rows"]}
 
 
-def _first_rows(path) -> tuple[list[str], list[list[Any]]]:
+def first_rows(path) -> tuple[list[str], list[list[Any]]]:
     from pyarrow.parquet import ParquetFile
 
     table = next(ParquetFile(path).iter_batches(PREVIEW_ROWS), None)

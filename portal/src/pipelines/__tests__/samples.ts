@@ -212,6 +212,7 @@ const pipeline = (
   engine_id: `nexus-d00000${id}`,
   schedule: '0 9 * * *',
   schedule_text: 'Every day at 09:00',
+  starts_with: null,
   timezone: 'America/Mexico_City',
   finish_by: '09:30',
   wanted: 'on',

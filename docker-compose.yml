@@ -34,6 +34,8 @@ x-airflow: &airflow
     # A block that died with its scheduler gives its place back after 2 minutes, not 5.
     AIRFLOW__SCHEDULER__TASK_INSTANCE_HEARTBEAT_TIMEOUT: "120"
     NEXUS_ENVIRONMENT: local
+    # The first word of the name of every bucket: bronze, silver, gold and ml.
+    NEXUS_ORGANIZATION: ${NEXUS_ORGANIZATION:-organization}
     NEXUS_STORAGE_URL: file:///data
     MLFLOW_TRACKING_URI: http://mlflow:5000
     MLFLOW_TRACKING_USERNAME: nexus-service
@@ -152,6 +154,10 @@ services:
   # Starts each block at its time. The blocks run inside this container.
   airflow-scheduler:
     <<: *airflow
+    environment:
+      <<: *airflow-settings
+      # Turns the ids of customers into codes. Only the block that cleans a file receives it.
+      NEXUS_ID_KEY: ${NEXUS_ID_KEY:?start Nexus with scripts/dev.sh}
     command: scheduler
     volumes:
       - dags:/opt/nexus/dags:ro
@@ -175,6 +181,7 @@ services:
       dockerfile: api/Dockerfile
     environment:
       NEXUS_ENVIRONMENT: local
+      NEXUS_ORGANIZATION: ${NEXUS_ORGANIZATION:-organization}
       NEXUS_STORAGE_URL: file:///data
       NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
       NEXUS_MLFLOW_URL: http://mlflow:5000
@@ -248,9 +255,11 @@ services:
       dockerfile: seed/Dockerfile
     environment:
       NEXUS_ENVIRONMENT: local
+      NEXUS_ORGANIZATION: ${NEXUS_ORGANIZATION:-organization}
       NEXUS_STORAGE_URL: file:///data
       NEXUS_DATABASE_URL: postgresql+psycopg://nexus:nexus@db:5432/nexus
       NEXUS_RUN_EVALUATIONS_INLINE: "true"
+      NEXUS_ID_KEY: ${NEXUS_ID_KEY:-}
       NEXUS_SEED_PASSWORD: ${NEXUS_SEED_PASSWORD:-}
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_TRACKING_USERNAME: nexus-service

@@ -1,4 +1,5 @@
 import { formatKpi } from '../../components/format';
+import { dataWords } from '../about-data';
 import { clockWithSeconds, dayOf, shortDay } from '../time';
 
 import type { Field, Metric, MetricUnit, RunBrief } from '../types';
@@ -32,10 +33,7 @@ export function settingText(value: unknown, field: Pick<Field, 'unit' | 'options
     return value.toLocaleString('en-US', { maximumFractionDigits: 6 }) + unit;
   }
   if (typeof value === 'string') return value;
-  if (Array.isArray(value) && value.every((one) => typeof one !== 'object')) {
-    return value.length ? value.join(', ') : 'None';
-  }
-  return JSON.stringify(value);
+  return dataWords(value) || 'None';
 }
 
 /** "09:00:05", with the day before it when it is not the day the run is about. */
@@ -47,6 +45,7 @@ export function momentOf(moment: string, day: string, zone: string): string {
 /** Who or what a run comes from, as the start of a sentence. */
 export function startedBy(run: Pick<RunBrief, 'trigger' | 'requested_by'>): string {
   if (run.trigger === 'schedule') return 'Started by the schedule';
+  if (run.trigger === 'data') return 'Started by new data';
   if (run.trigger === 'sample') return 'It came with the sample project. Started';
   const who = run.requested_by ? ` by ${run.requested_by}` : '';
   return run.trigger === 'past'

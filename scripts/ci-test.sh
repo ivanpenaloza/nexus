@@ -49,6 +49,7 @@ local_files() {
   if command -v docker >/dev/null; then
     NEXUS_MLFLOW_DB_PASSWORD=x NEXUS_MLFLOW_ADMIN_PASSWORD=x NEXUS_MLFLOW_SECRET_KEY=x \
       NEXUS_AIRFLOW_DB_PASSWORD=x NEXUS_AIRFLOW_PASSWORD=x NEXUS_AIRFLOW_JWT_SECRET=x \
+      NEXUS_ID_KEY=x \
       docker compose -f "$ROOT/docker-compose.yml" config --quiet
   fi
   node "$ROOT/docs/architecture/source/build.mjs" --check

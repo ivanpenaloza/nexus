@@ -31,6 +31,7 @@ function nextRun(pipeline: Pipeline, now: string): [string, string] {
   if (next) return [dayAndClock(next, now), thenDays(others)];
   if (pipeline.wanted === 'paused') return ['None', 'while it is paused'];
   if (pipeline.wanted === 'pausing') return ['None', 'it is pausing'];
+  if (pipeline.starts_with) return ['None', 'it follows its data'];
   return ['None', pipeline.schedule ? '' : 'start it by hand'];
 }
 
@@ -190,16 +191,20 @@ function ScheduleRow(props: {
           [PHONE]: { justifyContent: 'flex-start' },
         })}
       >
-        <PlainButton label={`Change time of ${pipeline.name}`} onClick={props.onChange}>
-          Change time
-        </PlainButton>
-        <ActionLink
-          to={controlPath(pipeline.project, pipeline.key, { do: 'start' })}
-          label={`Start ${pipeline.name}`}
-          why={props.whyOff}
-        >
-          Start
-        </ActionLink>
+        {!pipeline.starts_with && (
+          <PlainButton label={`Change time of ${pipeline.name}`} onClick={props.onChange}>
+            Change time
+          </PlainButton>
+        )}
+        {pipeline.starts_with !== 'file' && (
+          <ActionLink
+            to={controlPath(pipeline.project, pipeline.key, { do: 'start' })}
+            label={`Start ${pipeline.name}`}
+            why={props.whyOff}
+          >
+            Start
+          </ActionLink>
+        )}
       </span>
     ),
   ];

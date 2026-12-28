@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from nexus_api import tables
 from nexus_api.deps import ProjectAccess, fail
 from nexus_api.models import Account
 from nexus_api.pipelines import show
@@ -34,6 +35,7 @@ PATHS = {
     "new_evaluation": "/p/:project/evaluations/new",
     "evaluation": "/p/:project/evaluations/:evaluation",
     "compare": "/p/:project/compare",
+    "table": "/p/:project/data/:table",
     "pipelines": "/pipelines",
     "schedules": "/schedules",
     "engine": "/engine",
@@ -50,6 +52,7 @@ ScreenName = Literal[
     "new_evaluation",
     "evaluation",
     "compare",
+    "table",
     "pipelines",
     "schedules",
     "engine",
@@ -58,7 +61,7 @@ ScreenName = Literal[
     "pipeline_control",
     "block",
 ]
-Tab = Literal["models", "evaluations", "pipelines", "map", "people", "activity"]
+Tab = Literal["models", "evaluations", "data", "pipelines", "map", "people", "activity"]
 PRINTABLE = ("evaluation", "compare")
 
 
@@ -76,6 +79,7 @@ class Place(BaseModel):
         None, description="For compare: the ids of 2 to 8 evaluations", max_length=8
     )
     comparison: int | None = Field(None, description="For compare: id of a saved comparison")
+    table: str | None = Field(None, description="Key of the table, for table")
     pipeline: str | None = Field(None, description="Key of the pipeline")
     run: int | None = Field(None, description="Number of the run, for pipeline and block")
     block: str | None = Field(None, description="Id of the block, for block")
@@ -122,6 +126,8 @@ def _check(db: Session, caller: Account, place: Place) -> tuple[str, dict[str, A
             return find_evaluation(db, project, place.evaluation).name, {}
         case "compare":
             return _compared(db, project, place)
+        case "table":
+            return tables.find(db, project, place.table).name, {}
         case _:
             return _pipeline(db, project, place)
 

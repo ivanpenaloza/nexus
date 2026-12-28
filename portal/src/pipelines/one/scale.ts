@@ -1,4 +1,4 @@
-import type { PipelineDetail, PipelineVersion, RunBrief, RunCell } from '../types';
+import type { PipelineDetail, PipelineVersion, RunBrief, RunCell, Trigger } from '../types';
 
 const STEPS = [
   1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 21600, 43200,
@@ -35,6 +35,8 @@ export function timeScale(values: number[], usual: number | null, atLeast = 0): 
   return { top, ticks, isCut: (seconds) => seconds > top };
 }
 
+const NO_LIMIT: Trigger[] = ['manual', 'past', 'data'];
+
 /** Seconds from the start of the schedule to the time limit; null when it has none. */
 export function limitSeconds({
   schedule,
@@ -47,14 +49,13 @@ export function limitSeconds({
   return (minutes > 0 ? minutes : minutes + 24 * 60) * 60;
 }
 
-/** The moment a run had to end, by the version it used. Runs asked for by hand have none. */
+/** The moment a run had to end, by the version it used. Only runs of the schedule have one. */
 export function limitOf(
   run: RunBrief & { version: number },
   versions: PipelineDetail['versions']
 ): number | null {
   const version = versions.find((one) => one.number === run.version);
-  const limit =
-    version && run.trigger !== 'manual' && run.trigger !== 'past' && limitSeconds(version);
+  const limit = version && !NO_LIMIT.includes(run.trigger) && limitSeconds(version);
   return limit ? new Date(run.expected_at).getTime() + limit * 1000 : null;
 }
 

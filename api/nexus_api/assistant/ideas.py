@@ -13,11 +13,12 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from nexus_api import tables
 from nexus_api.assistant import ownership, rank, screens
 from nexus_api.assistant.screens import Place
 from nexus_api.deps import ProjectAccess
 from nexus_api.models import Account, Evaluation, Model, Pipeline, Project
-from nexus_api.pipelines import parts, show
+from nexus_api.pipelines import datasets, parts, show
 from nexus_api.routers.evaluations import find_evaluation, latest_evaluations
 from nexus_api.routers.pipelines import _find_run, find_pipeline, list_pipelines
 from nexus_api.routers.projects import list_projects
@@ -29,6 +30,7 @@ LONGEST_NAME = 40
 FAVOURITE = "ks"  # the KPI of the bank, when an evaluation has it
 
 Ideas = tuple[str, list[str]]  # what the chat asks, and what the person could answer
+FIRST_TABLE = ["What are bronze, silver and gold?", "How do I add my first table?"]
 FIRST_PIPELINE = ["What is a pipeline for?", "How do I make a pipeline?"]
 
 SCREENS: dict[str, Callable[[Session, Account, Place], Ideas]] = {}
@@ -101,6 +103,8 @@ def _one_project(db: Session, caller: Account, place: Place) -> Ideas:
                 f"What did I change in {name}?",
                 "Did anybody change the stage of a version?",
             ]
+        case "data":
+            return title, _about_data(db, project)
         case "pipelines":
             found = list_pipelines(db, caller)["pipelines"]
             here = [p for p in found if p["project"] == project.key]
@@ -128,6 +132,45 @@ def _one_project(db: Session, caller: Account, place: Place) -> Ideas:
         ]
     several = ["What does each model of this project predict?"] if len(models) > 1 else []
     return title, [*_about_model(model, found)[: MOST - len(several)], *several]
+
+
+def _about_data(db: Session, project: Project) -> list[str]:
+    """What stopped first; then what is there."""
+    found = datasets.tables_of(db, project.id)
+    if not found:
+        return FIRST_TABLE
+    ideas, shown = [], [tables.out(db, one, found) for one in found.values()]
+    if stopped := next((one for one in shown if one["state"] == "stopped"), None):
+        ideas.append(f"Why did {_short(stopped['name'])} stop?")
+    if any(one["state"] == "moving" for one in shown):
+        ideas.append("What is Nexus making now?")
+    if gold := next((one for one in shown if one["kind"] == "shared" and one["rows"]), None):
+        ideas.append(f"What is {_short(gold['name'])} made from?")
+    if any(one["kind"] == "training" and one["rows"] for one in shown):
+        ideas.append("How were the training, validation and test data separated?")
+    return [*ideas, "Which days does each table cover?", *FIRST_TABLE[:1]]
+
+
+@on("table")
+def _table(db: Session, caller: Account, place: Place) -> Ideas:
+    project = _project(db, caller, place)
+    dataset = tables.find(db, project, place.table)
+    about = tables.out(db, dataset, datasets.tables_of(db, project.id))
+    name = _short(about["name"])
+    ideas = [f"Why did {name} stop?"] if about["state"] == "stopped" else []
+    newest = datasets.current(dataset, "bronze")
+    if newest and (newest.detail.get("quarantine") or {}).get("rows"):
+        ideas.append("Which rows of the last file were bad, and why?")
+    if about["kind"] == "training" and about["rows"]:
+        ideas.append("How were the training, validation and test data separated?")
+    if about["sources"]:
+        ideas.append(f"What is {name} made from?")
+    if about["used_by"]:
+        ideas.append(f"What uses {name}?")
+    if about["rows"]:
+        ideas.append(f"Which columns does {name} have?")
+    title = f"What do you want to know about {name}?"
+    return title, ideas or [f"How do I add a file to {name}?", *FIRST_TABLE[:1]]
 
 
 @on("shared")
@@ -392,7 +435,9 @@ def _changes(db, caller: Account, project: Project, pipeline: Pipeline, found: d
     if found["last_run"] and found["last_run"]["state"] in show.MOVING:
         return [f"Stop the run of {name}"]
     turn = f"Pause {name}" if found["wanted"] == "on" else f"Turn on {name}"
-    return [f"Run {name} now", f"Change the time of {name}", turn]
+    now = [] if found["starts_with"] == "file" else [f"Run {name} now"]
+    time = [] if found["starts_with"] else [f"Change the time of {name}"]
+    return [*now, *time, turn]
 
 
 @on("block")

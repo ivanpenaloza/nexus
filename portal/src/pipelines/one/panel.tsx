@@ -1,4 +1,5 @@
 import { Loading, Problem } from '../../components/layout';
+import { isAboutData } from '../about-data';
 import { markOfBlock } from '../marks';
 import { shortDay } from '../time';
 import { Actions } from './actions';
@@ -71,11 +72,16 @@ function AllRunsPanel(props: PanelProps) {
           label: 'Blocks',
           body: () => <BlocksTable pipeline={pipeline} choose={choose} />,
         },
-        {
-          id: 'past',
-          label: 'Past days',
-          body: () => <PastDaysTab pipeline={pipeline} runs={runs} />,
-        },
+        // A pipeline that follows its data has no past days to ask for.
+        ...(isAboutData(pipeline.blocks)
+          ? []
+          : [
+              {
+                id: 'past',
+                label: 'Past days',
+                body: () => <PastDaysTab pipeline={pipeline} runs={runs} />,
+              },
+            ]),
         { id: 'versions', label: 'Versions', body: () => <Versions pipeline={pipeline} /> },
         { id: 'code', label: 'Code', body: () => <CodeTab pipeline={pipeline} /> },
         {

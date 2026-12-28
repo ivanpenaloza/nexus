@@ -121,6 +121,7 @@ def tools_of(*who: str) -> list[Tool]:
     """In a fixed order, so that what the service keeps can be used again."""
     from nexus_api.assistant.tools import (  # noqa: F401 - registers the tools
         changes,
+        data,
         going,
         measures,
         over_time,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Any
 
 from nexus_blocks import catalogue
@@ -22,6 +24,12 @@ PAST = "-past"  # a copy without a schedule: past days never keep the daily run 
 
 class NotPublished(ValueError):
     """The pipeline cannot run as it is; the text says why."""
+
+
+def key_of(name: str) -> str:
+    """The name of a pipeline or a table as it is written in an address."""
+    plain = unicodedata.normalize("NFD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:63].strip("-")
 
 
 def add_version(

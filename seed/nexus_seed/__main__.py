@@ -4,7 +4,7 @@ import sys
 
 from nexus_api.db import new_session
 
-from nexus_seed import pipelines, practice, seed, tracking
+from nexus_seed import medallion, pipelines, practice, seed, tracking
 from nexus_seed.story import Story
 
 
@@ -40,7 +40,9 @@ def main() -> int:
                     practice.remove(db)
                     _in_mlflow(tracking.remove)
                 as_of = seed.seed(db, password=password, users=users)
+                medallion.add(db, Story(as_of))
                 practice.add(db, Story(as_of), users)
+                practice.add_data(db, Story(as_of))
         except seed.Refused as why:
             print(why)
             return 1

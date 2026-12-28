@@ -10,15 +10,15 @@ People work only in Nexus. MLflow (the record of training runs and versions) and
 
 | Folder | What it is |
 |---|---|
-| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/`, and sharing in `src/sharing/` |
-| `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/`, the assistant in `nexus_api/assistant/` |
+| `portal/` | Web screens: React 18, TypeScript, Vite, Base Web (`baseui`), TanStack Query, Plotly, MapLibre. The assistant is in `src/assistant/`, sharing in `src/sharing/`, and the Data tab in `src/data/` |
+| `api/` | API: Python, FastAPI, SQLAlchemy 2, Alembic, Postgres. Endpoints are in `nexus_api/routers/`, the assistant in `nexus_api/assistant/`. Tables of the medallion: `tables.py` (what people do) and `pipelines/datasets.py` (what runs leave, and which pipeline starts next) |
 | `kpi/` | KPI engine: one file per KPI, chart or model type |
-| `blocks/` | The steps a pipeline is made of, and the pipeline templates |
+| `blocks/` | The steps a pipeline is made of, and the pipeline templates. The medallion is here: `lake.py` (every path and version), `bronze.py`, `rules.py`, and the blocks `data_clean.py`, `data_join.py` and `data_training.py` |
 | `orchestration/` | Airflow image, and the builder that turns a published pipeline into a DAG |
 | `seed/` | The sample project: invented customers, real XGBoost models, pipelines. Also a practice project in the name of each person (`practice.py`) |
 | `deploy/mlflow/` | The MLflow server |
 | `infra/terraform/` | AWS. `stacks/assistant`, the only one deployed, has the role, the choices (Parameter Store) and the lists of words of the assistant. `stacks/mail` has the sender and the role for mail; its addresses go in a `terraform.tfvars` that git ignores. `envs/` still describes an older version |
-| `docs/architecture/` | The architecture in diagrams, from today to the North Star. `index.html` is the interactive page. Everything there is made from `source/`, except `composer/`: templates to look at in AWS Infrastructure Composer, never to create, and `14-flowchart.png`: a picture to make again after changing the flowchart (its README says how) |
+| `docs/architecture/` | The architecture in diagrams, from today to the North Star. `medallion.md` has every path of the data. `index.html` is the interactive page. Every diagram is made from `source/`, except `composer/`: templates to look at in AWS Infrastructure Composer, never to create, and `14-flowchart.png`: a picture to make again after changing the flowchart (its README says how) |
 | `design/model-pipelines/` | The chosen design of how models will be made: map, data and features, training, production. `index.html` is made from `source/` with `node design/model-pipelines/source/build.mjs` |
 
 ## Commands
@@ -50,7 +50,9 @@ node docs/architecture/source/build.mjs         # makes the diagrams again after
 5. **No secrets in git.** Passwords are in `.env`, which git ignores.
 6. **AWS.** Never run `terraform apply` or `terraform destroy` without showing the plan and getting a clear yes. Only the `nexus-poc` profile, in `us-west-2`.
 7. **The assistant changes only what the person who asks created**, and only after they confirm it. It never deletes, publishes, or touches people, roles or stages. This is enforced in `ownership.py` and `proposals.py`, never only in the instructions of the AI.
-8. **A share only reads, and shows one thing and what is inside it.** Only `api/nexus_api/sharing.py` decides what it reaches. `routers/shared.py` has only `GET`, and endpoints of projects never accept the key of a link. Every new address goes in `REACH` in `api/tests/test_sharing.py`. Single records, names of authors and reasons of failures never come out. The key goes in a header, never in an address of the API or in a log.
+8. **A share only reads, and shows one thing and what is inside it.** Only `api/nexus_api/sharing.py` decides what it reaches. `routers/shared.py` has only `GET`, and endpoints of projects never accept the key of a link. The Data tab is never shared. Every new address goes in `REACH` in `api/tests/test_sharing.py`. Single records, names of authors and reasons of failures never come out. The key goes in a header, never in an address of the API or in a log.
+
+9. **Medallion: bronze, silver, gold.** Always those names. Only `blocks/nexus_blocks/lake.py` builds a path or writes a version; its test compares every path with the agreed ones, so change `medallion.md` with it. A version never changes, and exists only when its `_manifest.json` is there. Bronze keeps the file as it arrived and is the only level with real ids and personal columns. `NEXUS_ID_KEY` goes only to `data.clean`. Pipelines that follow data are started only by Nexus, in the transaction that writes the versions down. Such a run is asked only with `ask` in `pipelines/datasets.py`, after `hold`, so two files that end at once neither repeat it nor miss it. Functions in `tables.py` do not commit: the router does.
 
 ## How to write code here
 
@@ -70,6 +72,7 @@ node docs/architecture/source/build.mjs         # makes the diagrams again after
 |---|---|
 | A KPI, chart or model type | One new file in `kpi/nexus_kpi/`; nothing existing is edited. Then update the words of the assistant (`assistant/words.py` says how) |
 | A pipeline block | `@block(...)` in `blocks/nexus_blocks/`, then use it in `templates.py` |
+| A level of data or a check on it | A block with `@block(...)` that publishes with `Step.publish`, its template, and what reads it in `pipelines/datasets.py`. Then `medallion.md` |
 | A chart in Compare | A component in `portal/src/compare/`, plus `chart-kinds.tsx`, `chart-pictures.tsx`, and `ComparisonChart` in `types.ts` and `schemas.py` |
 | A kind of map | A component in `portal/src/tools/maps/`, plus `map-kinds.ts`, and `ToolKind` in `schemas.py`. If it draws municipalities or hexagons, also `WITH_TOWNS` or `WITH_HEXAGONS` in `sharing.py` |
 | A tool of the assistant | `@tool(...)` in `api/nexus_api/assistant/tools/`. It gives facts that are ready to say, with nothing left to convert or count. A new first word of what it says while it works, as "Reading", also goes in `portal/src/assistant/agents-in-words.ts`. A change it can propose: `@kind` in `proposals.py`, through `ownership.py` |
@@ -110,7 +113,7 @@ The remote is `aws` (CodeCommit, profile `nexus-poc`). `origin`, in GitHub, has 
 
 ## Where it is going
 
-Today Nexus runs only on one computer. The agreed way is one AWS server of 16 GB with a small Kubernetes (k3s) inside, for demonstrations and only with invented data, and later EKS in two zones. So: nothing important is kept only inside k3s; Kubernetes is reached only through ports (`JobRunner` and `Editors`, not built yet); what differs between k3s and EKS goes in settings, never in the code. Making models will follow four pipelines that meet only in what they store: data, features (one feature store, read by both training and production), training (trees or neural networks), and production. The editor in the browser must let people create folders and files; its design is in `design/model-pipelines/`, with the list of trainings as the first page of each model. None of this is built yet. `docs/architecture/README.md` has the stages. When a part, a port or a stage changes, change its diagram in `source/` too. The architecture looks like Infrastructure Composer: always white, never a dark mode, lines only between ports and never over a card (the build checks it).
+Today Nexus runs only on one computer. The agreed way is one AWS server of 16 GB with a small Kubernetes (k3s) inside, for demonstrations and only with invented data, and later EKS in two zones. So: nothing important is kept only inside k3s; Kubernetes is reached only through ports (`JobRunner` and `Editors`, not built yet); what differs between k3s and EKS goes in settings, never in the code. Making models will follow four pipelines that meet only in what they store: data, features (one feature store, read by both training and production), training (trees or neural networks), and production. The editor in the browser must let people create folders and files; its design is in `design/model-pipelines/`, with the list of trainings as the first page of each model. Of the four, the data pipeline is built, up to the training sets; trainings do not read them yet. `docs/architecture/README.md` has the stages. When a part, a port or a stage changes, change its diagram in `source/` too. The architecture looks like Infrastructure Composer: always white, never a dark mode, lines only between ports and never over a card (the build checks it).
 
 ## When you finish a task
 

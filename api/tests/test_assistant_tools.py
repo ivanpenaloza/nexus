@@ -306,6 +306,9 @@ def test_every_reading_tool_answers(ada, model, evaluated, daily, airflow):
     number = start(ada, daily)
     turn(airflow, 2)
     pipeline = RISK | {"pipeline": "card-default-daily"}
+    rules = {"columns": [{"name": "customer", "kind": "id"}], "key": ["customer"]}
+    made = ada.post("/projects/retail-risk/datasets", json={"name": "Bureau", "rules": rules})
+    assert made.status_code == 201, made.text
     asked = {
         "projects": {},
         "read_project": RISK,
@@ -320,6 +323,8 @@ def test_every_reading_tool_answers(ada, model, evaluated, daily, airflow):
         "pipelines": {},
         "read_pipeline": pipeline,
         "read_run": pipeline | {"run": number},
+        "read_data": RISK,
+        "read_table": RISK | {"table": "bureau"},
         "calendar": {"first": str(TODAY), "last": str(TODAY)},
         "engine": {},
         "activity": RISK,
@@ -356,7 +361,7 @@ def test_every_tool_refuses_a_project_of_others(ada, grace, model, evaluated):
             continue
         given = {"project": "retail-risk", "model": "card-default", "pipeline": "x", "run": 1}
         given |= {"evaluation": 5, "evaluations": [4, 5], "comparison": 1, "kpi": "ks"}
-        given |= {"screen": "evaluation", "schedule": "0 9 * * *", "title": "x"}
+        given |= {"screen": "evaluation", "schedule": "0 9 * * *", "title": "x", "table": "x"}
         if tool.name == "training_curves":
             given["run"] = "abc"
         given = {k: v for k, v in given.items() if k in tool.asked.model_fields}
@@ -364,7 +369,7 @@ def test_every_tool_refuses_a_project_of_others(ada, grace, model, evaluated):
         assert said == "You are not a member of this project.", tool.name
         assert shown == []
         checked += 1
-    assert checked >= 18
+    assert checked >= 20
 
 
 def test_what_was_shared_is_told_without_emails_or_the_project(ada, grace, model, evaluated):

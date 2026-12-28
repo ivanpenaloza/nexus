@@ -11,3 +11,6 @@ secret NEXUS_SEED_PASSWORD
 secret NEXUS_AIRFLOW_DB_PASSWORD
 secret NEXUS_AIRFLOW_PASSWORD
 secret NEXUS_AIRFLOW_JWT_SECRET
+# Turns the ids of customers into codes. With another key the same customer has another code, so
+# it never changes: the tables cleaned before could no longer be joined with the new ones.
+secret NEXUS_ID_KEY

@@ -10,6 +10,7 @@ import { createApiAccountStore } from './access/api-account-store';
 import { useAccessSession } from './access/use-access-session';
 import { ApiProvider } from './api/api-context';
 import { createApiClient } from './api/client';
+import { TablePage } from './data/table-page';
 import { ComparePage } from './pages/compare-page';
 import { EvaluationPage } from './pages/evaluation-page';
 import { ModelPage } from './pages/model-page';
@@ -78,6 +79,7 @@ export function App({ accounts = defaultAccounts }: { accounts?: AccountStore })
                     <Route path="/p/:project/evaluations/new" element={<NewEvaluationPage />} />
                     <Route path="/p/:project/evaluations/:id" element={<EvaluationPage />} />
                     <Route path="/p/:project/compare" element={<ComparePage />} />
+                    <Route path="/p/:project/data/:table" element={<TablePage />} />
                     <Route path="/pipelines" element={<PipelinesPage />} />
                     <Route path="/schedules" element={<SchedulesPage />} />
                     <Route path="/engine" element={<EnginePage />} />

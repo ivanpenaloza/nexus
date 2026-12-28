@@ -12,6 +12,8 @@ from nexus_api.models import (
     Account,
     AuditRecord,
     BlockRun,
+    Dataset,
+    DatasetVersion,
     Evaluation,
     Model,
     ModelVersion,
@@ -28,6 +30,7 @@ from nexus_api.models import (
     SharePerson,
     Upload,
 )
+from nexus_blocks import lake
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -48,6 +51,7 @@ from nexus_seed.story import (
 OWNER, TRAINER, EVALUATOR, VIEWER = (
     f"{name}@{SAMPLE_DOMAIN}" for name in ("lucia", "diego", "marta", "raul")
 )
+MLFLOW = "MLflow"  # who adds the versions that Nexus finds there
 PEOPLE = {OWNER: "owner", TRAINER: "editor", EVALUATOR: "editor", VIEWER: "viewer"}
 
 
@@ -106,11 +110,11 @@ def find(db: Session, key: str = PROJECT) -> tuple[Project | None, SeedProject |
 
 
 def last_line(db: Session, project: Project) -> int:
-    """The last change by a person: looking at records and the schedule do not count."""
+    """The last change by a person: looking at records, the schedule and MLflow do not count."""
     lines = select(func.max(AuditRecord.id)).where(
         AuditRecord.project_id == project.id,
         AuditRecord.action != "records.opened",
-        AuditRecord.user_name != "Schedule",
+        AuditRecord.user_name.not_in(["Schedule", MLFLOW]),
     )
     return db.scalar(lines) or 0
 
@@ -131,6 +135,7 @@ def remove(db: Session, key: str = PROJECT) -> bool:
     pipelines = select(Pipeline.id).where(Pipeline.project_id == project.id)
     versions = select(PipelineVersion.id).where(PipelineVersion.pipeline_id.in_(pipelines))
     runs = select(PipelineRun.id).where(PipelineRun.pipeline_id.in_(pipelines))
+    datasets = select(Dataset.id).where(Dataset.project_id == project.id)
     shares = select(Share.id).where(Share.project_id == project.id)
     folders = [f"nexus-d{number:06d}*" for number in db.scalars(versions)]
     for table, condition in (
@@ -138,6 +143,8 @@ def remove(db: Session, key: str = PROJECT) -> bool:
         (SharePerson, SharePerson.share_id.in_(shares)),
         (Share, Share.project_id == project.id),
         (SavedComparison, SavedComparison.project_id == project.id),
+        (DatasetVersion, DatasetVersion.dataset_id.in_(datasets)),
+        (Dataset, Dataset.project_id == project.id),
         (BlockRun, BlockRun.run_id.in_(runs)),
         (PipelineRun, PipelineRun.pipeline_id.in_(pipelines)),
         (PastJob, PastJob.pipeline_id.in_(pipelines)),
@@ -157,9 +164,17 @@ def remove(db: Session, key: str = PROJECT) -> bool:
     db.expire_all()
     shutil.rmtree(storage.folder() / key, ignore_errors=True)
     for pattern in folders:
-        for folder in (storage.folder() / "runs").glob(pattern):
-            shutil.rmtree(folder, ignore_errors=True)
+        for place in ("runs", f"{lake.bucket('ml')}/runs"):
+            for folder in (storage.folder() / place).glob(pattern):
+                shutil.rmtree(folder, ignore_errors=True)
+    remove_files(key)
     return True
+
+
+def remove_files(key: str) -> None:
+    """The tables of a project, in every level."""
+    for place in lake.places_of(key):
+        shutil.rmtree(storage.folder() / place, ignore_errors=True)
 
 
 def create(db: Session, password: str, as_of: date, say=print) -> None:
@@ -279,7 +294,22 @@ def _evaluate(_db, story, _owner, _trainer, evaluator, what) -> str:
 
 
 def link_runs(db: Session, runs: dict[int, str]) -> None:
-    """Write down which training run made each version, where a person did not."""
+    """Write down which training run made each version, where a person did not.
+
+    The Nexus that is running can find those runs in MLflow first, and add them as new versions.
+    Those are taken away: they are the ones of the sample.
+    """
+    model = select(Model.id).join(Project).where(Project.key == PROJECT, Model.key == MODEL)
+    found_first = (
+        ModelVersion.model_id.in_(model),
+        ModelVersion.created_by == MLFLOW,
+        ModelVersion.training_run.in_(list(runs.values())),
+        ModelVersion.version.not_in([plan.version for plan in PLANS]),
+        ModelVersion.id.not_in(
+            select(Evaluation.model_version_id).where(Evaluation.model_version_id.is_not(None))
+        ),
+    )
+    db.execute(delete(ModelVersion).where(*found_first))
     versions = db.scalars(
         select(ModelVersion)
         .join(Model)

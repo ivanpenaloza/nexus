@@ -14,6 +14,7 @@ from nexus_api.routers import (
     accounts,
     assistant,
     comparisons,
+    datasets,
     evaluations,
     maps,
     pipelines,
@@ -35,6 +36,7 @@ api.include_router(comparisons.router)
 api.include_router(tools.router)
 api.include_router(maps.router)
 api.include_router(maps.borders)
+api.include_router(datasets.router)
 api.include_router(pipelines.everywhere)
 api.include_router(pipelines.router)
 api.include_router(assistant.router)

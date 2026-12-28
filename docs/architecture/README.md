@@ -4,7 +4,7 @@ What Nexus is made of, from today to its North Star, for whoever continues it an
 
 **Start with [index.html](index.html).** Open it in a browser: choose a stage, follow a process step by step, and press any part to read about it.
 
-**Only the first diagram exists today.** The others are planned. In the UML diagrams, "new" means that it does not exist yet; in the stages, it means new in that stage.
+**Only the first diagram exists today, and also [the data](12-data.svg) up to the training sets, as folders of this computer.** The others are planned. In the UML diagrams, "new" means that it does not exist yet; in the stages, it means new in that stage.
 
 ## The six stages
 
@@ -29,7 +29,7 @@ What Nexus is made of, from today to its North Star, for whoever continues it an
 | [Deployment of the North Star](09-deployment-north-star.svg) | UML deployment diagram, with AWS icons |
 | [From a file to a model in production](10-flow.svg) | UML activity diagram |
 | [What happens when someone presses *Make a version*](11-sequence.svg) | UML sequence diagram |
-| [The data: bronze, silver, gold and ml](12-data.svg) | AWS icons |
+| [The data: bronze, silver, gold and ml](12-data.svg). Every path, who writes it and what is checked: [medallion.md](medallion.md) | AWS icons |
 
 The six stages are drawn as in AWS Infrastructure Composer (before, Application Composer): always on white, with cards, ports and lines that never cross a card.
 

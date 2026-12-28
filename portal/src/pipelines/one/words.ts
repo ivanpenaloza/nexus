@@ -1,4 +1,5 @@
 import { formatKpi } from '../../components/format';
+import { dataWords } from '../about-data';
 import { BLOCK_WORDS, markOfRun, RUN_WORDS } from '../marks';
 import {
   clock,
@@ -72,6 +73,7 @@ export function startedBy(run: { trigger: Trigger; requested_by: string | null }
   if (run.trigger === 'schedule') return 'Schedule';
   if (run.trigger === 'sample') return 'Sample';
   if (run.trigger === 'past') return 'Past days';
+  if (run.trigger === 'data') return 'New data';
   return run.requested_by ?? 'By hand';
 }
 
@@ -212,8 +214,7 @@ export const isOutside = (
 export function settingText({ unit }: Pick<Field, 'unit'>, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'Nothing';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (Array.isArray(value)) return value.length ? value.map(String).join(', ') : 'Nothing';
-  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'object') return dataWords(value) || 'Nothing';
   const text = typeof value === 'number' ? value.toLocaleString('en-US') : String(value);
   return unit ? `${text}${unit === '%' ? '' : ' '}${unit}` : text;
 }

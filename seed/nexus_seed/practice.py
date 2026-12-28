@@ -28,7 +28,7 @@ from nexus_blocks import templates
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from nexus_seed import pipelines, seed
+from nexus_seed import medallion, pipelines, seed
 from nexus_seed.customers import TARGET
 from nexus_seed.story import CHECKS, CUT, MODEL, PLANS, Story, file_of
 
@@ -218,6 +218,19 @@ def add_pipelines(db: Session, story: Story, runs: dict[int, str], say=print) ->
             seeded.last_audit_id = seed.last_line(db, project)
         db.commit()
         say(f"  '{PIPELINE.name}' is ready for {name}")
+
+
+def add_data(db: Session, story: Story) -> None:
+    """One file in each of three tables, already in gold. The training set is for them to make."""
+    for project, seeded, account in _all(db):
+        if medallion.has_tables(db, project):
+            continue
+        untouched = not seed.used_by_people(db, project, seeded)
+        seed.remove_files(project.key)
+        medallion.make(db, project, story.as_of, medallion.PRACTICE, by=account.email)
+        if untouched:
+            seeded.last_audit_id = seed.last_line(db, project)
+        db.commit()
 
 
 def remove(db: Session, say=print) -> None:

@@ -62,22 +62,25 @@ def test_only_the_adapters_know_airflow_and_mlflow():
             assert not re.search(r":8280|:8281|/api/v2|/api/2\.0", path.read_text()), path
 
 
+def fields_of(types: Path, name: str) -> set[str]:
+    """The fields of a type of the portal, with those of the type it extends."""
+    text = types.read_text()
+    start_at = text.index(f"export type {name} = ")
+    first = text[start_at : text.index("\n", start_at)]
+    if first.endswith("};"):
+        return set(re.findall(r"[{;] (\w+)\??:", first))
+    body = text[start_at : text.index("\n};", start_at)]
+    own = set(re.findall(r"^  (\w+)\??:", body, re.M))
+    for parent in re.findall(r"= (\w+) & \{", body.splitlines()[0]):
+        own |= fields_of(types, parent)
+    return own
+
+
 def test_the_portal_gets_exactly_the_fields_it_was_promised(daily, airflow, ada, project):
     """types.ts is the contract with the screens."""
     number = start(ada, daily)
     finish(airflow)
-    text = (Path(__file__).parents[2] / "portal/src/pipelines/types.ts").read_text()
-
-    def fields(name: str) -> set[str]:
-        start_at = text.index(f"export type {name} = ")
-        first = text[start_at : text.index("\n", start_at)]
-        if first.endswith("};"):
-            return set(re.findall(r"[{;] (\w+)\??:", first))
-        body = text[start_at : text.index("\n};", start_at)]
-        own = set(re.findall(r"^  (\w+)\??:", body, re.M))
-        for parent in re.findall(r"= (\w+) & \{", body.splitlines()[0]):
-            own |= fields(parent)
-        return own
+    types = Path(__file__).parents[2] / "portal/src/pipelines/types.ts"
 
     def get(path: str):
         answer = ada.get(path)
@@ -112,7 +115,7 @@ def test_the_portal_gets_exactly_the_fields_it_was_promised(daily, airflow, ada,
         "PastJob": job,
         "PipelineChoices": get(f"/projects/{project}/pipeline-choices"),
     }.items():
-        assert set(found) == fields(name), name
+        assert set(found) == fields_of(types, name), name
 
 
 # People -----------------------------------------------------------------------------------------

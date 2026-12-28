@@ -3,7 +3,10 @@ import { useStyletron } from 'baseui';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { EmptyState, Loaded, PageHeader } from '../../components/layout';
+import { TextLink } from '../../components/text-link';
+import { dataPath } from '../../data/paths';
 import { Trail } from '../../shell/trail';
+import { isCleaning } from '../about-data';
 import { usePipeline, usePipelines, useRuns } from '../hooks';
 import { Done, EngineNotice, INK } from '../parts';
 import { controlPath, pipelinePath } from '../paths';
@@ -140,6 +143,11 @@ function Content({ detail }: { detail: PipelineDetail }) {
         <Note tone="info">
           You are a viewer, so you can look but not start, stop or repeat a run. Ask an owner or an
           editor of {detail.project_name}.
+        </Note>
+      ) : isCleaning(detail.blocks) ? (
+        <Note tone="info">
+          This pipeline starts by itself when a file is uploaded.{' '}
+          <TextLink to={dataPath(detail.project)}>Upload it in Data</TextLink>
         </Note>
       ) : (
         <StartCard

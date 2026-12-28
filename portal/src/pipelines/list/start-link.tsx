@@ -8,9 +8,10 @@ import { focusRing } from './styles';
 
 import type { Pipeline } from '../types';
 
-/** Opens the form that starts a run. */
+/** Opens the form that starts a run. Only a new file starts the pipeline that cleans files. */
 export function StartLink({ pipeline }: { pipeline: Pipeline }) {
   const [css] = useStyletron();
+  if (pipeline.starts_with === 'file') return null;
   return (
     <Link
       to={controlPath(pipeline.project, pipeline.key, { do: 'start' })}

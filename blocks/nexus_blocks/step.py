@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
-from nexus_blocks import files
+from nexus_blocks import files, lake
 from nexus_blocks.registry import BLOCKS, Block, BlockError, OutsideError, catalogue
 
 if TYPE_CHECKING:
@@ -41,7 +41,9 @@ class Step:
     def output_of(self, port: str) -> dict[str, Any]:
         step, _, output = self.spec["inputs"][port].partition(".")
         run = self.spec["run"]
-        found = files.read_json(f"{files.run_key(run['dag_id'], run['run_id'])}/{step}/result.json")
+        found = files.read_json(
+            f"{lake.run_folder(run['dag_id'], run['run_id'])}/{step}/result.json"
+        )
         made = (found or {}).get("outputs", {}).get(output)
         if made is None:
             raise BlockError(f"The block '{step}' left no file, so there is nothing to read.")
@@ -59,7 +61,7 @@ class Step:
     def results_before(self) -> list[dict[str, Any]]:
         """How the earlier blocks of this run ended."""
         run = self.spec["run"]
-        folder = files.run_key(run["dag_id"], run["run_id"])
+        folder = lake.run_folder(run["dag_id"], run["run_id"])
         return [
             {"step": name, **found}
             for name in self.spec.get("before", [])
@@ -85,6 +87,24 @@ class Step:
                 }
                 for column in frame.columns
             ],
+        }
+
+    def publish(self, name: str, version: lake.Version, file: str | None = None) -> None:
+        """Says that a version of a table was written, or one of its files. Nexus keeps it."""
+        about = version.manifest
+        kept = next(f for f in about["files"] if file in (None, f["name"]))
+        self.outputs[name] = {
+            "kind": "table",
+            "key": f"{version.folder}/{kept['name']}",
+            "rows": kept.get("rows", about["rows"]),
+            "bytes": kept["bytes"],
+            "columns": about["columns"],
+            "dataset": {
+                "layer": about["layer"],
+                "folder": about["table"],
+                "number": version.number,
+                "address": version.folder,
+            },
         }
 
     def write_report(self, name: str, content: dict[str, Any]) -> None:
@@ -135,7 +155,7 @@ def run_step(spec: dict[str, Any]) -> int:
     catalogue()
     logging.getLogger("mlflow").setLevel(logging.ERROR)
     run, about = spec["run"], spec["step"]
-    parent = f"{files.run_key(run['dag_id'], run['run_id'])}/{about['id']}"
+    parent = f"{lake.run_folder(run['dag_id'], run['run_id'])}/{about['id']}"
     folder = f"{parent}/try-{run['attempt']}"
     (files.root() / folder).mkdir(parents=True, exist_ok=True)
     (files.root() / folder / "log.jsonl").unlink(missing_ok=True)
@@ -148,9 +168,9 @@ def run_step(spec: dict[str, Any]) -> int:
         config = _settings(found, about.get("config", {}))
         found.fn(step, config)
         step.log("Finished.")
-    except BlockError as wrong:
+    except (BlockError, lake.LakeError) as wrong:
         status, code = "failed", WRONG
-        problem = {"kind": "wrong", "message": str(wrong), **wrong.detail}
+        problem = {"kind": "wrong", "message": str(wrong), **getattr(wrong, "detail", {})}
         step.log(str(wrong), "ERROR")
         step.log("Stopped. The same data would fail again, so there is no other try.", "ERROR")
     except OutsideError as silent:
@@ -180,6 +200,26 @@ def run_step(spec: dict[str, Any]) -> int:
     if status == "succeeded":
         files.write_json(f"{parent}/result.json", result)
     return code
+
+
+def write_end(spec: dict[str, Any], began: str, kind: str, message: str) -> None:
+    """How a block ended when it was killed. What the block said itself is never replaced."""
+    run, about = spec["run"], spec["step"]
+    parent = lake.run_folder(run["dag_id"], run["run_id"])
+    folder = f"{parent}/{about['id']}/try-{run['attempt']}"
+    if files.read_json(f"{folder}/result.json"):
+        return
+    result = {
+        "block": about["block"],
+        "status": "failed",
+        "started_at": began,
+        "finished_at": datetime.now(UTC).isoformat(),
+        "outputs": {},
+        "metrics": {},
+        "error": {"kind": kind, "message": message},
+    }
+    files.write_json(f"{folder}/result.json", result)
+    write_line(folder, message, "ERROR")
 
 
 def _find(name: str) -> Block:

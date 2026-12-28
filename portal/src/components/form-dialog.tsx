@@ -13,6 +13,8 @@ export function FormDialog(props: {
   canSubmit?: boolean;
   /** Room for pictures beside each other. */
   isWide?: boolean;
+  /** Returns to the step before, when the form has several. */
+  onBack?: () => void;
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -36,6 +38,16 @@ export function FormDialog(props: {
           {props.error ? <Problem error={props.error} /> : null}
         </ModalBody>
         <ModalFooter>
+          {props.onBack && (
+            <ModalButton
+              type="button"
+              kind="tertiary"
+              disabled={props.isSaving}
+              onClick={props.onBack}
+            >
+              Back
+            </ModalButton>
+          )}
           <ModalButton type="button" kind="tertiary" onClick={props.onClose}>
             Cancel
           </ModalButton>

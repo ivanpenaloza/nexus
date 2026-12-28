@@ -26,6 +26,7 @@ import { formatDate, KEY_PATTERN, toKey } from '../components/format';
 import { EmptyState, Loaded, PageHeader, Problem } from '../components/layout';
 import { SampleTag, StageTag } from '../components/tags';
 import { TextLink } from '../components/text-link';
+import { DataTab } from '../data/data-tab';
 import { PipelinesTab } from '../pipelines/list/pipelines-tab';
 import { useOpenShare } from '../sharing/open-share';
 import { ShareButton } from '../sharing/share-button';
@@ -38,9 +39,9 @@ import { useProjectKey } from './use-project-key';
 import type { Activity, Member, Model, Project, Role } from '../api/types';
 import type { Column } from '../components/data-table';
 
-const TABS = ['models', 'evaluations', 'pipelines', 'map', 'people', 'activity'] as const;
+const TABS = ['models', 'evaluations', 'data', 'pipelines', 'map', 'people', 'activity'] as const;
 /** These stay private when a project is shared. */
-const PRIVATE_TABS = ['pipelines', 'people', 'activity'];
+const PRIVATE_TABS = ['data', 'pipelines', 'people', 'activity'];
 const ROLE_OPTIONS: { id: Role; label: string }[] = [
   { id: 'viewer', label: 'Viewer: can see everything except single records' },
   { id: 'editor', label: 'Editor: can register models and run evaluations' },
@@ -98,6 +99,11 @@ export function ProjectPage() {
               <Tab key="evaluations" title={`Evaluations (${loaded.evaluations})`}>
                 <EvaluationsTab project={loaded} />
               </Tab>
+              {!isShared && (
+                <Tab key="data" title="Data">
+                  <DataTab project={loaded} />
+                </Tab>
+              )}
               {!isShared && (
                 <Tab key="pipelines" title="Pipelines">
                   <PipelinesTab project={loaded} />
@@ -422,6 +428,9 @@ const ACTIONS: Record<string, string> = {
   'tool.changed': 'Changed the map',
   'tool.removed': 'Removed the map',
   'records.opened': 'Opened single records of',
+  'table.created': 'Created the table',
+  'table.file-uploaded': 'Uploaded a file to',
+  'table.rules-changed': 'Changed the rules of',
   'model.training-run-set': 'Chose the training run of',
   'comparison.saved': 'Saved the comparison',
   'comparison.changed': 'Changed the comparison',

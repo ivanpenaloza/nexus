@@ -5,7 +5,16 @@ import xgboost as xgb
 from fastapi.testclient import TestClient
 from nexus_api import config, db, storage
 from nexus_api.db import Base
-from nexus_api.models import Account, AuditRecord, Evaluation, Project, Share, SharePerson
+from nexus_api.models import (
+    Account,
+    AuditRecord,
+    Evaluation,
+    Model,
+    ModelVersion,
+    Project,
+    Share,
+    SharePerson,
+)
 from sqlalchemy import func, select
 
 from nexus_seed import seed
@@ -171,6 +180,23 @@ def test_a_report_a_comparison_and_a_map_are_shared_once_with_each_person(nexus)
     nexus.commit()
     assert seed.add_shares(nexus, None, PASSWORD) == []
     assert len(person(seed.VIEWER, PASSWORD).call("GET", "/shares")) == 2
+
+
+def test_versions_that_the_running_nexus_found_first_in_mlflow_do_not_stop_the_seed(nexus):
+    model = nexus.scalar(select(Model).join(Project).where(Project.key == PROJECT))
+    before = sorted(version.version for version in model.versions)
+    runs = {plan.version: f"run-{plan.version}" for plan in PLANS}
+    for number, name in ((90, "run-1"), (91, "run-2"), (92, "trained-by-a-person")):
+        found = ModelVersion(version=number, training_run=name, created_by=seed.MLFLOW)
+        model.versions.append(found)
+    nexus.commit()
+    seed.link_runs(nexus, runs)
+    nexus.refresh(model)
+    linked = {version.version: version.training_run for version in model.versions}
+    assert linked == runs | {92: "trained-by-a-person"}
+    model.versions.remove(next(one for one in model.versions if one.version == 92))
+    nexus.commit()
+    assert sorted(version.version for version in model.versions) == before
 
 
 def test_looking_at_records_does_not_count_as_working_in_the_project(nexus):

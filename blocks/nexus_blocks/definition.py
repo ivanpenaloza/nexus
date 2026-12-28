@@ -153,16 +153,23 @@ def run_pipeline(
     dag_id: str,
     run_id: str,
     as_of: date,
+    settings: dict[str, dict[str, Any]] | None = None,
+    requested_by: str | None = None,
     each: Callable[[str, int], None] = lambda step, code: None,
 ) -> dict[str, int]:
-    """The same blocks in the same order, here and without Airflow: for tests and samples."""
+    """The same blocks in the same order, here and without Airflow: for tests and samples.
+
+    ``settings`` are those of this run only, as ``nexus_airflow.for_run`` adds them.
+    """
     ended: dict[str, int] = {}
     direct = edges(definition)
     for step_id in order(definition):
         if any(ended.get(one, 1) for one, two in direct if two == step_id):
             continue
         spec = step_spec(definition, step_id, pipeline=pipeline, models=models)
+        spec["step"]["config"] = spec["step"]["config"] | (settings or {}).get(step_id, {})
         run = {"dag_id": dag_id, "run_id": run_id, "as_of": as_of.isoformat(), "attempt": 1}
+        run["requested_by"] = requested_by
         ended[step_id] = run_step({**spec, "run": run})
         each(step_id, ended[step_id])
     return ended

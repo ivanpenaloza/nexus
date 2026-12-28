@@ -11,8 +11,9 @@ import threading
 from datetime import datetime, timedelta
 from typing import Any
 
-from nexus_blocks import files
-from sqlalchemy import func, select, text
+from nexus_blocks import files, lake
+from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from nexus_api import audit
@@ -27,7 +28,7 @@ from nexus_api.models import (
     PipelineRun,
     PipelineVersion,
 )
-from nexus_api.pipelines import calendar, parts, publish
+from nexus_api.pipelines import calendar, datasets, parts, publish
 from nexus_api.pipelines.collect import collect
 from nexus_api.pipelines.engine import (
     AlreadyThere,
@@ -40,6 +41,7 @@ from nexus_api.pipelines.engine import (
     RunRequest,
     get_engine,
 )
+from nexus_api.pipelines.runs import act, new_run
 
 log = logging.getLogger(__name__)
 
@@ -52,22 +54,6 @@ LOOK_BACK = timedelta(days=31)
 ONLY_ONE = 728_101  # the lock that lets one copy of the API do this
 
 wake = threading.Event()  # set when a person asks for something, so nobody waits for a turn
-
-
-def new_run(db: Session, pipeline: Pipeline, version: PipelineVersion, **about: Any) -> PipelineRun:
-    """The next number of this pipeline. Its row is locked, so two people never get the same."""
-    db.execute(select(Pipeline.id).where(Pipeline.id == pipeline.id).with_for_update())
-    last = db.scalar(
-        select(func.max(PipelineRun.number)).where(PipelineRun.pipeline_id == pipeline.id)
-    )
-    run = PipelineRun(pipeline=pipeline, version=version, number=(last or 0) + 1, **about)
-    db.add(run)
-    db.flush()
-    return run
-
-
-def act(run: PipelineRun, user: str, what: str) -> None:
-    run.actions = [*run.actions, {"at": now().isoformat(), "user": user, "text": what}]
 
 
 class Turn:
@@ -187,6 +173,8 @@ class Turn:
                 if is_held and not was_sent:
                     continue
                 busy_jobs.add(run.past_job_id)
+            if run.trigger == "data" and run.engine_run_id is None and self._must_wait(run):
+                continue
             if run.engine_run_id is None:
                 # Its name is kept before it is sent. If the answer is lost, Nexus still knows
                 # that the engine may have it.
@@ -217,6 +205,22 @@ class Turn:
                 continue
             run.state = "queued"
             self.db.commit()  # the engine has it now, whatever happens next
+
+    def _must_wait(self, run: PipelineRun) -> bool:
+        """A run that Nexus started itself stays here while its pipeline is paused.
+
+        One that joins tables also waits for the one before it: meanwhile, newer data only changes
+        what it will read, so thirty files do not make thirty versions of the same table.
+        """
+        if run.pipeline.wanted != "on":
+            return True
+        if datasets.is_cleaning(run.version.definition):
+            return False
+        going = select(PipelineRun.id).where(
+            PipelineRun.pipeline_id == run.pipeline_id,
+            PipelineRun.state.in_(("queued", "running")),
+        )
+        return self.db.scalar(going.limit(1)) is not None
 
     # From the engine to Nexus -------------------------------------------------------------
 
@@ -298,6 +302,8 @@ class Turn:
             try:
                 with self.db.begin_nested():
                     collect(self.db, run)
+            except OperationalError:
+                raise  # the database was busy or away: the next turn does it again
             except Exception:  # noqa: BLE001 - what one run left must not stop the others
                 log.exception("the results of run %s could not be kept", run.id)
                 run.is_collected = True
@@ -343,7 +349,7 @@ class Turn:
             block = known[name, attempt] = BlockRun(block=name, attempt=attempt, state="waiting")
             run.blocks.append(block)
         if state in ("succeeded", "failed") and not block.result:
-            folder = files.run_key(run.engine_id, run.engine_run_id)
+            folder = lake.run_folder(run.engine_id, run.engine_run_id)
             block.result = files.read_json(f"{folder}/{name}/try-{attempt}/result.json")
         if state == "skipped" and block.state != "skipped" and run_state in ("failed", "stopped"):
             state = "not_run"  # nobody skipped it: the run ended before

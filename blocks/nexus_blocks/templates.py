@@ -135,3 +135,29 @@ def repeat_evaluation(
             "extract.known > evaluate.known", "evaluate.report > check_limits.report"
         ),
     }
+
+
+def cleaning() -> Definition:
+    """Bronze to silver. One for all the tables of a project: each run is about one file."""
+    return {"steps": [_step("clean", "data.clean@1", "Clean", (0, 0))], "connections": []}
+
+
+def joining(
+    name: str,
+    base: str,
+    tables: list[dict[str, Any]],
+    *,
+    columns: list[str] | None = None,
+    least_found: float = 50,
+) -> Definition:
+    """Silver to gold: a table made from others."""
+    about = {"name": name, "base": base, "columns": columns or [], "tables": tables}
+    join = _step("join", "data.join@1", "Join", (0, 0), **about, least_found=least_found)
+    return {"steps": [join], "connections": []}
+
+
+def training_set(features: str, outcomes: str, **settings: Any) -> Definition:
+    """Gold and what happened later: the records that a model learns from."""
+    about = {"features": features, "outcomes": outcomes, **settings}
+    make = _step("prepare", "data.training_set@1", "Training set", (0, 0), **about)
+    return {"steps": [make], "connections": []}

@@ -223,7 +223,7 @@ def _run(
             _first_try(run, block, at)
             attempt, at = 2, at + wait
         end = at + timedelta(seconds=lasts * speed)
-        result = _move(run, block, attempt, at, end)
+        result = move(run, block, attempt, at, end)
         run.blocks.append(
             BlockRun(
                 block=block,
@@ -284,7 +284,7 @@ def _first_try(run: PipelineRun, block: str, at: datetime) -> None:
     run.blocks.append(BlockRun(block=block, attempt=1, state="failed", **first))
 
 
-def _move(run: PipelineRun, block: str, attempt: int, at: datetime, end: datetime) -> dict:
+def move(run: PipelineRun, block: str, attempt: int, at: datetime, end: datetime) -> dict:
     """Puts the times of a log and a result where they belong in the story."""
     parent = f"{show.folder_of(run)}/{block}"
     folder = f"{parent}/try-{attempt}"

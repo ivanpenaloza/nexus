@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -395,7 +396,12 @@ class PipelineRun(Base):
     number: Mapped[int] = mapped_column(Integer)
     engine_id: Mapped[str] = mapped_column(String(40))
     engine_run_id: Mapped[str | None] = mapped_column(String(250))
-    trigger: Mapped[str] = mapped_column(String(16))  # schedule, manual, past or sample
+    # schedule, manual, past, sample, or data: Nexus started it because a table changed.
+    trigger: Mapped[str] = mapped_column(String(16))
+    # The run that left the data this one began with.
+    started_by_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pipeline_runs.id", ondelete="SET NULL")
+    )
     as_of: Mapped[date] = mapped_column(Date)
     expected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     state: Mapped[str] = mapped_column(String(16), default="requested", index=True)
@@ -417,6 +423,7 @@ class PipelineRun(Base):
     pipeline: Mapped[Pipeline] = relationship()
     version: Mapped[PipelineVersion] = relationship()
     past_job: Mapped[PastJob | None] = relationship()
+    started_by_run: Mapped[PipelineRun | None] = relationship(remote_side=[id])
     blocks: Mapped[list[BlockRun]] = relationship(
         back_populates="run", cascade="all, delete-orphan", order_by="BlockRun.attempt"
     )
@@ -441,6 +448,70 @@ class BlockRun(Base):
     message: Mapped[str | None] = mapped_column(Text)
 
     run: Mapped[PipelineRun] = relationship(back_populates="blocks")
+
+
+class Dataset(Base):
+    """A table of a project in the medallion, or the training set of a model.
+
+    ``table`` is uploaded: it is in bronze as it arrived, and in silver clean. ``shared`` is made
+    from others and is in gold. ``training`` is what a model learns from, and is not medallion.
+    """
+
+    __tablename__ = "datasets"
+    __table_args__ = (UniqueConstraint("project_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    # The pipeline that writes it. All the uploaded tables of a project have the same one.
+    pipeline_id: Mapped[int | None] = mapped_column(ForeignKey("pipelines.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16))  # table, shared or training
+    key: Mapped[str] = mapped_column(String(63))
+    # Its folder. A training set has the one of its model.
+    folder: Mapped[str] = mapped_column(String(63))
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # What a good row is. Only for ``table``; see ``nexus_blocks.rules``.
+    rules: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    project: Mapped[Project] = relationship()
+    pipeline: Mapped[Pipeline | None] = relationship()
+    versions: Mapped[list[DatasetVersion]] = relationship(
+        back_populates="dataset",
+        cascade="all, delete-orphan",
+        order_by="DatasetVersion.number",
+    )
+
+
+class DatasetVersion(Base):
+    """One version in one level. The files and their manifest are in the storage; see ``lake``."""
+
+    __tablename__ = "dataset_versions"
+    __table_args__ = (UniqueConstraint("dataset_id", "layer", "number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("datasets.id", ondelete="CASCADE"))
+    layer: Mapped[str] = mapped_column(String(16))  # bronze, silver, gold or training
+    number: Mapped[int] = mapped_column(Integer)
+    address: Mapped[str] = mapped_column(String(400))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    rows: Mapped[int] = mapped_column(BigInteger)
+    columns: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    # The versions it was made from: table, layer, version and address.
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # The rules of its table when it arrived, for bronze.
+    rules: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # What else is known: the name of the file, its bad rows, the parts of a training set.
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # The run that made it. For bronze, the one that cleans it.
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("pipeline_runs.id", ondelete="SET NULL"))
+    created_by: Mapped[str] = mapped_column(EMAIL)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+    dataset: Mapped[Dataset] = relationship(back_populates="versions")
+    run: Mapped[PipelineRun | None] = relationship()
 
 
 class EnginePart(Base):

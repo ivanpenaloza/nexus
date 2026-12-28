@@ -1,16 +1,17 @@
-"""Where a run keeps its files. Everything is a key inside the storage folder.
+"""The storage, and small files in it. Everything is a key inside its folder: ``lake`` builds them.
 
-runs/<dag>/<run>/<block>/try-1/records.parquet   what a try wrote
-runs/<dag>/<run>/<block>/try-1/log.jsonl         one line of the log per line
-runs/<dag>/<run>/<block>/try-1/result.json       how the try ended, whatever happened
-runs/<dag>/<run>/<block>/result.json             the last try that worked
+A run keeps this in its folder:
+
+<block>/try-1/records.parquet   what a try wrote
+<block>/try-1/log.jsonl         one line of the log per line
+<block>/try-1/result.json       how the try ended, whatever happened
+<block>/result.json             the last try that worked
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 from pathlib import Path
 from typing import Any
 
@@ -20,11 +21,6 @@ def root() -> Path:
     if kind != "file" or not place:
         raise ValueError("NEXUS_STORAGE_URL must look like file:///data")
     return Path(place.removeprefix("//"))
-
-
-def run_key(dag_id: str, run_id: str) -> str:
-    """The folder of a run. Airflow's run ids have characters that folders should not."""
-    return f"runs/{dag_id}/{re.sub(r'[^A-Za-z0-9_-]', '-', run_id)}"
 
 
 def write_json(key: str, content: Any) -> None:

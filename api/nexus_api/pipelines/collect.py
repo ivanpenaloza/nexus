@@ -1,4 +1,4 @@
-"""What a finished run leaves in Nexus: versions of models, and evaluations."""
+"""What a finished run leaves in Nexus: versions of models and of tables, and evaluations."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from nexus_api import audit, storage
 from nexus_api.clock import now
 from nexus_api.models import Evaluation, Model, ModelVersion, PipelineRun, Project, Upload
+from nexus_api.pipelines import datasets
 
 
 def adopt_version(
@@ -71,6 +72,7 @@ def collect(db: Session, run: PipelineRun) -> None:
         if model and (result or {}).get("evaluation"):
             evaluation = _evaluation(db, run, model, number, result["evaluation"], by)
             run.evaluation_id = evaluation.id
+    datasets.collect(db, run)
     run.is_collected = True
 
 

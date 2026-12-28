@@ -47,7 +47,9 @@ export function SettingsTab({ data }: { data: BlockDetail }) {
                 </span>
               </Cell>
               <Cell isLast>
-                {field.changed ? (
+                {field.changed && info.stage === 'data' ? (
+                  <span style={{ color: INK.soft }}>Nexus says it in each run</span>
+                ) : field.changed ? (
                   <>
                     <strong style={{ color: '#0A4C90' }}>Changed for this run.</strong>{' '}
                     {usual && `It is ${settingText(usual.value, usual)}.`}

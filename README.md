@@ -9,7 +9,7 @@ The bank's platform for every model: register a model, evaluate it on scored rec
 | `portal/` | The web screens (React, TypeScript, Vite) |
 | `api/` | The API (Python, FastAPI, Postgres): accounts, projects, models, evaluations, activity log |
 | `kpi/` | The KPI engine: one file per KPI, chart or model type |
-| `blocks/` | The steps a pipeline is made of: extract, prepare, train, score, evaluate, check |
+| `blocks/` | The steps a pipeline is made of: clean, join and separate data; extract, prepare, train, score, evaluate, check |
 | `orchestration/` | Airflow: its image, and the small builder that turns a published pipeline into a DAG |
 | `seed/` | The sample project: invented customers, models trained with XGBoost, four pipelines |
 | `deploy/mlflow/` | The MLflow server: the record of training runs, versions and model files |
@@ -39,7 +39,7 @@ Then open http://localhost:5180 and create an account with your email. For now i
 
 Changes to files under `portal/`, `api/`, `kpi/` and `blocks/` show up without restarting. `scripts/dev.sh --reset` starts again from an empty database. Running, Nexus uses about 2.2 GB of memory, up to 1.5 GB more while pipelines run, and can never pass 7.2 GB.
 
-The first start writes random passwords for the tools to `.env`, which git ignores. Keep that file: without it the tools cannot open their databases again, except after `--reset`.
+The first start writes random passwords for the tools to `.env`, which git ignores. Keep that file: without it the tools cannot open their databases again, except after `--reset`. It also has `NEXUS_ID_KEY`, which changes the ids of customers for codes: with another key, new files no longer join with the old ones. `NEXUS_ORGANIZATION` in the same file is the first word of the name of every bucket (up to 13 lower-case letters, digits or hyphens). Choose it before uploading data, because the files do not follow a new name.
 
 The street map is our own copy of OpenStreetMap in `portal/public/maps/streets.pmtiles`, which git ignores, so the portal never contacts an outside map server. It has the whole country down to the main roads, and every street of one main city per state. `scripts/maps.sh` downloads it again with newer streets. To add a city, add a line to `CITIES` in `scripts/maps/build_streets.py`. The credit "© OpenStreetMap" on the maps must stay.
 
@@ -53,7 +53,7 @@ The variable `NEXUS_ENVIRONMENT` says what an installation is for: `local`, `dev
 scripts/seed.sh
 ```
 
-In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons and four pipelines with a month of runs. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
+In about three minutes this creates the project "Credit card default" and adds every account of this computer to it as owner, with one map of each kind, two saved comparisons, four pipelines with a month of runs, and data in bronze, silver and gold with a training set. Each account also gets "My practice project", which only that person sees and which is created in their name, so they can try every change that the assistant can prepare, and one example chat. In **Shared with me** they find a report, a comparison and a map that Lucía shared with them. It really trains three XGBoost models on a few thousand invented customers, evaluates them on eight past months, and records the training in MLflow, together with 45 example runs that each try other settings. Run it after you create your account; running it again only adds what is missing.
 
 | Option | What it does |
 |---|---|
@@ -94,7 +94,8 @@ A new account of AWS is in test mode: 200 messages a day, and **only to addresse
 4. **Read the report**: KPIs, thresholds, KPIs by segment, charts and the map.
 5. **Compare.** On the page of a model, tick two or more evaluations and choose **Compare**. Add or remove charts, and save the comparison for the project; it is then listed in the project's Evaluations tab.
 6. **Maps.** In the project's Maps tab, choose **Add a map** and pick a kind by its picture.
-7. **Versions and stages.** Add a version for each retraining, and choose the training run that made it. A project owner moves versions between development, candidate, production and retired.
+7. **Data.** In the project's Data tab, upload a file and say what each column is; see [Data](#data-bronze-silver-and-gold).
+8. **Versions and stages.** Add a version for each retraining, and choose the training run that made it. A project owner moves versions between development, candidate, production and retired.
 
 Roles in a project: a viewer sees everything except single records (on the maps, and in charts with a point for each record), an editor also registers models, runs evaluations, saves comparisons, and adds and changes maps, an owner also manages people and stages. Someone who is not a member cannot open the project. An owner also shares. Every change, and every time someone opens single records, is listed under the project's Activity tab.
 
@@ -143,9 +144,28 @@ To add a kind of map: write its component in `portal/src/tools/maps/`, add it wi
 
 The borders are those of INEGI (Marco Geoestadístico, December 2025), simplified by `scripts/maps/build_places.py` into `kpi/nexus_kpi/data/places.json.gz`.
 
+## Data: bronze, silver and gold
+
+The **Data** tab of a project has its tables, in the three levels of a medallion. Every version is kept and never changes.
+
+| Level | What it is |
+|---|---|
+| **Bronze** | Each file exactly as it arrived |
+| **Silver** | The same file, clean: right types, nothing repeated, and the ids of customers changed for codes |
+| **Gold** | Clean tables joined, ready for several models. For each day, only what was already known that day |
+
+1. **New table.** Choose a CSV or Parquet file. Nexus proposes what each column is, and you correct it: the customer, the day, numbers, personal data. These are the rules of the table.
+2. **The rest happens alone.** Nexus cleans each file when it arrives, and then makes again every gold table that uses it.
+3. **Bad rows go to quarantine**, with the reason. If there are too many, the file stops there and the last good version stays in use.
+4. **New gold table** joins clean tables. **Prepare a training set** joins one with what happened later, and separates training, validation and test. The test has later days, and no customer is in two parts.
+
+Personal data, such as names and telephones, stays in bronze. Changing the rules is only for the files that arrive from then on; an old file can be cleaned again with them, as a new version. The data of a project is never part of what is shared.
+
+Every path, and what is checked in each step: [docs/architecture/medallion.md](docs/architecture/medallion.md).
+
 ## Pipelines
 
-A pipeline is a chain of blocks that Nexus runs by itself, for one model. Three kinds exist: **score** the customers of each day and check the result, **train** a new version and evaluate it, and **repeat** an evaluation. Airflow runs them; people work in Nexus.
+A pipeline is a chain of blocks that Nexus runs by itself. Three kinds are for one model: **score** the customers of each day and check the result, **train** a new version and evaluate it, and **repeat** an evaluation. The others **follow the data**: Nexus makes them with the tables and starts them when a file arrives, so they have no time of their own. Airflow runs them; people work in Nexus.
 
 | Screen | What it is for |
 |---|---|
@@ -160,7 +180,7 @@ A viewer sees everything except the tables with single customers; editors and ow
 
 A published pipeline never changes: another time or other settings make another version, and each run remembers its own. If Airflow is off, reading still works and the runs people ask for wait until it is back. Times that passed while this computer was off are shown as missed, and can be run as past days.
 
-The blocks for scoring and training read the invented customers of the sample project. For the bank's data, write a block that reads it.
+The blocks for scoring and training still read the invented customers of the sample project, not the tables of the Data tab.
 
 ### To add a block
 
@@ -384,7 +404,8 @@ Nothing is deployed at the moment: the platform is being built locally first, so
 
 ## Not built yet
 
-- Blocks that read the bank's own data, and a screen to build a pipeline block by block.
+- Training and scoring with the tables of the Data tab, and a screen to build a pipeline block by block.
+- Deleting a table, or one customer from every level.
 - Messages by mail or chat when a run fails; today the Pipelines screen says which ones need a person.
 - Deleting the files of old runs.
 - Connections to Hive and Databricks; today an evaluation reads an uploaded file.

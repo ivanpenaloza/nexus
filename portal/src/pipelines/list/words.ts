@@ -9,7 +9,8 @@ export const canEdit = (pipeline: Pipeline) => pipeline.role !== 'viewer';
 export const inSentence = (moment: string, now: string) =>
   dayAndClock(moment, now).replace(/^(Today|Tomorrow|Yesterday)/, (word) => word.toLowerCase());
 
-export function modeWords({ mode, model_version, schedule }: Pipeline): string {
+export function modeWords({ mode, model_version, schedule, starts_with }: Pipeline): string {
+  if (starts_with) return 'Follows the data';
   if (mode === 'trial') return model_version ? `Trial of version ${model_version}` : 'Trial';
   if (mode === 'production')
     return model_version ? `Production, version ${model_version}` : 'Production';
@@ -32,6 +33,7 @@ export function nextRunWords(pipeline: Pipeline, now: string): { value: string; 
       detail: by.filter(Boolean).join(', '),
     };
   }
+  if (pipeline.starts_with) return { value: 'None', detail: 'it follows its data' };
   if (!schedule) return { value: 'None', detail: 'starts only by hand' };
   if (!next_runs.length) return { value: 'Not known yet', detail: '' };
   return {
