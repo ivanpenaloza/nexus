@@ -22,22 +22,21 @@ Docker with 10 GB of memory for it, Git, and 30 GB free on the disk. On Windows,
 
 ### 2. Bring the code
 
-From AWS CodeCommit, with a profile that can read that account:
+From GitHub, or from where your company keeps it now:
 
 ```bash
-pipx install git-remote-codecommit     # or: pip install git-remote-codecommit
-git clone codecommit::us-west-2://<PROFILE>@nexus
-cd nexus && git checkout develop
+git clone -b develop https://github.com/ivanpenaloza/nexus.git
+cd nexus
 ```
 
-If the laptop cannot reach that account, make one file on the first computer, bring it in the way that the company allows, and clone from it:
+If the laptop cannot reach GitHub, make one file on the first computer, bring it in the way that the company allows, and clone from it:
 
 ```bash
-git bundle create nexus.bundle develop main     # on the first computer
+git bundle create nexus.bundle develop          # on the first computer
 git clone -b develop nexus.bundle nexus         # on the laptop
 ```
 
-Then, if the company has its own place for repositories: `git remote add company <ADDRESS>` and push `develop` there. The repository in GitHub has only the first version: do not clone that one.
+Then, if the company has its own place for repositories: `git remote add company <ADDRESS>` and push `develop` there.
 
 The passwords, the keys and the data of the first computer are not in the repository, and are not needed: the laptop makes its own.
 
